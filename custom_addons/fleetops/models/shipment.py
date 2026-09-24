@@ -24,6 +24,8 @@ class FleetopsShipment(models.Model):
     distance_km = fields.Float(string='Distance (km)', tracking=True)
     booked_days = fields.Integer(string='Booked Days', default=1, tracking=True)
     extra_hours = fields.Float(string='Extra Hours', tracking=True)
+    scheduled_start = fields.Datetime(string='Scheduled Start', default=fields.Datetime.now, tracking=True)
+    expected_delivery = fields.Datetime(string='Expected Delivery', tracking=True)
     estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id')
     pod_photo = fields.Binary(string='Proof of Delivery Photo', attachment=True)
     pod_photo_filename = fields.Char()
@@ -62,6 +64,12 @@ class FleetopsShipment(models.Model):
                     break
             handling = rec.weight * HANDLING_RATE_PER_KG
             rec.estimated_cost = fuel_cost + time_charge * (1 - discount_pct) + handling
+
+    @api.constrains('scheduled_start', 'expected_delivery')
+    def _check_schedule(self):
+        for rec in self:
+            if rec.scheduled_start and rec.expected_delivery and rec.expected_delivery < rec.scheduled_start:
+                raise ValidationError("Expected delivery cannot be before the scheduled start.")
 
     @api.constrains('distance_km', 'booked_days', 'extra_hours')
     def _check_pricing_inputs(self):
