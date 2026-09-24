@@ -30,6 +30,15 @@
                             <field name="estimated_cost" widget="monetary"/>
                         </group>
                     </group>
+                    <group string="Pricing Inputs">
+                        <group>
+                            <field name="distance_km"/>
+                        </group>
+                        <group>
+                            <field name="booked_days"/>
+                            <field name="extra_hours"/>
+                        </group>
+                    </group>
                     <group string="Proof of Delivery" invisible="status != 'delivered'">
                         <group>
                             <field name="pod_received_by"/>

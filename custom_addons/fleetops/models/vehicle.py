@@ -13,6 +13,9 @@ class FleetopsVehicle(models.Model):
         ('bike', 'Motorcycle'),
     ], required=True, default='truck')
     max_weight_capacity = fields.Float(string='Max Capacity (kg)')
+    fuel_efficiency = fields.Float(string='Avg Mileage (km/l)')
+    daily_rate = fields.Float(string='Daily Rate (NPR)')
+    hourly_rate = fields.Float(string='Hourly Rate (NPR)')
     status = fields.Selection([
         ('available', 'Available'),
         ('in_transit', 'In Transit'),
@@ -30,6 +33,12 @@ class FleetopsVehicle(models.Model):
         for rec in self:
             if rec.max_weight_capacity <= 0:
                 raise ValidationError("Maximum capacity must be greater than zero.")
+
+    @api.constrains('fuel_efficiency', 'daily_rate', 'hourly_rate')
+    def _check_pricing(self):
+        for rec in self:
+            if rec.fuel_efficiency < 0 or rec.daily_rate < 0 or rec.hourly_rate < 0:
+                raise ValidationError("Mileage and rates cannot be negative.")
 
     def _compute_shipment_count(self):
         for rec in self:

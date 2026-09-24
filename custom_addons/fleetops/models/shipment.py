@@ -1,6 +1,12 @@
 from odoo import models, fields, api
 from odoo.exceptions import ValidationError
 
+FUEL_PRICE_PER_LITRE = 170.0   # NPR
+HANDLING_RATE_PER_KG = 1.0     # NPR
+# (minimum booked days, discount on the time charge), highest tier first
+DISCOUNT_TIERS = [(30, 0.20), (15, 0.15), (7, 0.10), (3, 0.05)]
+
+
 class FleetopsShipment(models.Model):
     _name = 'fleetops.shipment'
     _description = 'Shipment'
@@ -15,6 +21,9 @@ class FleetopsShipment(models.Model):
     destination_id = fields.Many2one('fleetops.location', string='Destination', required=True)
     weight = fields.Float(string='Cargo Weight (kg)', tracking=True)
     currency_id = fields.Many2one('res.currency', default=lambda self: self.env.ref('base.NPR', raise_if_not_found=False) or self.env.company.currency_id)
+    distance_km = fields.Float(string='Distance (km)', tracking=True)
+    booked_days = fields.Integer(string='Booked Days', default=1, tracking=True)
+    extra_hours = fields.Float(string='Extra Hours', tracking=True)
     estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id')
     pod_photo = fields.Binary(string='Proof of Delivery Photo', attachment=True)
     pod_photo_filename = fields.Char()
@@ -38,10 +47,27 @@ class FleetopsShipment(models.Model):
     def _group_expand_status(self, values, domain):
         return [key for key, val in self._fields['status'].selection]
 
-    @api.depends('weight')
+    @api.depends('weight', 'distance_km', 'booked_days', 'extra_hours', 'vehicle_id')
     def _compute_estimated_cost(self):
         for rec in self:
-            rec.estimated_cost = rec.weight * 2.5
+            vehicle = rec.vehicle_id
+            fuel_cost = 0.0
+            if vehicle.fuel_efficiency > 0:
+                fuel_cost = rec.distance_km / vehicle.fuel_efficiency * FUEL_PRICE_PER_LITRE
+            time_charge = rec.booked_days * vehicle.daily_rate + rec.extra_hours * vehicle.hourly_rate
+            discount_pct = 0.0
+            for min_days, pct in DISCOUNT_TIERS:
+                if rec.booked_days >= min_days:
+                    discount_pct = pct
+                    break
+            handling = rec.weight * HANDLING_RATE_PER_KG
+            rec.estimated_cost = fuel_cost + time_charge * (1 - discount_pct) + handling
+
+    @api.constrains('distance_km', 'booked_days', 'extra_hours')
+    def _check_pricing_inputs(self):
+        for rec in self:
+            if rec.distance_km < 0 or rec.booked_days < 0 or rec.extra_hours < 0:
+                raise ValidationError("Distance, booked days and extra hours cannot be negative.")
 
     @api.constrains('weight', 'vehicle_id')
     def _check_weight(self):

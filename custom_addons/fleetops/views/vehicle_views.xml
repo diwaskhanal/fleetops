@@ -28,6 +28,15 @@
                             <field name="driver_id"/>
                         </group>
                     </group>
+                    <group string="Pricing">
+                        <group>
+                            <field name="fuel_efficiency"/>
+                        </group>
+                        <group>
+                            <field name="daily_rate"/>
+                            <field name="hourly_rate"/>
+                        </group>
+                    </group>
                 </sheet>
             </form>
         </field>
