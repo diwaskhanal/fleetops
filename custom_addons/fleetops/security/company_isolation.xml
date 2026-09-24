@@ -29,4 +29,18 @@
         <field name="model_id" ref="model_fleetops_maintenance"/>
         <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
     </record>
+
+    <record id="rule_shipment_driver_own" model="ir.rule">
+        <field name="name">Shipment: drivers see only their own non-draft shipments</field>
+        <field name="model_id" ref="model_fleetops_shipment"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('driver_id.user_id', '=', user.id), ('status', '!=', 'draft')]</field>
+    </record>
+
+    <record id="rule_shipment_manager_all" model="ir.rule">
+        <field name="name">Shipment: managers and owners see all shipments of their company</field>
+        <field name="model_id" ref="model_fleetops_shipment"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
 </odoo>

@@ -118,10 +118,11 @@ class FleetopsShipment(models.Model):
             for rec in self:
                 if not rec.vehicle_id:
                     continue
+                vehicle = rec.vehicle_id.sudo()
                 if rec.status == 'in_transit':
-                    rec.vehicle_id.status = 'in_transit'
-                elif rec.status in ('delivered', 'cancelled') and rec.vehicle_id.status == 'in_transit':
-                    rec.vehicle_id.status = 'available'
+                    vehicle.status = 'in_transit'
+                elif rec.status in ('delivered', 'cancelled') and vehicle.status == 'in_transit':
+                    vehicle.status = 'available'
         return res
 
     def action_confirm(self):
