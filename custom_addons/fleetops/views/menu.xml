@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <menuitem id="menu_fleetops_root" name="Fleet Ops" sequence="5" action="action_fleetops_shipment"/>
-    <menuitem id="menu_fleetops_dashboard" name="Dashboard" parent="menu_fleetops_root" action="action_fleetops_dashboard" sequence="1"/>
+    <menuitem id="menu_fleetops_dashboard" name="Dashboard" parent="menu_fleetops_root" action="action_fleetops_dashboard" sequence="1" groups="fleetops.group_fleetops_manager"/>
     <menuitem id="menu_fleetops_shipment" name="Shipments" parent="menu_fleetops_root" action="action_fleetops_shipment" sequence="2"/>
-    <menuitem id="menu_fleetops_vehicle" name="Vehicles" parent="menu_fleetops_root" action="action_fleetops_vehicle" sequence="3"/>
-    <menuitem id="menu_fleetops_driver" name="Drivers" parent="menu_fleetops_root" action="action_fleetops_driver" sequence="4"/>
+    <menuitem id="menu_fleetops_vehicle" name="Vehicles" parent="menu_fleetops_root" action="action_fleetops_vehicle" sequence="3" groups="fleetops.group_fleetops_manager"/>
+    <menuitem id="menu_fleetops_driver" name="Drivers" parent="menu_fleetops_root" action="action_fleetops_driver" sequence="4" groups="fleetops.group_fleetops_manager"/>
     <menuitem id="menu_fleetops_team" name="Team" parent="menu_fleetops_root" action="action_fleetops_team" sequence="5" groups="fleetops.group_fleetops_owner"/>
-    <menuitem id="menu_fleetops_maintenance" name="Maintenance" parent="menu_fleetops_root" action="action_fleetops_maintenance" sequence="4"/>
+    <menuitem id="menu_fleetops_maintenance" name="Maintenance" parent="menu_fleetops_root" action="action_fleetops_maintenance" sequence="4" groups="fleetops.group_fleetops_manager"/>
+
+    <record id="menu_fleetops_customer" model="ir.ui.menu">
+        <field name="group_ids" eval="[(6, 0, [ref('group_fleetops_manager')])]"/>
+    </record>
+    <record id="menu_fleetops_kpi_dashboard" model="ir.ui.menu">
+        <field name="group_ids" eval="[(6, 0, [ref('group_fleetops_manager')])]"/>
+    </record>
 </odoo>
