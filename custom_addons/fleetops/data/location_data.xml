@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="loc_kathmandu" model="fleetops.location"><field name="name">Kathmandu</field></record>
+    <record id="loc_thamel" model="fleetops.location"><field name="name">Thamel, Kathmandu</field></record>
+    <record id="loc_pokhara" model="fleetops.location"><field name="name">Pokhara</field></record>
+    <record id="loc_naranchowk" model="fleetops.location"><field name="name">Naranchowk, Pokhara</field></record>
+    <record id="loc_bhaktapur" model="fleetops.location"><field name="name">Bhaktapur</field></record>
+    <record id="loc_patan" model="fleetops.location"><field name="name">Patan, Lalitpur</field></record>
+    <record id="loc_chitwan" model="fleetops.location"><field name="name">Bharatpur, Chitwan</field></record>
+    <record id="loc_butwal" model="fleetops.location"><field name="name">Butwal</field></record>
+    <record id="loc_biratnagar" model="fleetops.location"><field name="name">Biratnagar</field></record>
+    <record id="loc_birgunj" model="fleetops.location"><field name="name">Birgunj</field></record>
+    <record id="loc_dharan" model="fleetops.location"><field name="name">Dharan</field></record>
+    <record id="loc_nepalgunj" model="fleetops.location"><field name="name">Nepalgunj</field></record>
+</odoo>

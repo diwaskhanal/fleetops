@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_shipment_graph" model="ir.ui.view">
+        <field name="name">fleetops.shipment.graph</field>
+        <field name="model">fleetops.shipment</field>
+        <field name="arch" type="xml">
+            <graph string="Shipments by Status" type="bar" stacked="True">
+                <field name="status"/>
+                <field name="estimated_cost" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_fleetops_shipment_pivot" model="ir.ui.view">
+        <field name="name">fleetops.shipment.pivot</field>
+        <field name="model">fleetops.shipment</field>
+        <field name="arch" type="xml">
+            <pivot string="Shipments">
+                <field name="vehicle_id" type="row"/>
+                <field name="status" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="action_fleetops_dashboard" model="ir.actions.act_window">
+        <field name="name">Dashboard</field>
+        <field name="res_model">fleetops.shipment</field>
+        <field name="view_mode">graph,pivot,kanban,list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No shipments yet</p>
+            <p>Create your first shipment to see it show up here.</p>
+        </field>
+    </record>
+</odoo>

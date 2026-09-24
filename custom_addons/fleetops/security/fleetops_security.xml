@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_fleetops_driver" model="res.groups">
+        <field name="name">Fleet Ops / Driver</field>
+    </record>
+
+    <record id="group_fleetops_manager" model="res.groups">
+        <field name="name">Fleet Ops / Fleet Manager</field>
+        <field name="implied_ids" eval="[(4, ref('group_fleetops_driver'))]"/>
+    </record>
+
+    <record id="group_fleetops_owner" model="res.groups">
+        <field name="name">Fleet Ops / Company Owner</field>
+        <field name="implied_ids" eval="[(4, ref('group_fleetops_manager'))]"/>
+    </record>
+</odoo>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="rule_fleetops_owner_users_same_company" model="ir.rule">
+        <field name="name">Fleet Ops Owner: only see/manage own company's users</field>
+        <field name="model_id" ref="base.model_res_users"/>
+        <field name="groups" eval="[(4, ref('fleetops.group_fleetops_owner'))]"/>
+        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+    </record>
+</odoo>

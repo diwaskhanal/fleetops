@@ -1,0 +1,30 @@
+.o_fleetops_kpi_wrapper {
+    .o_fleetops_kpi_row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+    .o_fleetops_kpi_card {
+        flex: 1 1 200px;
+        background: #fff;
+        border-radius: 8px;
+        padding: 20px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        border-left: 4px solid #6b5b95;
+    }
+    .o_fleetops_kpi_label {
+        font-size: 0.85em;
+        color: #6b7280;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        margin-bottom: 6px;
+    }
+    .o_fleetops_kpi_value {
+        font-size: 1.8em;
+        font-weight: 600;
+        color: #1f2937;
+    }
+    .o_fleetops_kpi_warning { border-left-color: #f59e0b; }
+    .o_fleetops_kpi_success { border-left-color: #22c55e; }
+    .o_fleetops_kpi_primary { border-left-color: #3b82f6; }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="fleetops.KpiDashboard">
+        <div class="o_fleetops_kpi_wrapper p-4">
+            <div class="o_fleetops_kpi_row">
+                <div class="o_fleetops_kpi_card">
+                    <div class="o_fleetops_kpi_label">Total Shipments</div>
+                    <div class="o_fleetops_kpi_value"><t t-esc="state.total"/></div>
+                </div>
+                <div class="o_fleetops_kpi_card o_fleetops_kpi_warning">
+                    <div class="o_fleetops_kpi_label">In Transit</div>
+                    <div class="o_fleetops_kpi_value"><t t-esc="state.in_transit"/></div>
+                </div>
+                <div class="o_fleetops_kpi_card o_fleetops_kpi_success">
+                    <div class="o_fleetops_kpi_label">Delivered This Month</div>
+                    <div class="o_fleetops_kpi_value"><t t-esc="state.delivered_this_month"/></div>
+                </div>
+                <div class="o_fleetops_kpi_card o_fleetops_kpi_primary">
+                    <div class="o_fleetops_kpi_label">Revenue This Month</div>
+                    <div class="o_fleetops_kpi_value">Rs <t t-esc="state.revenue_this_month.toLocaleString()"/></div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>
