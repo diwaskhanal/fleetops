@@ -1,5 +1,5 @@
 from odoo import models, fields, api
-from odoo.exceptions import ValidationError
+from odoo.exceptions import ValidationError, UserError
 
 FUEL_PRICE_PER_LITRE = 170.0   # NPR
 HANDLING_RATE_PER_KG = 1.0     # NPR
@@ -32,6 +32,8 @@ class FleetopsShipment(models.Model):
     pod_received_by = fields.Char(string='Received By')
     pod_delivered_at = fields.Datetime(string='Delivered At', readonly=True)
 
+    is_manager = fields.Boolean(compute='_compute_is_manager')
+
     status = fields.Selection([
         ('draft', 'Draft'),
         ('confirmed', 'Confirmed'),
@@ -39,6 +41,11 @@ class FleetopsShipment(models.Model):
         ('delivered', 'Delivered'),
         ('cancelled', 'Cancelled'),
     ], default='draft', tracking=True, group_expand='_group_expand_status')
+
+    def _compute_is_manager(self):
+        is_mgr = self.env.user.has_group('fleetops.group_fleetops_manager')
+        for rec in self:
+            rec.is_manager = is_mgr
 
     @api.onchange('vehicle_id')
     def _onchange_vehicle_id(self):
@@ -111,6 +118,20 @@ class FleetopsShipment(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        if not self.env.user.has_group('fleetops.group_fleetops_manager'):
+            allowed_fields = {'status', 'pod_photo', 'pod_photo_filename', 'pod_received_by'}
+            disallowed = set(vals.keys()) - allowed_fields
+            if disallowed:
+                raise UserError("Drivers can only update delivery status and proof of delivery.")
+            if 'status' in vals:
+                allowed_transitions = {
+                    'confirmed': 'in_transit',
+                    'in_transit': 'delivered',
+                }
+                for rec in self:
+                    if allowed_transitions.get(rec.status) != vals['status']:
+                        raise UserError("Drivers may only start transit or mark delivery for their own shipments.")
+
         if vals.get('status') == 'delivered' and 'pod_delivered_at' not in vals:
             vals['pod_delivered_at'] = fields.Datetime.now()
         res = super().write(vals)

@@ -6,10 +6,10 @@
         <field name="arch" type="xml">
             <form>
                 <header>
-                    <button name="action_confirm" type="object" string="Confirm" class="oe_highlight" invisible="status != 'draft'"/>
+                    <button name="action_confirm" type="object" string="Confirm" class="oe_highlight" invisible="status != 'draft'" groups="fleetops.group_fleetops_manager"/>
                     <button name="action_in_transit" type="object" string="Start Transit" class="oe_highlight" invisible="status != 'confirmed'"/>
                     <button name="action_delivered" type="object" string="Mark Delivered" class="oe_highlight" invisible="status != 'in_transit'"/>
-                    <button name="action_cancel" type="object" string="Cancel" invisible="status not in ('draft','confirmed')"/>
+                    <button name="action_cancel" type="object" string="Cancel" invisible="status not in ('draft','confirmed')" groups="fleetops.group_fleetops_manager"/>
                     <field name="status" widget="statusbar" statusbar_visible="draft,confirmed,in_transit,delivered"/>
                 </header>
                 <sheet>
@@ -18,27 +18,28 @@
                     <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
                     <group>
                         <group string="Route">
-                            <field name="customer_id"/>
-                            <field name="origin_id"/>
-                            <field name="destination_id"/>
-                            <field name="weight"/>
+                            <field name="customer_id" readonly="not is_manager"/>
+                            <field name="origin_id" readonly="not is_manager"/>
+                            <field name="destination_id" readonly="not is_manager"/>
+                            <field name="weight" readonly="not is_manager"/>
                         </group>
                         <group string="Assignment">
-                            <field name="vehicle_id"/>
-                            <field name="driver_id"/>
+                            <field name="vehicle_id" readonly="not is_manager"/>
+                            <field name="driver_id" readonly="not is_manager"/>
                             <field name="currency_id" invisible="1"/>
-                            <field name="estimated_cost" widget="monetary"/>
+                            <field name="is_manager" invisible="1"/>
+                            <field name="estimated_cost" widget="monetary" groups="fleetops.group_fleetops_manager"/>
                         </group>
                     </group>
                     <group string="Schedule">
                         <group>
-                            <field name="scheduled_start"/>
+                            <field name="scheduled_start" readonly="not is_manager"/>
                         </group>
                         <group>
-                            <field name="expected_delivery"/>
+                            <field name="expected_delivery" readonly="not is_manager"/>
                         </group>
                     </group>
-                    <group string="Pricing Inputs">
+                    <group string="Pricing Inputs" groups="fleetops.group_fleetops_manager">
                         <group>
                             <field name="distance_km"/>
                         </group>
