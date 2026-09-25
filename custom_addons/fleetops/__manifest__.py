@@ -19,6 +19,7 @@
         'views/vehicle_views.xml',
         'views/driver_views.xml',
         'views/shipment_views.xml',
+        'views/shipment_request_views.xml',
         'views/maintenance_views.xml',
         'views/dashboard_views.xml',
         'views/kpi_dashboard_action.xml',

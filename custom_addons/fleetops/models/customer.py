@@ -10,6 +10,7 @@ class FleetopsCustomer(models.Model):
     phone = fields.Char(tracking=True)
     email = fields.Char()
     address = fields.Char()
+    user_id = fields.Many2one('res.users', string='Linked Login')
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
     shipment_ids = fields.One2many('fleetops.shipment', 'customer_id', string='Shipments')
     shipment_count = fields.Integer(compute='_compute_shipment_count')

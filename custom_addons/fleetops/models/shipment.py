@@ -14,8 +14,12 @@ class FleetopsShipment(models.Model):
 
     name = fields.Char(string='Reference', required=True, copy=False, readonly=True, default='New', tracking=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
-    vehicle_id = fields.Many2one('fleetops.vehicle', string='Vehicle', required=True, tracking=True)
-    driver_id = fields.Many2one('fleetops.driver', string='Driver', required=True, tracking=True)
+    vehicle_id = fields.Many2one(
+        'fleetops.vehicle', string='Vehicle', required=True, tracking=True,
+        domain="[('status', '=', 'available')]")
+    driver_id = fields.Many2one(
+        'fleetops.driver', string='Driver', required=True, tracking=True,
+        domain="[('is_available', '=', True)]")
     customer_id = fields.Many2one('fleetops.customer', string='Customer', tracking=True)
     origin_id = fields.Many2one('fleetops.location', string='Origin', required=True)
     destination_id = fields.Many2one('fleetops.location', string='Destination', required=True)

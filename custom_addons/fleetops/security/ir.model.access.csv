@@ -14,3 +14,5 @@ access_fleetops_team_bulk_invite_line_owner,team.bulk.invite.line.owner,model_fl
 access_fleetops_customer_driver,customer.driver,model_fleetops_customer,group_fleetops_driver,1,0,0,0
 access_fleetops_customer_manager,customer.manager,model_fleetops_customer,group_fleetops_manager,1,1,1,1
 access_fleetops_maintenance_manager,maintenance.manager,model_fleetops_maintenance,group_fleetops_manager,1,1,1,1
+access_fleetops_shipment_request_manager,shipment.request.manager,model_fleetops_shipment_request,group_fleetops_manager,1,1,1,1
+access_fleetops_shipment_request_approve_manager,shipment.request.approve.manager,model_fleetops_shipment_request_approve,group_fleetops_manager,1,1,1,1

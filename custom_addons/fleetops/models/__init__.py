@@ -7,3 +7,5 @@ from . import res_users
 from . import team_invite
 from . import team_bulk_invite
 from . import maintenance
+from . import shipment_request
+from . import shipment_request_approve

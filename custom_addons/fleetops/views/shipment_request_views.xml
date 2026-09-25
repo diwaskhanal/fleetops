@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_shipment_request_list" model="ir.ui.view">
+        <field name="name">fleetops.shipment.request.list</field>
+        <field name="model">fleetops.shipment.request</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="customer_id"/>
+                <field name="vehicle_type"/>
+                <field name="origin_id"/>
+                <field name="destination_id"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="estimated_cost" widget="monetary"/>
+                <field name="status" widget="badge" decoration-info="status == 'submitted'" decoration-success="status == 'approved'" decoration-danger="status == 'rejected'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_fleetops_shipment_request_form" model="ir.ui.view">
+        <field name="name">fleetops.shipment.request.form</field>
+        <field name="model">fleetops.shipment.request</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" type="object" string="Approve" class="oe_highlight" invisible="status != 'submitted'"/>
+                    <button name="action_reject" type="object" string="Reject" invisible="status != 'submitted'"/>
+                    <field name="status" widget="statusbar" statusbar_visible="submitted,approved,rejected"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group string="Request">
+                            <field name="customer_id"/>
+                            <field name="vehicle_type"/>
+                            <field name="origin_id"/>
+                            <field name="destination_id"/>
+                            <field name="preferred_vehicle_id"/>
+                            <field name="min_cargo_capacity" readonly="1"/>
+                            <field name="weight"/>
+                        </group>
+                        <group string="Estimate">
+                            <field name="distance_km"/>
+                            <field name="booked_days"/>
+                            <field name="extra_hours"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="estimated_cost" widget="monetary"/>
+                            <field name="shipment_id" invisible="not shipment_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_fleetops_shipment_request" model="ir.actions.act_window">
+        <field name="name">Requests</field>
+        <field name="res_model">fleetops.shipment.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No shipment requests yet</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_fleetops_shipment_request" name="Requests" parent="menu_fleetops_root"
+              action="action_fleetops_shipment_request" sequence="2" groups="fleetops.group_fleetops_manager"/>
+    <record id="view_fleetops_shipment_request_approve_form" model="ir.ui.view">
+        <field name="name">fleetops.shipment.request.approve.form</field>
+        <field name="model">fleetops.shipment.request.approve</field>
+        <field name="arch" type="xml">
+            <form string="Assign Vehicle and Driver">
+                <group>
+                    <field name="request_id" invisible="1"/>
+                    <field name="vehicle_type" invisible="1"/>
+                    <field name="vehicle_id"/>
+                    <field name="driver_id"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Approve &amp; Create Shipment" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
