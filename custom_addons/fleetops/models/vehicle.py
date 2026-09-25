@@ -57,7 +57,7 @@ class FleetopsVehicle(models.Model):
     @api.depends('maintenance_ids')
     def _compute_maintenance_count(self):
         for rec in self:
-            rec.maintenance_count = len(rec.maintenance_ids)
+            rec.maintenance_count = self.env['fleetops.maintenance'].sudo().search_count([('vehicle_id', '=', rec.id)])
 
     def action_view_maintenance(self):
         self.ensure_one()

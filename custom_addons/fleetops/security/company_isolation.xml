@@ -43,4 +43,31 @@
         <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
         <field name="domain_force">[(1, '=', 1)]</field>
     </record>
+    <record id="rule_driver_own" model="ir.rule">
+        <field name="name">Driver: sees only their own driver record</field>
+        <field name="model_id" ref="model_fleetops_driver"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('user_id', '=', user.id)]</field>
+    </record>
+
+    <record id="rule_driver_manager_all" model="ir.rule">
+        <field name="name">Driver: managers and owners see all drivers of their company</field>
+        <field name="model_id" ref="model_fleetops_driver"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
+    <record id="rule_customer_driver_own" model="ir.rule">
+        <field name="name">Customer: drivers see only customers on their own shipments</field>
+        <field name="model_id" ref="model_fleetops_customer"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('shipment_ids.driver_id.user_id', '=', user.id)]</field>
+    </record>
+
+    <record id="rule_customer_manager_all" model="ir.rule">
+        <field name="name">Customer: managers and owners see all customers of their company</field>
+        <field name="model_id" ref="model_fleetops_customer"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
 </odoo>
