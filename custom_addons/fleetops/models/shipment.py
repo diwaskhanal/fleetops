@@ -148,6 +148,12 @@ class FleetopsShipment(models.Model):
                     vehicle.status = 'in_transit'
                 elif rec.status in ('delivered', 'cancelled') and vehicle.status == 'in_transit':
                     vehicle.status = 'available'
+            if vals.get('status') == 'cancelled':
+                for rec in self:
+                    request = self.env['fleetops.shipment.request'].sudo().search(
+                        [('shipment_id', '=', rec.id)], limit=1)
+                    if request and request.status != 'cancelled':
+                        request.write({'status': 'cancelled'})
         return res
 
     def action_confirm(self):

@@ -54,6 +54,7 @@ class FleetopsShipmentRequest(models.Model):
         ('submitted', 'Submitted'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
+        ('cancelled', 'Cancelled'),
     ], default='submitted', tracking=True)
     shipment_id = fields.Many2one('fleetops.shipment', string='Shipment', readonly=True, copy=False)
 
