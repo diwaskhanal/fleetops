@@ -122,7 +122,7 @@ class FleetopsShipment(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        if not self.env.user.has_group('fleetops.group_fleetops_manager'):
+        if not self.env.su and not self.env.user.has_group('fleetops.group_fleetops_manager'):
             allowed_fields = {'status', 'pod_photo', 'pod_photo_filename', 'pod_received_by'}
             disallowed = set(vals.keys()) - allowed_fields
             if disallowed:

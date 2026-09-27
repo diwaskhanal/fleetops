@@ -16,6 +16,9 @@ class FleetopsDriver(models.Model):
     is_available = fields.Boolean(
         string='Available', compute='_compute_is_available', store=True,
         help="False if this driver currently has a confirmed or in-transit shipment.")
+    can_drive_truck = fields.Boolean(string='Truck', default=True)
+    can_drive_van = fields.Boolean(string='Van', default=True)
+    can_drive_bike = fields.Boolean(string='Motorcycle', default=True)
 
     def _compute_shipment_count(self):
         for rec in self:
