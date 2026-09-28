@@ -28,6 +28,10 @@
         'views/team_bulk_invite_views.xml',
         'views/menu.xml',
         'views/website_signup_templates.xml',
+        'views/customer_signup_templates.xml',
+        'views/customer_portal_templates.xml',
+        'views/customer_invite_views.xml',
+        'views/customer_portal_home.xml',
     ],
     'assets': {
         'web.assets_backend': [

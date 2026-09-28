@@ -75,4 +75,9 @@
         <field name="model_id" ref="model_fleetops_shipment_request"/>
         <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
     </record>
+    <record id="rule_customer_invite_company" model="ir.rule">
+        <field name="name">Customer Invite: multi-company isolation</field>
+        <field name="model_id" ref="model_fleetops_customer_invite"/>
+        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+    </record>
 </odoo>

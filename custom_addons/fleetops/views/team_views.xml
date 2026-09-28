@@ -11,7 +11,8 @@
                 <field name="fleetops_role" widget="badge"
                        decoration-success="fleetops_role == 'owner'"
                        decoration-info="fleetops_role == 'manager'"
-                       decoration-muted="fleetops_role == 'driver'"/>
+                       decoration-muted="fleetops_role == 'driver'"
+                       decoration-primary="fleetops_role == 'customer'"/>
                 <field name="active" widget="boolean_toggle" string="Active"/>
             </list>
         </field>
@@ -27,10 +28,25 @@
                     <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
                     <group>
                         <field name="login" string="Email" readonly="1"/>
-                        <field name="fleetops_role"/>
+                        <field name="fleetops_role" readonly="fleetops_role == 'customer'"/>
                     </group>
                 </sheet>
             </form>
+        </field>
+    </record>
+
+    <record id="view_fleetops_team_search" model="ir.ui.view">
+        <field name="name">fleetops.team.search</field>
+        <field name="model">res.users</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="login" string="Email"/>
+                <filter string="Drivers" name="f_driver" domain="[('fleetops_role','=','driver')]"/>
+                <filter string="Managers" name="f_manager" domain="[('fleetops_role','=','manager')]"/>
+                <filter string="Owners" name="f_owner" domain="[('fleetops_role','=','owner')]"/>
+                <filter string="Customers" name="f_customer" domain="[('fleetops_role','=','customer')]"/>
+            </search>
         </field>
     </record>
 
@@ -38,6 +54,7 @@
         <field name="name">Team</field>
         <field name="res_model">res.users</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_fleetops_team_search"/>
         <field name="domain">[('company_id','in', allowed_company_ids)]</field>
         <field name="context">{'default_company_id': allowed_company_ids[0] if allowed_company_ids else False}</field>
     </record>

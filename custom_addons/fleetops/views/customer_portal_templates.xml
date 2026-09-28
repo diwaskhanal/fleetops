@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="portal_nav_strip" name="Fleet Portal Nav">
+        <div style="background:#6b5b95;color:#fff;" class="py-2">
+            <div class="container d-flex gap-4">
+                <a href="/fleet/my" style="color:#fff;text-decoration:none;">Dashboard</a>
+                <a href="/fleet/my/requests" style="color:#fff;text-decoration:none;">My Requests</a>
+                <a href="/fleet/my/requests/new" style="color:#fff;text-decoration:none;">New Request</a>
+            </div>
+        </div>
+    </template>
+
+    <!-- ===== DASHBOARD ===== -->
+    <template id="portal_dashboard" name="Customer Dashboard">
+        <t t-call="website.layout">
+            <t t-call="fleetops.portal_nav_strip"/>
+            <div class="container py-5">
+                <h1 class="mb-1">Welcome, <t t-esc="customer.name"/></h1>
+                <p class="text-muted mb-4">Manage your shipment requests with <t t-esc="customer.company_id.name"/>.</p>
+                <div class="row g-3 mb-5">
+                    <div class="col-md-4">
+                        <a href="/fleet/my/requests/new" class="text-decoration-none">
+                            <div class="card h-100 border-0 shadow-sm text-center py-4" style="border-left:4px solid #6b5b95!important;">
+                                <div style="font-size:2rem;">📦</div>
+                                <div class="fw-bold mt-2">New Request</div>
+                                <div class="text-muted small">Get a quote and book a shipment</div>
+                            </div>
+                        </a>
+                    </div>
+                    <div class="col-md-4">
+                        <a href="/fleet/my/requests" class="text-decoration-none">
+                            <div class="card h-100 border-0 shadow-sm text-center py-4" style="border-left:4px solid #3b82f6!important;">
+                                <div style="font-size:2rem;">🚚</div>
+                                <div class="fw-bold mt-2">My Requests</div>
+                                <div class="text-muted small">View and track all your requests</div>
+                            </div>
+                        </a>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card h-100 border-0 shadow-sm text-center py-4" style="border-left:4px solid #22c55e!important;">
+                            <div style="font-size:2rem;">💰</div>
+                            <div class="fw-bold mt-2">Total Approved</div>
+                            <div class="text-muted small"><t t-esc="'{:,.2f}'.format(total_spent)"/> <t t-esc="currency.symbol"/></div>
+                        </div>
+                    </div>
+                </div>
+
+                <h4 class="mb-3">Active Requests</h4>
+                <t t-if="active">
+                    <table class="table mb-5">
+                        <thead><tr><th>Reference</th><th>Route</th><th>Status</th><th>Est. Cost</th></tr></thead>
+                        <tbody>
+                            <tr t-foreach="active" t-as="r">
+                                <td><a t-attf-href="/fleet/my/requests/#{r.id}"><t t-esc="r.name"/></a></td>
+                                <td><t t-esc="r.origin_id.name"/> → <t t-esc="r.destination_id.name"/></td>
+                                <td><span class="badge bg-warning text-dark"><t t-esc="dict(r._fields['status'].selection).get(r.status)"/></span></td>
+                                <td><t t-esc="'{:,.2f}'.format(r.estimated_cost)"/> <t t-esc="r.currency_id.symbol"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </t>
+                <p t-if="not active" class="text-muted mb-5">No active requests. <a href="/fleet/my/requests/new">Create one →</a></p>
+
+                <h4 class="mb-3">Recently Closed</h4>
+                <t t-if="past">
+                    <table class="table">
+                        <thead><tr><th>Reference</th><th>Route</th><th>Status</th></tr></thead>
+                        <tbody>
+                            <tr t-foreach="past" t-as="r">
+                                <td><a t-attf-href="/fleet/my/requests/#{r.id}"><t t-esc="r.name"/></a></td>
+                                <td><t t-esc="r.origin_id.name"/> → <t t-esc="r.destination_id.name"/></td>
+                                <td><span class="badge bg-secondary"><t t-esc="dict(r._fields['status'].selection).get(r.status)"/></span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </t>
+                <p t-if="not past" class="text-muted">No closed requests yet.</p>
+            </div>
+        </t>
+    </template>
+
+    <!-- ===== STEP 1: QUOTE FORM ===== -->
+    <template id="portal_request_form" name="New Request – Quote Form">
+        <t t-call="website.layout">
+            <t t-call="fleetops.portal_nav_strip"/>
+            <div class="container py-5" style="max-width:600px;">
+                <h1 class="mb-1">Get a Shipment Quote</h1>
+                <p class="text-muted mb-4">Fill in the details and we'll show you an estimated price before you commit.</p>
+                <t t-if="error == 'invalid'"><div class="alert alert-danger">Please check your entries and try again.</div></t>
+                <t t-if="error == 'same_location'"><div class="alert alert-danger">Origin and destination must be different.</div></t>
+                <t t-if="error == 'too_heavy'"><div class="alert alert-danger">That weight exceeds what our vehicles of this type can carry. Try a different type or reduce the weight.</div></t>
+                <t t-if="error == 'bad_dates'"><div class="alert alert-danger">Book Until must be after Book From.</div></t>
+                <form action="/fleet/my/requests/quote" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <div class="mb-3">
+                        <label class="fw-semibold">Book From</label>
+                        <input type="datetime-local" name="scheduled_start" class="form-control" required="required"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="fw-semibold">Book Until</label>
+                        <input type="datetime-local" name="expected_delivery" class="form-control" required="required"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="fw-semibold">Vehicle Type</label>
+                        <select name="vehicle_type" id="vt_select" class="form-select" required="required">
+                            <t t-foreach="capacity.items()" t-as="item">
+                                <option t-att-value="item[0]"
+                                        t-att-data-hint="item[1]['hint']"
+                                        t-att-data-max="item[1]['max']"
+                                        t-att-selected="'selected' if item[0] == 'truck' else None">
+                                    <t t-esc="item[1]['label']"/>
+                                </option>
+                            </t>
+                        </select>
+                        <div id="cap_hint" class="form-text text-info mt-1"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="fw-semibold">Origin</label>
+                        <select name="origin_id" class="form-select" required="required">
+                            <option value="" disabled="disabled" selected="selected">Select origin…</option>
+                            <t t-foreach="locations" t-as="loc">
+                                <option t-att-value="loc.id"><t t-esc="loc.name"/></option>
+                            </t>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="fw-semibold">Destination</label>
+                        <select name="destination_id" class="form-select" required="required">
+                            <option value="" disabled="disabled" selected="selected">Select destination…</option>
+                            <t t-foreach="locations" t-as="loc">
+                                <option t-att-value="loc.id"><t t-esc="loc.name"/></option>
+                            </t>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col">
+                            <label class="fw-semibold">Cargo Weight (kg)</label>
+                            <input type="number" step="0.01" min="0.01" name="weight" class="form-control" required="required"/>
+                        </div>
+                        <div class="col">
+                            <label class="fw-semibold">Distance (km)</label>
+                            <input type="number" step="0.01" min="0" name="distance_km" class="form-control" required="required"/>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="fw-semibold">Notes (optional)</label>
+                        <textarea name="notes" class="form-control" rows="3"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Get Estimate →</button>
+                </form>
+            </div>
+            <script type="text/javascript">
+                document.addEventListener('DOMContentLoaded', function () {
+                    var sel = document.getElementById('vt_select');
+                    var hint = document.getElementById('cap_hint');
+                    function upd() {
+                        var opt = sel.options[sel.selectedIndex];
+                        hint.textContent = opt.getAttribute('data-hint') || '';
+                    }
+                    sel.addEventListener('change', upd);
+                    upd();
+                });
+            </script>
+        </t>
+    </template>
+
+    <!-- ===== STEP 2: QUOTATION REVIEW ===== -->
+    <template id="portal_request_quote" name="Request Quote Review">
+        <t t-call="website.layout">
+            <t t-call="fleetops.portal_nav_strip"/>
+            <div class="container py-5" style="max-width:600px;">
+                <h1 class="mb-1">Your Estimate</h1>
+                <p class="text-muted mb-4">Review the details below. If the price works for you, click Confirm to submit.</p>
+                <div class="card border-0 shadow-sm mb-4 p-4">
+                    <table class="table table-borderless mb-0">
+                        <tr><th>Vehicle Type</th><td><t t-esc="vehicle_type_label"/></td></tr>
+                        <tr><th>Route</th><td><t t-esc="origin.name"/> → <t t-esc="destination.name"/></td></tr>
+                        <tr><th>Cargo Weight</th><td><t t-esc="weight"/> kg</td></tr>
+                        <tr><th>Distance</th><td><t t-esc="distance_km"/> km</td></tr>
+                        <tr><th>Book From</th><td><t t-esc="start_str"/></td></tr>
+                        <tr><th>Book Until</th><td><t t-esc="end_str"/></td></tr>
+                        <tr><th>Booked Days</th><td><t t-esc="booked_days"/> day(s) + <t t-esc="extra_hours"/> hr(s)</td></tr>
+                        <t t-if="preferred"><tr><th>Preferred Vehicle</th><td><t t-esc="preferred['name']"/> (up to <t t-esc="preferred['capacity']"/> kg)</td></tr></t>
+                        <t t-if="notes"><tr><th>Notes</th><td><t t-esc="notes"/></td></tr></t>
+                    </table>
+                    <hr/>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold fs-5">Estimated Total</span>
+                        <span class="fw-bold fs-4" style="color:#6b5b95;"><t t-esc="'{:,.2f}'.format(estimate)"/> <t t-esc="currency.symbol"/></span>
+                    </div>
+                    <p class="text-muted small mt-2 mb-0">This is an estimate. The final price is confirmed when a manager approves your request.</p>
+                </div>
+
+                <t t-if="available_vehicles">
+                    <div class="mb-4">
+                        <label class="fw-semibold">Preferred Vehicle (optional)</label>
+                        <select name="preferred_vehicle_id" form="confirm_form" class="form-select">
+                            <option value="">No preference — let the manager assign one</option>
+                            <t t-foreach="available_vehicles" t-as="v">
+                                <option t-att-value="v['id']" t-att-selected="'selected' if preferred and preferred['id'] == v['id'] else None">
+                                    <t t-esc="v['name']"/> (up to <t t-esc="v['capacity']"/> kg)
+                                </option>
+                            </t>
+                        </select>
+                        <div class="form-text">Only vehicles free for your window are shown.</div>
+                    </div>
+                </t>
+                <t t-else="">
+                    <div class="alert alert-warning mb-4">No vehicles of this type are available for your chosen window. A manager will review and may suggest an alternative time.</div>
+                </t>
+
+                <form id="confirm_form" action="/fleet/my/requests/confirm" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <input type="hidden" name="vehicle_type" t-att-value="vehicle_type"/>
+                    <input type="hidden" name="origin_id" t-att-value="origin.id"/>
+                    <input type="hidden" name="destination_id" t-att-value="destination.id"/>
+                    <input type="hidden" name="weight" t-att-value="weight"/>
+                    <input type="hidden" name="distance_km" t-att-value="distance_km"/>
+                    <input type="hidden" name="scheduled_start" t-att-value="start_str"/>
+                    <input type="hidden" name="expected_delivery" t-att-value="end_str"/>
+                    <input type="hidden" name="notes" t-att-value="notes"/>
+                    <input type="hidden" name="preferred_vehicle_id" id="hidden_preferred" t-att-value="preferred_vid"/>
+                    <div class="d-flex gap-3">
+                        <a href="/fleet/my/requests/new" class="btn btn-outline-secondary flex-fill">← Adjust</a>
+                        <button type="submit" class="btn btn-success flex-fill">✓ Confirm &amp; Submit Request</button>
+                    </div>
+                </form>
+
+                <script type="text/javascript">
+                    document.addEventListener('DOMContentLoaded', function () {
+                        var sel = document.querySelector('select[name=preferred_vehicle_id]');
+                        var hid = document.getElementById('hidden_preferred');
+                        if (sel &amp;&amp; hid) {
+                            sel.addEventListener('change', function () { hid.value = sel.value; });
+                        }
+                    });
+                </script>
+            </div>
+        </t>
+    </template>
+
+    <!-- ===== MY REQUESTS LIST ===== -->
+    <template id="portal_requests_list" name="My Requests">
+        <t t-call="website.layout">
+            <t t-call="fleetops.portal_nav_strip"/>
+            <div class="container py-5">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h1>My Requests</h1>
+                    <a href="/fleet/my/requests/new" class="btn btn-primary">New Request</a>
+                </div>
+                <table class="table" t-if="requests">
+                    <thead><tr><th>Reference</th><th>Vehicle Type</th><th>Route</th><th>Status</th><th>Shipment</th><th>Est. Cost</th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="requests" t-as="r">
+                            <td><a t-attf-href="/fleet/my/requests/#{r.id}"><t t-esc="r.name"/></a></td>
+                            <td><t t-esc="dict(r._fields['vehicle_type'].selection).get(r.vehicle_type)"/></td>
+                            <td><t t-esc="r.origin_id.name"/> → <t t-esc="r.destination_id.name"/></td>
+                            <td>
+                                <span t-att-class="'badge ' + ('bg-success' if r.status == 'approved' else 'bg-danger' if r.status in ('rejected','cancelled') else 'bg-warning text-dark')">
+                                    <t t-esc="dict(r._fields['status'].selection).get(r.status)"/>
+                                </span>
+                            </td>
+                            <td><t t-esc="r.shipment_id.name or '-'"/></td>
+                            <td><t t-esc="'{:,.2f}'.format(r.estimated_cost)"/> <t t-esc="r.currency_id.symbol"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p t-if="not requests" class="text-muted">No requests yet. <a href="/fleet/my/requests/new">Make your first one →</a></p>
+            </div>
+        </t>
+    </template>
+
+    <!-- ===== DETAIL ===== -->
+    <template id="portal_request_detail" name="Request Detail">
+        <t t-call="website.layout">
+            <t t-call="fleetops.portal_nav_strip"/>
+            <div class="container py-5" style="max-width:600px;">
+                <h1 class="mb-1"><t t-esc="req.name"/></h1>
+                <span t-att-class="'badge mb-4 fs-6 ' + ('bg-success' if req.status == 'approved' else 'bg-danger' if req.status in ('rejected','cancelled') else 'bg-warning text-dark')">
+                    <t t-esc="dict(req._fields['status'].selection).get(req.status)"/>
+                </span>
+                <table class="table mt-3">
+                    <tr><th>Vehicle Type</th><td><t t-esc="dict(req._fields['vehicle_type'].selection).get(req.vehicle_type)"/></td></tr>
+                    <tr><th>Route</th><td><t t-esc="req.origin_id.name"/> → <t t-esc="req.destination_id.name"/></td></tr>
+                    <tr><th>Cargo Weight</th><td><t t-esc="req.weight"/> kg</td></tr>
+                    <tr><th>Book From</th><td><t t-esc="req.scheduled_start"/></td></tr>
+                    <tr><th>Book Until</th><td><t t-esc="req.expected_delivery"/></td></tr>
+                    <tr><th>Estimated Cost</th><td class="fw-bold"><t t-esc="'{:,.2f}'.format(req.estimated_cost)"/> <t t-esc="req.currency_id.symbol"/></td></tr>
+                    <tr t-if="req.shipment_id">
+                        <th>Shipment</th>
+                        <td>
+                            <t t-esc="req.shipment_id.name"/>
+                            — <span class="badge bg-secondary"><t t-esc="dict(req.shipment_id._fields['status'].selection).get(req.shipment_id.status)"/></span>
+                        </td>
+                    </tr>
+                    <tr t-if="req.notes"><th>Notes</th><td><t t-esc="req.notes"/></td></tr>
+                </table>
+                <a href="/fleet/my/requests" class="btn btn-outline-secondary">← Back to My Requests</a>
+            </div>
+        </t>
+    </template>
+</odoo>

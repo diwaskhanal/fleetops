@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_customer_invite_list" model="ir.ui.view">
+        <field name="name">fleetops.customer.invite.list</field>
+        <field name="model">fleetops.customer.invite</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="email"/>
+                <field name="expires_at"/>
+                <field name="customer_id"/>
+                <field name="state" widget="badge" decoration-warning="state == 'pending'" decoration-success="state == 'used'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_fleetops_customer_invite_form" model="ir.ui.view">
+        <field name="name">fleetops.customer.invite.form</field>
+        <field name="model">fleetops.customer.invite</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,used"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name" readonly="state != 'pending'"/>
+                            <field name="email" readonly="state != 'pending'"/>
+                        </group>
+                        <group>
+                            <field name="expires_at" readonly="state != 'pending'"/>
+                            <field name="customer_id" invisible="not customer_id"/>
+                        </group>
+                    </group>
+                    <group string="Invitation Link" invisible="not id">
+                        <field name="link" widget="CopyClipboardChar" nolabel="1" readonly="1"/>
+                    </group>
+                    <p class="text-muted" invisible="id">Save to generate the invitation link, then copy it and send it to your customer. It works once and expires on the date above.</p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_fleetops_customer_invite" model="ir.actions.act_window">
+        <field name="name">Customer Invites</field>
+        <field name="res_model">fleetops.customer.invite</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Invite your first customer</p>
+            <p>Create an invitation, copy the link, and send it. The customer signs up under your company.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_fleetops_customer_invite" name="Invite Customer" parent="menu_fleetops_root"
+              action="action_fleetops_customer_invite" sequence="3" groups="fleetops.group_fleetops_manager"/>
+</odoo>
