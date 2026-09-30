@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_shipment_cancel_form" model="ir.ui.view">
+        <field name="name">fleetops.shipment.cancel.form</field>
+        <field name="model">fleetops.shipment.cancel</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="shipment_id" invisible="1"/>
+                <group>
+                    <field name="reason"/>
+                    <field name="note" placeholder="Add any details the team should know..."/>
+                </group>
+                <footer>
+                    <button string="Cancel Shipment" name="action_confirm_cancel" type="object" class="btn-danger"/>
+                    <button string="Keep Shipment" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

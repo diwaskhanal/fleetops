@@ -1,9 +1,13 @@
 import logging
 import json
+from datetime import datetime, timedelta
+
+from markupsafe import Markup
 
 from odoo import fields, http
 from odoo.exceptions import AccessError
 from odoo.http import request
+
 
 _logger = logging.getLogger(__name__)
 
@@ -86,7 +90,8 @@ class FleetopsCustomerPortal(http.Controller):
         active = Request.search([('customer_id', '=', customer.id), ('status', 'in', ('submitted', 'approved'))], order='create_date desc', limit=5)
         past   = Request.search([('customer_id', '=', customer.id), ('status', 'in', ('rejected', 'cancelled'))], order='create_date desc', limit=5)
         total_spent = sum(r.estimated_cost for r in Request.search([('customer_id', '=', customer.id), ('status', '=', 'approved')]))
-        currency = customer.company_id.currency_id
+        npr = request.env.ref('base.NPR', raise_if_not_found=False)
+        currency = npr if npr else customer.company_id.currency_id
         return request.render('fleetops.portal_dashboard', {
             'customer': customer,
             'active': active,
@@ -105,85 +110,180 @@ class FleetopsCustomerPortal(http.Controller):
             'customer': customer,
         })
 
-    @http.route('/fleet/my/requests/new', type='http', auth='user', website=True, methods=['GET'])
-    def my_requests_new_form(self, **kw):
+    RATES = {
+        'bike': {'fuel_efficiency': 35.0, 'daily_rate': 1500.0, 'hourly_rate': 150.0},
+        'van': {'fuel_efficiency': 12.0, 'daily_rate': 5000.0, 'hourly_rate': 500.0},
+        'truck': {'fuel_efficiency': 8.0, 'daily_rate': 10000.0, 'hourly_rate': 1000.0},
+    }
+    DT_FMT = '%Y-%m-%dT%H:%M'
+    FORM_KEYS = ['scheduled_start', 'expected_delivery', 'vehicle_type', 'preferred_vehicle_id',
+                 'origin_id', 'destination_id', 'weight', 'distance_km', 'notes']
+
+    # Used by the form JS to list vehicles that are free for the chosen window
+    @http.route('/fleet/my/availability', type='http', auth='user', website=True, methods=['GET'])
+    def availability(self, vehicle_type='truck', scheduled_start='', expected_delivery='', **kw):
         customer = self._get_customer()
-        locations = request.env['fleetops.location'].sudo().search([])
+        start = self._parse_dt(scheduled_start)
+        end = self._parse_dt(expected_delivery)
+        vehicles = []
+        if start and end and end > start:
+            try:
+                vehicles = self._available_vehicles_for_window(customer.company_id, vehicle_type, start, end)
+            except Exception:
+                _logger.exception('Availability lookup failed')
+        return request.make_json_response({'vehicles': vehicles})
+
+    # Returns (list_of_error_messages, cleaned_values)
+    def _validate(self, customer, post):
+        errors = []
+        labels = dict(VEHICLE_TYPES)
+        vt = post.get('vehicle_type')
+        label = labels.get(vt, 'vehicle').lower()
+
+        def num(key, cast):
+            try:
+                return cast(post.get(key) or 0)
+            except ValueError:
+                return 0
+
+        origin_id = num('origin_id', int)
+        dest_id = num('destination_id', int)
+        pref_id = num('preferred_vehicle_id', int)
+        weight = num('weight', float)
+        distance = num('distance_km', float)
+        start_raw = post.get('scheduled_start') or ''
+        end_raw = post.get('expected_delivery') or ''
+        try:
+            tz_offset = int(float(post.get('tz_offset') or 0))
+        except ValueError:
+            tz_offset = 0
+
+        if vt not in labels:
+            errors.append('Please select a vehicle type.')
+
+        start_dt = end_dt = None
+        try:
+            start_dt = datetime.strptime(start_raw[:16], self.DT_FMT)
+        except ValueError:
+            errors.append('Please choose a valid "Book From" date and time.')
+        try:
+            end_dt = datetime.strptime(end_raw[:16], self.DT_FMT)
+        except ValueError:
+            errors.append('Please choose a valid "Book Until" date and time.')
+
+        dates_ok = False
+        if start_dt and end_dt:
+            local_now = datetime.utcnow() - timedelta(minutes=tz_offset)
+            if start_dt < local_now - timedelta(minutes=5):
+                errors.append('"Book From" cannot be in the past.')
+            elif end_dt <= start_dt:
+                errors.append('"Book Until" must be after "Book From".')
+            else:
+                dates_ok = True
+
+        if not origin_id or not dest_id:
+            errors.append('Please select both an origin and a destination.')
+        elif origin_id == dest_id:
+            errors.append('Origin and destination cannot be the same.')
+        if weight <= 0:
+            errors.append('Cargo weight must be greater than 0 kg.')
+        if distance <= 0:
+            errors.append('Distance must be greater than 0 km.')
+
+        weight_ok = weight > 0 and vt in labels
+        if weight_ok:
+            cap = self._capacity_info(customer.company_id).get(vt) or {}
+            if not cap.get('count'):
+                errors.append('We currently have no %ss in service.' % label)
+                weight_ok = False
+            elif cap.get('max') and weight > cap['max']:
+                errors.append('%.0f kg is too heavy: our largest %s carries up to %.0f kg. '
+                              'Reduce the weight or choose a bigger vehicle type.' % (weight, label, cap['max']))
+                weight_ok = False
+
+        if dates_ok and weight_ok:
+            try:
+                avail = self._available_vehicles_for_window(
+                    customer.company_id, vt, self._parse_dt(start_raw), self._parse_dt(end_raw))
+            except Exception:
+                _logger.exception('Availability check failed')
+                avail = None
+            if avail is not None:
+                if not avail:
+                    errors.append('No %ss are available between your selected dates. '
+                                  'Try different dates or another vehicle type.' % label)
+                elif not [v for v in avail if (v['capacity'] or 0) >= weight]:
+                    errors.append('The %ss free in this window cannot carry %.0f kg. '
+                                  'Reduce the weight, change the dates, or pick another type.' % (label, weight))
+                elif pref_id:
+                    pv = next((v for v in avail if v['id'] == pref_id), None)
+                    if not pv:
+                        errors.append('Your preferred vehicle is not free for these dates. '
+                                      'Pick another one or choose "No preference".')
+                    elif (pv['capacity'] or 0) < weight:
+                        errors.append('Your preferred vehicle carries only %.0f kg, less than your cargo.' % pv['capacity'])
+
+        clean = {
+            'vehicle_type': vt, 'origin_id': origin_id, 'destination_id': dest_id,
+            'preferred_vehicle_id': pref_id, 'weight': weight, 'distance_km': distance,
+            'scheduled_start': start_raw, 'expected_delivery': end_raw, 'notes': post.get('notes', ''),
+        }
+        return errors, clean
+
+    def _render_form(self, customer, prefill=None, errors=None, error=None):
+        capacity = self._capacity_info(customer.company_id)
+        prefill = dict((k, (prefill or {}).get(k, '') or '') for k in self.FORM_KEYS)
+        safe_prefill = json.dumps(prefill).replace('<', chr(92) + 'u003c')
         return request.render('fleetops.portal_request_form', {
             'customer': customer,
-            'locations': locations,
-            'capacity': self._capacity_info(customer.company_id),
-            'error': kw.get('error'),
+            'locations': request.env['fleetops.location'].sudo().search([]),
+            'capacity': capacity,
+            'rates_json': Markup(json.dumps(self.RATES)),
+            'capacity_json': Markup(json.dumps(dict(
+                (k, {'hint': c['hint'], 'min': c['min'], 'max': c['max']}) for k, c in capacity.items()))),
+            'prefill_json': Markup(safe_prefill),
+            'errors': errors or [],
+            'error': error,
         })
+
+    @http.route('/fleet/my/requests/new', type='http', auth='user', website=True,
+                methods=['GET', 'POST'], csrf=True)
+    def my_requests_new_form(self, **kw):
+        customer = self._get_customer()
+        is_get = request.httprequest.method == 'GET'
+        return self._render_form(customer, kw, error=kw.get('error') if is_get else None)
 
     @http.route('/fleet/my/requests/quote', type='http', auth='user', website=True, methods=['POST'], csrf=True)
     def my_requests_quote(self, **post):
-        """Step 1 of 2: compute and show estimate. Nothing saved yet."""
+        # Step 1 of 2: validate, then show the summary. Nothing is saved yet.
         customer = self._get_customer()
-        base = '/fleet/my/requests/new?error='
-        try:
-            origin_id      = int(post.get('origin_id') or 0)
-            destination_id = int(post.get('destination_id') or 0)
-            weight         = float(post.get('weight') or 0)
-            distance_km    = float(post.get('distance_km') or 0)
-        except ValueError:
-            return request.redirect(base + 'invalid')
-
-        vehicle_type   = post.get('vehicle_type')
-        preferred_vid  = post.get('preferred_vehicle_id')
-        start_str      = post.get('scheduled_start')
-        end_str        = post.get('expected_delivery')
-        notes          = post.get('notes', '')
-
-        if not vehicle_type or not origin_id or not destination_id or weight <= 0 or distance_km < 0 or not start_str or not end_str:
-            return request.redirect(base + 'invalid')
-        if origin_id == destination_id:
-            return request.redirect(base + 'same_location')
-
-        start = self._parse_dt(start_str)
-        end   = self._parse_dt(end_str)
-        if not start or not end or end <= start:
-            return request.redirect(base + 'bad_dates')
-
-        capacity = self._capacity_info(customer.company_id)
-        cap = capacity.get(vehicle_type, {})
-        if cap.get('max') and weight > cap['max']:
-            return request.redirect(base + 'too_heavy')
-
-        estimate, booked_days, extra_hours = self._compute_estimate(vehicle_type, weight, distance_km, start_str, end_str)
-        currency = customer.company_id.currency_id
-
+        errors, c = self._validate(customer, post)
+        if errors:
+            return self._render_form(customer, post, errors)
+        estimate, booked_days, extra_hours = self._compute_estimate(
+            c['vehicle_type'], c['weight'], c['distance_km'], c['scheduled_start'], c['expected_delivery'])
         Location = request.env['fleetops.location'].sudo()
-        origin      = Location.browse(origin_id)
-        destination = Location.browse(destination_id)
-
-        avail = self._available_vehicles_for_window(customer.company_id, vehicle_type, start, end)
-        preferred = next((v for v in avail if str(v['id']) == str(preferred_vid)), None) if preferred_vid else None
-
+        pref = request.env['fleetops.vehicle'].sudo().browse(c['preferred_vehicle_id']) \
+            if c['preferred_vehicle_id'] else None
+        hidden = dict((k, post.get(k, '')) for k in self.FORM_KEYS + ['tz_offset'])
         return request.render('fleetops.portal_request_quote', {
-            'customer': customer,
-            'vehicle_type': vehicle_type,
-            'vehicle_type_label': dict(VEHICLE_TYPES).get(vehicle_type, vehicle_type),
-            'origin': origin,
-            'destination': destination,
-            'weight': weight,
-            'distance_km': distance_km,
-            'start_str': start_str,
-            'end_str': end_str,
-            'notes': notes,
-            'booked_days': booked_days,
-            'extra_hours': extra_hours,
-            'estimate': estimate,
-            'currency': currency,
-            'available_vehicles': avail,
-            'preferred': preferred,
-            'preferred_vid': preferred_vid or '',
+            'vehicle_type_label': dict(VEHICLE_TYPES).get(c['vehicle_type']),
+            'origin': Location.browse(c['origin_id']),
+            'destination': Location.browse(c['destination_id']),
+            'weight': c['weight'], 'distance_km': c['distance_km'],
+            'start_txt': c['scheduled_start'].replace('T', ' '),
+            'end_txt': c['expected_delivery'].replace('T', ' '),
+            'notes': c['notes'], 'booked_days': booked_days, 'extra_hours': extra_hours,
+            'estimate': estimate, 'preferred': pref, 'hidden': hidden,
         })
 
     @http.route('/fleet/my/requests/confirm', type='http', auth='user', website=True, methods=['POST'], csrf=True)
     def my_requests_confirm(self, **post):
         """Step 2 of 2: customer agreed to the price, create the request."""
         customer = self._get_customer()
+        errors, _clean = self._validate(customer, post)
+        if errors:
+            return self._render_form(customer, post, errors)
         try:
             origin_id      = int(post.get('origin_id') or 0)
             destination_id = int(post.get('destination_id') or 0)
@@ -233,9 +333,8 @@ class FleetopsCustomerPortal(http.Controller):
 
 def _make_capacity_hint(count, min_cap, max_cap, label):
     if not count:
-        return 'We have no %ss available right now.' % label.lower()
-    if min_cap == max_cap:
-        return 'Our %ss carry up to %.0f kg each.' % (label.lower(), max_cap)
-    return ('%(count)d %(label)ss in our fleet, carrying between %(min)g and %(max)g kg each. '
-            'Up to %(min)g kg is guaranteed with any of them.') % {
-        'count': count, 'label': label.lower(), 'min': min_cap, 'max': max_cap}
+        return 'No %ss are currently available.' % label.lower()
+    if min_cap == max_cap or min_cap == 0:
+        return '%d %s(s) in our fleet, each carrying up to %.0f kg.' % (count, label, max_cap)
+    return '%d %s(s) in our fleet, carrying between %.0f and %.0f kg each. Up to %.0f kg is guaranteed with any of them.' % (
+        count, label, min_cap, max_cap, min_cap)

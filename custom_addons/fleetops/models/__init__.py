@@ -10,3 +10,4 @@ from . import maintenance
 from . import shipment_request
 from . import shipment_request_approve
 from . import customer_invite
+from . import shipment_cancel

@@ -65,4 +65,4 @@ class FleetopsCustomerSignup(http.Controller):
         })
         customer.write({'user_id': user.id})
         invite.write({'state': 'used', 'customer_id': customer.id})
-        return request.redirect('/web/login?redirect=/fleet/my/requests')
+        return request.redirect('/web/login?redirect=/fleet/my')

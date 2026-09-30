@@ -6,6 +6,29 @@ HANDLING_RATE_PER_KG = 1.0     # NPR
 # (minimum booked days, discount on the time charge), highest tier first
 DISCOUNT_TIERS = [(30, 0.20), (15, 0.15), (7, 0.10), (3, 0.05)]
 
+CANCEL_REASONS = [
+    ('customer_cancelled', 'Customer cancelled the booking'),
+    ('duplicate', 'Duplicate shipment'),
+    ('no_vehicle_driver', 'No vehicle or driver available'),
+    ('vehicle_issue', 'Vehicle problem'),
+    ('entered_by_mistake', 'Entered by mistake / wrong details'),
+    ('other', 'Other (details required)'),
+]
+# Only these reasons allow the owner to reopen a cancelled shipment
+REOPENABLE_REASONS = {'no_vehicle_driver', 'vehicle_issue', 'entered_by_mistake'}
+ALLOWED_TRANSITIONS = {
+    'draft': {'confirmed', 'cancelled'},
+    'confirmed': {'in_transit', 'cancelled'},
+    'in_transit': {'delivered'},
+    'delivered': set(),
+    'cancelled': {'draft'},
+}
+IN_TRANSIT_LOCKED = {'vehicle_id', 'driver_id', 'customer_id', 'origin_id', 'destination_id',
+                     'weight', 'distance_km', 'booked_days', 'extra_hours', 'scheduled_start'}
+POD_FIELDS = {'pod_photo', 'pod_photo_filename', 'pod_received_by'}
+CANCEL_FIELDS = {'cancel_reason', 'cancel_note', 'cancelled_by', 'cancelled_at'}
+TECHNICAL_FIELDS = {'message_main_attachment_id', 'message_follower_ids', 'activity_ids', 'message_ids'}
+
 
 class FleetopsShipment(models.Model):
     _name = 'fleetops.shipment'
@@ -35,6 +58,12 @@ class FleetopsShipment(models.Model):
     pod_photo_filename = fields.Char()
     pod_received_by = fields.Char(string='Received By')
     pod_delivered_at = fields.Datetime(string='Delivered At', readonly=True)
+
+    cancel_reason = fields.Selection(CANCEL_REASONS, string='Cancellation Reason', tracking=True, copy=False)
+    cancel_note = fields.Text(string='Cancellation Details', copy=False)
+    cancelled_by = fields.Many2one('res.users', string='Cancelled By', copy=False)
+    cancelled_at = fields.Datetime(string='Cancelled At', copy=False)
+    can_reopen = fields.Boolean(compute='_compute_can_reopen')
 
     is_manager = fields.Boolean(compute='_compute_is_manager')
 
@@ -121,7 +150,54 @@ class FleetopsShipment(models.Model):
                 vals['name'] = self.env['ir.sequence'].next_by_code('fleetops.shipment') or 'New'
         return super().create(vals_list)
 
+    @api.depends('status', 'cancel_reason')
+    def _compute_can_reopen(self):
+        is_owner = self.env.user.has_group('fleetops.group_fleetops_owner')
+        for rec in self:
+            rec.can_reopen = bool(is_owner and rec.status == 'cancelled'
+                                  and rec.cancel_reason in REOPENABLE_REASONS)
+
+    def _check_lock_rules(self, vals):
+        is_owner = self.env.user.has_group('fleetops.group_fleetops_owner')
+        changed = set(vals) - TECHNICAL_FIELDS
+        new_status = vals.get('status')
+        for rec in self:
+            keys = set(changed)
+            if new_status == rec.status:
+                keys.discard('status')
+            if rec.status == 'delivered':
+                bad = [k for k in keys if not (k in POD_FIELDS and not rec[k])]
+                if bad:
+                    raise UserError(
+                        "%s is delivered and locked. It cannot be edited or moved. "
+                        "Use 'Log note' in the chatter to add remarks." % rec.name)
+                continue
+            if rec.status == 'cancelled':
+                if new_status == 'draft':
+                    if not is_owner:
+                        raise UserError("Only the company owner can reopen a cancelled shipment.")
+                    if rec.cancel_reason not in REOPENABLE_REASONS:
+                        raise UserError("%s was cancelled for a reason that does not allow reopening. "
+                                        "Create a new shipment instead." % rec.name)
+                    if keys - {'status'} - CANCEL_FIELDS:
+                        raise UserError("Reopening cannot change other fields.")
+                elif keys:
+                    raise UserError("%s is cancelled and locked." % rec.name)
+                continue
+            if new_status and new_status != rec.status:
+                if new_status not in ALLOWED_TRANSITIONS.get(rec.status, set()):
+                    raise UserError("A shipment cannot move from '%s' to '%s'." % (rec.status, new_status))
+                if new_status == 'cancelled' and not self.env.context.get('cancel_via_wizard'):
+                    raise UserError("Use the Cancel button so a reason can be recorded.")
+            if rec.status == 'in_transit':
+                bad = keys & IN_TRANSIT_LOCKED
+                if bad:
+                    raise UserError("%s is in transit. Vehicle, driver, route, weight and pricing can no "
+                                    "longer be changed." % rec.name)
+
     def write(self, vals):
+        if not self.env.su:
+            self._check_lock_rules(vals)
         if not self.env.su and not self.env.user.has_group('fleetops.group_fleetops_manager'):
             allowed_fields = {'status', 'pod_photo', 'pod_photo_filename', 'pod_received_by'}
             disallowed = set(vals.keys()) - allowed_fields
@@ -136,8 +212,16 @@ class FleetopsShipment(models.Model):
                     if allowed_transitions.get(rec.status) != vals['status']:
                         raise UserError("Drivers may only start transit or mark delivery for their own shipments.")
 
+        vals = dict(vals)
         if vals.get('status') == 'delivered' and 'pod_delivered_at' not in vals:
             vals['pod_delivered_at'] = fields.Datetime.now()
+        if vals.get('status') == 'draft':
+            for rec in self:
+                if rec.status == 'cancelled':
+                    label = dict(CANCEL_REASONS).get(rec.cancel_reason, 'unknown')
+                    rec.message_post(body="Shipment reopened (it was cancelled: %s)." % label)
+            vals.update({'cancel_reason': False, 'cancel_note': False,
+                         'cancelled_by': False, 'cancelled_at': False})
         res = super().write(vals)
         if 'status' in vals:
             for rec in self:
@@ -156,6 +240,18 @@ class FleetopsShipment(models.Model):
                         request.write({'status': 'cancelled'})
         return res
 
+    def unlink(self):
+        if not self.env.su:
+            is_owner = self.env.user.has_group('fleetops.group_fleetops_owner')
+            for rec in self:
+                if rec.status == 'draft':
+                    continue
+                if rec.status == 'cancelled' and is_owner:
+                    continue
+                raise UserError("%s cannot be deleted. Managers can delete Draft shipments; only the "
+                                "owner can delete Cancelled ones." % rec.name)
+        return super().unlink()
+
     def action_confirm(self):
         self.write({'status': 'confirmed'})
         for rec in self:
@@ -172,6 +268,17 @@ class FleetopsShipment(models.Model):
             rec.message_post(body="Shipment delivered.")
 
     def action_cancel(self):
-        self.write({'status': 'cancelled'})
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Cancel Shipment',
+            'res_model': 'fleetops.shipment.cancel',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_shipment_id': self.id},
+        }
+
+    def action_reopen(self):
+        self.write({'status': 'draft'})
         for rec in self:
-            rec.message_post(body="Shipment cancelled.")
+            rec.message_post(body="Shipment is back in Draft.")
