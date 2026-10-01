@@ -117,7 +117,7 @@ class FleetopsCustomerPortal(http.Controller):
     }
     DT_FMT = '%Y-%m-%dT%H:%M'
     FORM_KEYS = ['scheduled_start', 'expected_delivery', 'vehicle_type', 'preferred_vehicle_id',
-                 'origin_id', 'destination_id', 'weight', 'distance_km', 'notes']
+                 'origin_id', 'destination_id', 'weight', 'distance_km', 'notes', 'stops_json']
 
     # Used by the form JS to list vehicles that are free for the chosen window
     @http.route('/fleet/my/availability', type='http', auth='user', website=True, methods=['GET'])
@@ -133,6 +133,61 @@ class FleetopsCustomerPortal(http.Controller):
                 _logger.exception('Availability lookup failed')
         return request.make_json_response({'vehicles': vehicles})
 
+    MAX_STOPS = 10
+
+    def _parse_stops(self, post):
+        raw = (post.get('stops_json') or '').strip()
+        if not raw:
+            return [], []
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return [], ['Your stops could not be read. Please re-enter them.']
+        if not isinstance(data, list) or not data:
+            return [], []
+        errors = []
+        if len(data) > self.MAX_STOPS:
+            errors.append('You can add at most %d stops.' % self.MAX_STOPS)
+        if len(data) < 2:
+            errors.append('Add at least one pickup and one drop-off.')
+        Location = request.env['fleetops.location'].sudo()
+        stops = []
+        running = 0.0
+        for i, row in enumerate(data[:self.MAX_STOPS]):
+            label = 'Stop %d' % (i + 1)
+            try:
+                loc = int(row.get('location_id') or 0)
+                weight = float(row.get('weight') or 0)
+                boxes = int(float(row.get('boxes') or 0))
+                leg = float(row.get('leg_km') or 0)
+            except (ValueError, TypeError, AttributeError):
+                errors.append('%s: please check the numbers.' % label)
+                continue
+            kind = row.get('kind') if row.get('kind') in ('pickup', 'dropoff') else 'pickup'
+            if not loc or not Location.browse(loc).exists():
+                errors.append('%s: please select a location.' % label)
+            if weight <= 0:
+                errors.append('%s: weight must be greater than 0 kg.' % label)
+            if boxes < 0 or leg < 0:
+                errors.append('%s: boxes and distance cannot be negative.' % label)
+            if i == 0:
+                leg = 0.0
+            if stops and loc and stops[-1]['location_id'] == loc:
+                errors.append('%s is the same location as the previous stop.' % label)
+            running += weight if kind == 'pickup' else -weight
+            if running < -0.01:
+                errors.append('%s drops off more than the vehicle is carrying at that point.' % label)
+            stops.append({'sequence': (i + 1) * 10, 'kind': kind, 'location_id': loc, 'weight': weight,
+                          'boxes': boxes, 'leg_km': leg, 'note': (str(row.get('note') or '')).strip()[:200]})
+        if stops:
+            if stops[0]['kind'] != 'pickup':
+                errors.append('The first stop must be a pickup.')
+            if stops[-1]['kind'] != 'dropoff':
+                errors.append('The last stop must be a drop-off.')
+            if abs(running) > 0.01:
+                errors.append('Total picked up and total dropped off must be equal (difference: %.2f kg).' % abs(running))
+        return stops, errors
+
     # Returns (list_of_error_messages, cleaned_values)
     def _validate(self, customer, post):
         errors = []
@@ -146,6 +201,16 @@ class FleetopsCustomerPortal(http.Controller):
             except ValueError:
                 return 0
 
+        stops, stop_errors = self._parse_stops(post)
+        errors.extend(stop_errors)
+        if stops:
+            post = dict(post)
+            post.update({
+                'origin_id': stops[0]['location_id'],
+                'destination_id': stops[-1]['location_id'],
+                'weight': sum(s['weight'] for s in stops if s['kind'] == 'pickup'),
+                'distance_km': sum(s['leg_km'] for s in stops[1:]),
+            })
         origin_id = num('origin_id', int)
         dest_id = num('destination_id', int)
         pref_id = num('preferred_vehicle_id', int)
@@ -183,7 +248,7 @@ class FleetopsCustomerPortal(http.Controller):
 
         if not origin_id or not dest_id:
             errors.append('Please select both an origin and a destination.')
-        elif origin_id == dest_id:
+        elif origin_id == dest_id and not stops:
             errors.append('Origin and destination cannot be the same.')
         if weight <= 0:
             errors.append('Cargo weight must be greater than 0 kg.')
@@ -227,6 +292,7 @@ class FleetopsCustomerPortal(http.Controller):
             'vehicle_type': vt, 'origin_id': origin_id, 'destination_id': dest_id,
             'preferred_vehicle_id': pref_id, 'weight': weight, 'distance_km': distance,
             'scheduled_start': start_raw, 'expected_delivery': end_raw, 'notes': post.get('notes', ''),
+            'stops': stops,
         }
         return errors, clean
 
@@ -239,6 +305,9 @@ class FleetopsCustomerPortal(http.Controller):
             'locations': request.env['fleetops.location'].sudo().search([]),
             'capacity': capacity,
             'rates_json': Markup(json.dumps(self.RATES)),
+            'locations_json': Markup(json.dumps(
+                [{'id': l.id, 'name': l.name} for l in request.env['fleetops.location'].sudo().search([])]
+            ).replace('<', chr(92) + 'u003c')),
             'capacity_json': Markup(json.dumps(dict(
                 (k, {'hint': c['hint'], 'min': c['min'], 'max': c['max']}) for k, c in capacity.items()))),
             'prefill_json': Markup(safe_prefill),
@@ -263,6 +332,7 @@ class FleetopsCustomerPortal(http.Controller):
         estimate, booked_days, extra_hours = self._compute_estimate(
             c['vehicle_type'], c['weight'], c['distance_km'], c['scheduled_start'], c['expected_delivery'])
         Location = request.env['fleetops.location'].sudo()
+        stops_view = [dict(s, location=Location.browse(s['location_id']).name) for s in c['stops']]
         pref = request.env['fleetops.vehicle'].sudo().browse(c['preferred_vehicle_id']) \
             if c['preferred_vehicle_id'] else None
         hidden = dict((k, post.get(k, '')) for k in self.FORM_KEYS + ['tz_offset'])
@@ -274,7 +344,7 @@ class FleetopsCustomerPortal(http.Controller):
             'start_txt': c['scheduled_start'].replace('T', ' '),
             'end_txt': c['expected_delivery'].replace('T', ' '),
             'notes': c['notes'], 'booked_days': booked_days, 'extra_hours': extra_hours,
-            'estimate': estimate, 'preferred': pref, 'hidden': hidden,
+            'estimate': estimate, 'preferred': pref, 'hidden': hidden, 'stops_view': stops_view,
         })
 
     @http.route('/fleet/my/requests/confirm', type='http', auth='user', website=True, methods=['POST'], csrf=True)
@@ -292,6 +362,9 @@ class FleetopsCustomerPortal(http.Controller):
         except ValueError:
             return request.redirect('/fleet/my/requests/new?error=invalid')
 
+        if _clean.get('stops'):
+            origin_id, destination_id = _clean['origin_id'], _clean['destination_id']
+            weight, distance_km = _clean['weight'], _clean['distance_km']
         vehicle_type   = post.get('vehicle_type')
         preferred_vid  = post.get('preferred_vehicle_id')
         start          = self._parse_dt(post.get('scheduled_start'))
@@ -311,6 +384,11 @@ class FleetopsCustomerPortal(http.Controller):
                 'expected_delivery': end,
                 'notes':          notes,
             }
+            if _clean.get('stops'):
+                vals['stop_ids'] = [(0, 0, {
+                    'sequence': s['sequence'], 'kind': s['kind'], 'location_id': s['location_id'],
+                    'weight': s['weight'], 'boxes': s['boxes'], 'leg_km': s['leg_km'], 'note': s['note'],
+                }) for s in _clean['stops']]
             if preferred_vid:
                 try:
                     vals['preferred_vehicle_id'] = int(preferred_vid)

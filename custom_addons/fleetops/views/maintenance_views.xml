@@ -19,6 +19,7 @@
                         <group>
                             <field name="vehicle_id" readonly="status != 'planned'"/>
                             <field name="maintenance_type"/>
+                            <field name="is_auto"/>
                         </group>
                         <group>
                             <field name="start_date"/>
@@ -26,6 +27,9 @@
                             <field name="currency_id" invisible="1"/>
                             <field name="cost" widget="monetary"/>
                         </group>
+                    </group>
+                    <group string="Parts to Replace">
+                        <field name="part_ids" nolabel="1" widget="many2many_tags" domain="[('vehicle_id', '=', vehicle_id)]"/>
                     </group>
                     <group string="Reason / Work Details">
                         <field name="description" nolabel="1" placeholder="Why is this vehicle going in for maintenance?"/>

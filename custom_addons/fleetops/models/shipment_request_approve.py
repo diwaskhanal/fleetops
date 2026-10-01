@@ -66,6 +66,10 @@ class FleetopsShipmentRequestApprove(models.TransientModel):
             'extra_hours': req.extra_hours,
             'scheduled_start': req.scheduled_start,
             'expected_delivery': req.expected_delivery,
+            'stop_ids': [(0, 0, {
+                'sequence': s.sequence, 'kind': s.kind, 'location_id': s.location_id.id,
+                'weight': s.weight, 'boxes': s.boxes, 'leg_km': s.leg_km, 'note': s.note,
+            }) for s in req.stop_ids.sorted(lambda s: (s.sequence, s.id))],
         })
         req.write({'status': 'approved', 'shipment_id': shipment.id})
         return {

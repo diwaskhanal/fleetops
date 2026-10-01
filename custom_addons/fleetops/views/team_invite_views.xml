@@ -26,6 +26,4 @@
         <field name="target">new</field>
     </record>
 
-    <menuitem id="menu_fleetops_team_invite" name="Invite Member" parent="menu_fleetops_root"
-              action="action_fleetops_team_invite" sequence="6" groups="fleetops.group_fleetops_owner"/>
 </odoo>

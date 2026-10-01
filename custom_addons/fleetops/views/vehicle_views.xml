@@ -37,6 +37,37 @@
                             <field name="hourly_rate"/>
                         </group>
                     </group>
+                    <notebook groups="fleetops.group_fleetops_manager">
+                        <page string="Maintenance Profile" name="maint_profile">
+                            <group>
+                                <group string="Schedule (whichever comes first)">
+                                    <field name="maint_interval_months"/>
+                                    <field name="maint_interval_days"/>
+                                    <field name="maint_interval_km"/>
+                                    <field name="maint_km_warning"/>
+                                    <field name="maint_duration_days"/>
+                                </group>
+                                <group string="Current state">
+                                    <field name="odometer_km"/>
+                                    <field name="last_service_date"/>
+                                    <field name="last_service_km"/>
+                                    <field name="next_service_date"/>
+                                    <field name="next_service_km"/>
+                                </group>
+                            </group>
+                            <field name="part_ids">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="interval_months"/>
+                                    <field name="interval_km"/>
+                                    <field name="last_replaced_date"/>
+                                    <field name="last_replaced_km"/>
+                                    <field name="next_due_date"/>
+                                    <field name="next_due_km"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
                 </sheet>
             </form>
         </field>

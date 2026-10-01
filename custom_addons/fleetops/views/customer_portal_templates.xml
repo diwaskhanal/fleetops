@@ -136,38 +136,20 @@
                         <div id="pref_hint" class="form-text">Set dates and vehicle type to see which vehicles are free for your window.</div>
                     </div>
 
-                    <!-- ROUTE -->
-                    <div class="row g-2 mb-3">
-                        <div class="col">
-                            <label class="fw-semibold">Origin</label>
-                            <select name="origin_id" id="f_origin" class="form-select" required="required">
-                                <option value="" disabled="disabled" selected="selected">Select origin…</option>
-                                <t t-foreach="locations" t-as="loc">
-                                    <option t-att-value="loc.id"><t t-esc="loc.name"/></option>
-                                </t>
-                            </select>
+                    <!-- STOPS -->
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="fw-semibold mb-0">Pickups and drop-offs</label>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="add_stop">+ Add stop</button>
                         </div>
-                        <div class="col">
-                            <label class="fw-semibold">Destination</label>
-                            <select name="destination_id" id="f_dest" class="form-select" required="required">
-                                <option value="" disabled="disabled" selected="selected">Select destination…</option>
-                                <t t-foreach="locations" t-as="loc">
-                                    <option t-att-value="loc.id"><t t-esc="loc.name"/></option>
-                                </t>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- WEIGHT + DISTANCE -->
-                    <div class="row g-2 mb-3">
-                        <div class="col">
-                            <label class="fw-semibold">Cargo Weight (kg)</label>
-                            <input type="number" step="0.01" min="0.01" name="weight" id="f_weight" class="form-control" required="required" placeholder="0"/>
-                        </div>
-                        <div class="col">
-                            <label class="fw-semibold">Distance (km)</label>
-                            <input type="number" step="0.01" min="0" name="distance_km" id="f_dist" class="form-control" required="required" placeholder="0"/>
-                        </div>
+                        <div class="form-text mb-2">List the stops in the order the vehicle will visit them. The distance on each stop is measured from the previous stop.</div>
+                        <div id="stops_box"></div>
+                        <div id="stops_total" class="small fw-semibold mt-2"></div>
+                        <input type="hidden" name="stops_json" id="f_stops"/>
+                        <input type="hidden" name="origin_id" id="f_origin"/>
+                        <input type="hidden" name="destination_id" id="f_dest"/>
+                        <input type="hidden" name="weight" id="f_weight"/>
+                        <input type="hidden" name="distance_km" id="f_dist"/>
                     </div>
 
                     <!-- NOTES -->
@@ -322,6 +304,125 @@
                 });
                 wantPref = PREFILL.preferred_vehicle_id || '';
                 document.getElementById('f_tz').value = new Date().getTimezoneOffset();
+                var LOCATIONS = <t t-out="locations_json"/>;
+                var stopsBox = document.getElementById('stops_box');
+                var stopsTotal = document.getElementById('stops_total');
+                var fStops = document.getElementById('f_stops');
+                var fOrigin = document.getElementById('f_origin');
+                var fDest = document.getElementById('f_dest');
+                var stops = [];
+
+                function blankStop(kind) { return {kind: kind, location_id: '', weight: '', boxes: '', leg_km: '', note: ''}; }
+                function el(tag, cls, text) {
+                    var n = document.createElement(tag);
+                    if (cls) { n.className = cls; }
+                    if (text) { n.textContent = text; }
+                    return n;
+                }
+                function numberField(label, value, step, onInput) {
+                    var wrap = el('div', 'col');
+                    wrap.appendChild(el('label', 'small text-muted', label));
+                    var inp = el('input', 'form-control form-control-sm');
+                    inp.type = 'number';
+                    inp.step = step;
+                    inp.min = '0';
+                    inp.value = value;
+                    inp.addEventListener('input', function () { onInput(inp.value); syncStops(); });
+                    wrap.appendChild(inp);
+                    return wrap;
+                }
+
+                function syncStops() {
+                    var pick = 0, drop = 0, dist = 0;
+                    stops.forEach(function (s, i) {
+                        var w = parseFloat(s.weight) || 0;
+                        if (s.kind === 'pickup') { pick += w; } else { drop += w; }
+                        if (i > 0) { dist += parseFloat(s.leg_km) || 0; }
+                    });
+                    fStops.value = JSON.stringify(stops);
+                    fOrigin.value = stops.length ? stops[0].location_id : '';
+                    fDest.value = stops.length ? stops[stops.length - 1].location_id : '';
+                    fWeight.value = pick > 0 ? String(pick) : '';
+                    fDist.value = dist > 0 ? String(dist) : '';
+                    var bad = Math.abs(pick - drop) > 0.01;
+                    var msg = 'Pickup ' + pick + ' kg · Drop-off ' + drop + ' kg · Distance ' + dist + ' km';
+                    stopsTotal.className = 'small fw-semibold mt-2 ' + (bad ? 'text-danger' : 'text-muted');
+                    stopsTotal.textContent = bad ? msg + ' — pickups and drop-offs must add up to the same weight.' : msg;
+                    computeEstimate();
+                    showAvail();
+                }
+
+                function renderStops() {
+                    stopsBox.innerHTML = '';
+                    stops.forEach(function (s, i) {
+                        var card = el('div', 'border rounded p-2 mb-2');
+                        var head = el('div', 'd-flex justify-content-between align-items-center mb-2');
+                        head.appendChild(el('span', 'small fw-semibold', 'Stop ' + (i + 1)));
+                        if (stops.length > 2) {
+                            var rm = el('button', 'btn btn-sm btn-outline-danger py-0', '✕');
+                            rm.type = 'button';
+                            rm.addEventListener('click', function () { stops.splice(i, 1); renderStops(); syncStops(); });
+                            head.appendChild(rm);
+                        }
+                        card.appendChild(head);
+
+                        var row1 = el('div', 'row g-2 mb-2');
+                        var c1 = el('div', 'col-4');
+                        var kind = el('select', 'form-select form-select-sm');
+                        [['pickup', 'Pickup'], ['dropoff', 'Drop-off']].forEach(function (o) {
+                            var op = el('option', '', o[1]);
+                            op.value = o[0];
+                            if (s.kind === o[0]) { op.selected = true; }
+                            kind.appendChild(op);
+                        });
+                        kind.addEventListener('change', function () { s.kind = kind.value; syncStops(); });
+                        c1.appendChild(kind);
+                        var c2 = el('div', 'col');
+                        var loc = el('select', 'form-select form-select-sm');
+                        var ph = el('option', '', 'Select location…');
+                        ph.value = '';
+                        loc.appendChild(ph);
+                        LOCATIONS.forEach(function (l) {
+                            var op = el('option', '', l.name);
+                            op.value = l.id;
+                            if (String(s.location_id) === String(l.id)) { op.selected = true; }
+                            loc.appendChild(op);
+                        });
+                        loc.addEventListener('change', function () { s.location_id = loc.value; syncStops(); });
+                        c2.appendChild(loc);
+                        row1.appendChild(c1);
+                        row1.appendChild(c2);
+                        card.appendChild(row1);
+
+                        var row2 = el('div', 'row g-2 mb-2');
+                        row2.appendChild(numberField('Weight (kg)', s.weight, '0.01', function (v) { s.weight = v; }));
+                        row2.appendChild(numberField('Boxes', s.boxes, '1', function (v) { s.boxes = v; }));
+                        if (i > 0) {
+                            row2.appendChild(numberField('km from previous stop', s.leg_km, '0.01', function (v) { s.leg_km = v; }));
+                        }
+                        card.appendChild(row2);
+
+                        var note = el('input', 'form-control form-control-sm');
+                        note.type = 'text';
+                        note.placeholder = 'Note (contact person, fragile, gate number…)';
+                        note.value = s.note;
+                        note.addEventListener('input', function () { s.note = note.value; syncStops(); });
+                        card.appendChild(note);
+                        stopsBox.appendChild(card);
+                    });
+                }
+
+                try { stops = JSON.parse(PREFILL.stops_json || '[]'); } catch (e) { stops = []; }
+                if (!stops.length) { stops = [blankStop('pickup'), blankStop('dropoff')]; }
+                document.getElementById('add_stop').addEventListener('click', function () {
+                    if (stops.length >= 10) { return; }
+                    stops.push(blankStop('dropoff'));
+                    renderStops();
+                    syncStops();
+                });
+                renderStops();
+                syncStops();
+
                 fStart.addEventListener('change', setMins);
                 setMins();
                 updateHint();
@@ -354,7 +455,19 @@
                 <table class="table mb-4">
                     <tr><th>Vehicle Type</th><td><t t-esc="vehicle_type_label"/></td></tr>
                     <tr><th>Preferred Vehicle</th><td><t t-if="preferred"><t t-esc="preferred.name"/></t><t t-else="">No preference (manager will assign)</t></td></tr>
-                    <tr><th>Route</th><td><t t-esc="origin.name"/> → <t t-esc="destination.name"/></td></tr>
+                    <tr t-if="not stops_view"><th>Route</th><td><t t-esc="origin.name"/> → <t t-esc="destination.name"/></td></tr>
+                    <tr t-if="stops_view">
+                        <th>Stops</th>
+                        <td>
+                            <ol class="mb-0 ps-3">
+                                <li t-foreach="stops_view" t-as="s" class="mb-2">
+                                    <strong><t t-esc="'Pickup' if s['kind'] == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s['location']"/>
+                                    <span class="text-muted">(<t t-esc="s['weight']"/> kg<t t-if="s['boxes']">, <t t-esc="s['boxes']"/> box(es)</t><t t-if="s['leg_km']">, +<t t-esc="s['leg_km']"/> km</t>)</span>
+                                    <div class="small text-muted" t-if="s['note']"><t t-esc="s['note']"/></div>
+                                </li>
+                            </ol>
+                        </td>
+                    </tr>
                     <tr><th>Distance</th><td><t t-esc="distance_km"/> km</td></tr>
                     <tr><th>Cargo Weight</th><td><t t-esc="weight"/> kg</td></tr>
                     <tr><th>Book From</th><td><t t-esc="start_txt"/></td></tr>
@@ -420,7 +533,19 @@
                 </span>
                 <table class="table mt-3">
                     <tr><th>Vehicle Type</th><td><t t-esc="dict(req._fields['vehicle_type'].selection).get(req.vehicle_type)"/></td></tr>
-                    <tr><th>Route</th><td><t t-esc="req.origin_id.name"/> → <t t-esc="req.destination_id.name"/></td></tr>
+                    <tr t-if="not req.stop_ids"><th>Route</th><td><t t-esc="req.origin_id.name"/> → <t t-esc="req.destination_id.name"/></td></tr>
+                    <tr t-if="req.stop_ids">
+                        <th>Stops</th>
+                        <td>
+                            <ol class="mb-0 ps-3">
+                                <li t-foreach="req.stop_ids" t-as="s" class="mb-2">
+                                    <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/>
+                                    <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t><t t-if="s.leg_km">, +<t t-esc="s.leg_km"/> km</t>)</span>
+                                    <div class="small text-muted" t-if="s.note"><t t-esc="s.note"/></div>
+                                </li>
+                            </ol>
+                        </td>
+                    </tr>
                     <tr><th>Cargo Weight</th><td><t t-esc="req.weight"/> kg</td></tr>
                     <tr><th>Book From</th><td><t t-esc="req.scheduled_start"/></td></tr>
                     <tr><th>Book Until</th><td><t t-esc="req.expected_delivery"/></td></tr>

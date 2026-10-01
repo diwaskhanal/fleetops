@@ -24,7 +24,7 @@ ALLOWED_TRANSITIONS = {
     'cancelled': {'draft'},
 }
 IN_TRANSIT_LOCKED = {'vehicle_id', 'driver_id', 'customer_id', 'origin_id', 'destination_id',
-                     'weight', 'distance_km', 'booked_days', 'extra_hours', 'scheduled_start'}
+                     'weight', 'distance_km', 'booked_days', 'extra_hours', 'scheduled_start', 'stop_ids'}
 POD_FIELDS = {'pod_photo', 'pod_photo_filename', 'pod_received_by'}
 CANCEL_FIELDS = {'cancel_reason', 'cancel_note', 'cancelled_by', 'cancelled_at'}
 TECHNICAL_FIELDS = {'message_main_attachment_id', 'message_follower_ids', 'activity_ids', 'message_ids'}
@@ -33,7 +33,7 @@ TECHNICAL_FIELDS = {'message_main_attachment_id', 'message_follower_ids', 'activ
 class FleetopsShipment(models.Model):
     _name = 'fleetops.shipment'
     _description = 'Shipment'
-    _inherit = ['mail.thread', 'mail.activity.mixin']
+    _inherit = ['mail.thread', 'mail.activity.mixin', 'fleetops.stop.mixin']
 
     name = fields.Char(string='Reference', required=True, copy=False, readonly=True, default='New', tracking=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
@@ -44,9 +44,10 @@ class FleetopsShipment(models.Model):
         'fleetops.driver', string='Driver', required=True, tracking=True,
         domain="[('is_available', '=', True)]")
     customer_id = fields.Many2one('fleetops.customer', string='Customer', tracking=True)
-    origin_id = fields.Many2one('fleetops.location', string='Origin', required=True)
-    destination_id = fields.Many2one('fleetops.location', string='Destination', required=True)
+    origin_id = fields.Many2one('fleetops.location', string='Origin')
+    destination_id = fields.Many2one('fleetops.location', string='Destination')
     weight = fields.Float(string='Cargo Weight (kg)', tracking=True)
+    stop_ids = fields.One2many('fleetops.stop', 'shipment_id', string='Stops')
     currency_id = fields.Many2one('res.currency', default=lambda self: self.env.ref('base.NPR', raise_if_not_found=False) or self.env.company.currency_id)
     distance_km = fields.Float(string='Distance (km)', tracking=True)
     booked_days = fields.Integer(string='Booked Days', default=1, tracking=True)
@@ -143,6 +144,16 @@ class FleetopsShipment(models.Model):
                 if clashing:
                     raise ValidationError(f"{rec.driver_id.name} is already assigned to {clashing[0].name}.")
 
+    @api.constrains('stop_ids')
+    def _check_stops(self):
+        self._validate_stops()
+
+    @api.constrains('origin_id', 'destination_id', 'stop_ids')
+    def _check_route_present(self):
+        for rec in self:
+            if not rec.stop_ids and not (rec.origin_id and rec.destination_id):
+                raise ValidationError("Choose an origin and a destination, or add stops.")
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -228,6 +239,8 @@ class FleetopsShipment(models.Model):
                 if not rec.vehicle_id:
                     continue
                 vehicle = rec.vehicle_id.sudo()
+                if vals.get('status') == 'delivered' and rec.distance_km:
+                    vehicle.odometer_km += rec.distance_km
                 if rec.status == 'in_transit':
                     vehicle.status = 'in_transit'
                 elif rec.status in ('delivered', 'cancelled') and vehicle.status == 'in_transit':

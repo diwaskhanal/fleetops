@@ -37,6 +37,4 @@
         <field name="target">new</field>
     </record>
 
-    <menuitem id="menu_fleetops_team_bulk_invite" name="Bulk Import" parent="menu_fleetops_root"
-              action="action_fleetops_team_bulk_invite" sequence="7" groups="fleetops.group_fleetops_owner"/>
 </odoo>

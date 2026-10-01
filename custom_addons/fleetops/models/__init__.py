@@ -1,3 +1,4 @@
+from . import shipment_stop
 from . import customer
 from . import driver
 from . import vehicle
@@ -11,3 +12,5 @@ from . import shipment_request
 from . import shipment_request_approve
 from . import customer_invite
 from . import shipment_cancel
+from . import vehicle_part
+from . import team_invitation

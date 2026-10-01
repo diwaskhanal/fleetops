@@ -20,9 +20,9 @@
                     <group>
                         <group string="Route">
                             <field name="customer_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="origin_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="destination_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="weight" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
+                            <field name="origin_id" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" required="not stop_ids" force_save="1"/>
+                            <field name="destination_id" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" required="not stop_ids" force_save="1"/>
+                            <field name="weight" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" force_save="1"/>
                         </group>
                         <group string="Assignment">
                             <field name="vehicle_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
@@ -43,12 +43,25 @@
                     </group>
                     <group string="Pricing Inputs" groups="fleetops.group_fleetops_manager">
                         <group>
-                            <field name="distance_km" readonly="status in ('in_transit', 'delivered', 'cancelled')"/>
+                            <field name="distance_km" readonly="stop_ids or status in ('in_transit', 'delivered', 'cancelled')" force_save="1"/>
                         </group>
                         <group>
                             <field name="booked_days" readonly="status in ('in_transit', 'delivered', 'cancelled')"/>
                             <field name="extra_hours" readonly="status in ('in_transit', 'delivered', 'cancelled')"/>
                         </group>
+                    </group>
+                    <group string="Stops (optional): use for several pickups and drop-offs">
+                        <field name="stop_ids" nolabel="1" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="kind"/>
+                                <field name="location_id"/>
+                                <field name="weight"/>
+                                <field name="boxes"/>
+                                <field name="leg_km"/>
+                                <field name="note"/>
+                            </list>
+                        </field>
                     </group>
                     <group string="Cancellation" invisible="status != 'cancelled'">
                         <group>

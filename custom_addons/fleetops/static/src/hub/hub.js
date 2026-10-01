@@ -1,0 +1,273 @@
+/** @odoo-module **/
+import { Component, onWillStart, useState } from "@odoo/owl";
+import { registry } from "@web/core/registry";
+import { useService } from "@web/core/utils/hooks";
+
+const VEHICLE_TYPES = { truck: "Truck", van: "Van", bike: "Motorcycle" };
+const MAINT_TYPES = { preventive: "Preventive service", repair: "Repair", inspection: "Inspection" };
+const VEHICLE_STATUS = { available: ["Available", "success"], in_transit: ["In transit", "warning"], maintenance: ["In maintenance", "danger"] };
+const MAINT_STATUS = { planned: ["Planned", "info"], in_progress: ["In progress", "warning"], done: ["Done", "success"], cancelled: ["Cancelled", "danger"] };
+
+function day(value) {
+    return value ? String(value).substring(0, 10) : "";
+}
+
+const HUBS = {
+    customers: {
+        title: "Customers",
+        subtitle: "Your customers, their portal access and invitations in one place.",
+        tabs: [
+            {
+                key: "customers", label: "Customers", model: "fleetops.customer",
+                fields: ["name", "phone", "email", "shipment_count", "user_id"], order: "name asc",
+                newLabel: "New Customer", empty: "No customers yet.",
+                card: (r) => ({
+                    title: r.name, subtitle: r.email || "",
+                    badge: r.user_id ? "Portal access" : "No login", badgeClass: r.user_id ? "success" : "secondary",
+                    meta: [
+                        { icon: "fa-truck", text: (r.shipment_count || 0) + " shipment(s)" },
+                        ...(r.phone ? [{ icon: "fa-phone", text: r.phone }] : []),
+                    ],
+                    actions: r.user_id ? [] : [{ name: "sendInvite", label: "Send invitation" }],
+                }),
+            },
+            {
+                key: "invites", label: "Invitations", model: "fleetops.customer.invite",
+                fields: ["name", "email", "state", "expires_at", "link", "customer_id"], order: "create_date desc",
+                newLabel: "New Invitation", empty: "No invitations yet.",
+                card: (r) => {
+                    const expired = r.state === "pending" && r.expires_at &&
+                        new Date(String(r.expires_at).replace(" ", "T") + "Z") < new Date();
+                    let badge = "Pending", cls = "warning";
+                    if (r.state === "used") { badge = "Used"; cls = "success"; }
+                    else if (expired) { badge = "Expired"; cls = "danger"; }
+                    return {
+                        title: r.name || r.email || "Open invitation", subtitle: r.email || "",
+                        badge, badgeClass: cls,
+                        meta: [
+                            { icon: "fa-clock-o", text: "Expires " + day(r.expires_at) },
+                            ...(r.customer_id ? [{ icon: "fa-user", text: r.customer_id[1] }] : []),
+                        ],
+                        actions: r.state === "pending" && !expired ? [{ name: "copyLink", label: "Copy link" }] : [],
+                    };
+                },
+            },
+        ],
+    },
+    vehicles: {
+        title: "Fleet",
+        subtitle: "Your vehicles, drivers and maintenance in one place.",
+        tabs: [
+            {
+                key: "vehicles", label: "Vehicles", model: "fleetops.vehicle",
+                fields: ["name", "license_plate", "vehicle_type", "status", "driver_id", "max_weight_capacity", "odometer_km", "next_service_date"],
+                order: "name asc", newLabel: "New Vehicle", empty: "No vehicles yet.",
+                card: (r) => {
+                    const st = VEHICLE_STATUS[r.status] || [r.status, "secondary"];
+                    return {
+                        title: r.name, subtitle: (r.license_plate || "") + " \u00b7 " + (VEHICLE_TYPES[r.vehicle_type] || ""),
+                        badge: st[0], badgeClass: st[1],
+                        meta: [
+                            { icon: "fa-user", text: r.driver_id ? r.driver_id[1] : "No driver assigned" },
+                            { icon: "fa-balance-scale", text: "Up to " + (r.max_weight_capacity || 0) + " kg" },
+                            { icon: "fa-tachometer", text: Math.round(r.odometer_km || 0).toLocaleString() + " km" },
+                            { icon: "fa-wrench", text: r.next_service_date ? "Next service " + day(r.next_service_date) : "No service plan" },
+                        ],
+                        actions: [],
+                    };
+                },
+            },
+            {
+                key: "drivers", label: "Drivers", model: "fleetops.driver",
+                fields: ["name", "license_number", "phone", "is_available", "can_drive_truck", "can_drive_van", "can_drive_bike", "vehicle_ids"],
+                order: "name asc", newLabel: "New Driver", empty: "No drivers yet.",
+                card: (r) => {
+                    const licences = [r.can_drive_truck && "Truck", r.can_drive_van && "Van", r.can_drive_bike && "Motorcycle"].filter(Boolean);
+                    return {
+                        title: r.name, subtitle: r.license_number ? "Licence " + r.license_number : "",
+                        badge: r.is_available ? "Available" : "Busy", badgeClass: r.is_available ? "success" : "warning",
+                        meta: [
+                            { icon: "fa-phone", text: r.phone || "No phone" },
+                            { icon: "fa-id-card-o", text: licences.length ? "Licensed: " + licences.join(", ") : "No vehicle licences" },
+                            { icon: "fa-truck", text: (r.vehicle_ids || []).length + " assigned vehicle(s)" },
+                        ],
+                        actions: [],
+                    };
+                },
+            },
+            {
+                key: "maintenance", label: "Maintenance", model: "fleetops.maintenance",
+                fields: ["name", "vehicle_id", "maintenance_type", "status", "start_date", "is_auto"],
+                order: "start_date desc, id desc", newLabel: "New Maintenance Job", empty: "No maintenance jobs yet.",
+                card: (r) => {
+                    const st = MAINT_STATUS[r.status] || [r.status, "secondary"];
+                    return {
+                        title: r.name, subtitle: r.vehicle_id ? r.vehicle_id[1] : "",
+                        badge: st[0], badgeClass: st[1],
+                        meta: [
+                            { icon: "fa-cog", text: MAINT_TYPES[r.maintenance_type] || "" },
+                            { icon: "fa-calendar", text: r.start_date ? "Starts " + day(r.start_date) : "No date set" },
+                            ...(r.is_auto ? [{ icon: "fa-magic", text: "Auto-scheduled" }] : []),
+                        ],
+                        actions: [],
+                    };
+                },
+            },
+        ],
+    },
+    team: {
+        title: "Team",
+        subtitle: "Your staff, their roles, invitations and bulk imports in one place.",
+        headerActions: [
+            { label: "Invite member", newModel: "fleetops.team.invitation", cls: "btn-primary" },
+            { label: "Bulk import", xmlid: "fleetops.action_fleetops_team_bulk_invite", cls: "btn-secondary" },
+        ],
+        tabs: [
+            {
+                key: "members", label: "Members", model: "res.users",
+                fields: ["name", "login", "fleetops_role", "active"], order: "name asc",
+                domain: [["id", "not in", [1, 2]], ["fleetops_role", "!=", "customer"]],
+                context: { active_test: false },
+                formViewRef: "fleetops.view_fleetops_team_form",
+                noNew: true, empty: "No team members yet.",
+                card: (r) => {
+                    const roles = { owner: ["Owner", "success"], manager: ["Manager", "info"], driver: ["Driver", "secondary"] };
+                    const role = roles[r.fleetops_role] || ["No role", "secondary"];
+                    return {
+                        title: r.name, subtitle: r.login || "",
+                        badge: role[0], badgeClass: role[1],
+                        meta: r.active
+                            ? [{ icon: "fa-check-circle", text: "Active" }]
+                            : [{ icon: "fa-ban", text: "Deactivated" }],
+                        actions: [],
+                    };
+                },
+            },
+            {
+                key: "invitations", label: "Invitations", model: "fleetops.team.invitation",
+                fields: ["name", "email", "fleetops_role", "state", "expires_at", "link", "user_id"],
+                order: "create_date desc", newLabel: "New Invitation", empty: "No invitations yet.",
+                card: (r) => {
+                    const roleNames = { owner: "Owner", manager: "Manager", driver: "Driver" };
+                    const expired = r.state === "pending" && r.expires_at &&
+                        new Date(String(r.expires_at).replace(" ", "T") + "Z") < new Date();
+                    let badge = "Pending", cls = "warning";
+                    if (r.state === "used") { badge = "Accepted"; cls = "success"; }
+                    else if (expired) { badge = "Expired"; cls = "danger"; }
+                    return {
+                        title: r.name || r.email, subtitle: r.email || "",
+                        badge, badgeClass: cls,
+                        meta: [
+                            { icon: "fa-id-badge", text: roleNames[r.fleetops_role] || "" },
+                            { icon: "fa-clock-o", text: "Expires " + day(r.expires_at) },
+                            ...(r.user_id ? [{ icon: "fa-user", text: r.user_id[1] }] : []),
+                        ],
+                        actions: r.state === "pending" && !expired ? [{ name: "copyLink", label: "Copy link" }] : [],
+                    };
+                },
+            },
+        ],
+    },
+};
+
+export class FleetopsHub extends Component {
+    static template = "fleetops.Hub";
+    static props = ["*"];
+
+    setup() {
+        this.orm = useService("orm");
+        this.action = useService("action");
+        this.notification = useService("notification");
+        const key = ((this.props.action && this.props.action.params) || {}).hub || "customers";
+        this.hub = HUBS[key] || HUBS.customers;
+        this.state = useState({ tab: this.hub.tabs[0].key, search: "", data: {} });
+        onWillStart(async () => await this.loadAll());
+    }
+
+    async loadAll() {
+        const data = {};
+        for (const tab of this.hub.tabs) {
+            try {
+                data[tab.key] = await this.orm.searchRead(tab.model, tab.domain || [], tab.fields, {
+                    order: tab.order, limit: 300, context: tab.context || {},
+                });
+            } catch (e) {
+                console.error("Hub load failed for", tab.model, e);
+                data[tab.key] = [];
+            }
+        }
+        this.state.data = data;
+    }
+
+    get currentTab() {
+        return this.hub.tabs.find((t) => t.key === this.state.tab) || this.hub.tabs[0];
+    }
+
+    tabCount(tab) {
+        return (this.state.data[tab.key] || []).length;
+    }
+
+    setTab(key) {
+        this.state.tab = key;
+        this.state.search = "";
+    }
+
+    get cards() {
+        const tab = this.currentTab;
+        const q = (this.state.search || "").trim().toLowerCase();
+        return (this.state.data[tab.key] || [])
+            .map((r) => ({ id: r.id, raw: r, ...tab.card(r) }))
+            .filter((c) => {
+                if (!q) {
+                    return true;
+                }
+                const text = [c.title, c.subtitle, c.badge, ...c.meta.map((m) => m.text)].join(" ").toLowerCase();
+                return text.includes(q);
+            });
+    }
+
+    openRecord(card) {
+        this.action.doAction({
+            type: "ir.actions.act_window", res_model: this.currentTab.model, res_id: card.id,
+            views: [[false, "form"]], target: "current",
+            context: this.currentTab.formViewRef ? { form_view_ref: this.currentTab.formViewRef } : {},
+        });
+    }
+
+    newRecord() {
+        this.action.doAction({
+            type: "ir.actions.act_window", res_model: this.currentTab.model,
+            views: [[false, "form"]], target: "current",
+        });
+    }
+
+    async runHeader(ha) {
+        if (ha.newModel) {
+            await this.action.doAction({
+                type: "ir.actions.act_window", res_model: ha.newModel,
+                views: [[false, "form"]], target: "current",
+            });
+            return;
+        }
+        await this.action.doAction(ha.xmlid, { onClose: () => this.loadAll() });
+    }
+
+    async runAction(card, act) {
+        if (act.name === "sendInvite") {
+            const result = await this.orm.call("fleetops.customer", "action_send_invitation", [[card.id]]);
+            if (!result.views) {
+                result.views = [[false, "form"]];
+            }
+            await this.action.doAction(result);
+        } else if (act.name === "copyLink") {
+            try {
+                await navigator.clipboard.writeText(card.raw.link);
+                this.notification.add("Invitation link copied.", { type: "success" });
+            } catch (e) {
+                this.notification.add("Could not copy. Open the invitation and copy the link there.", { type: "warning" });
+            }
+        }
+    }
+}
+
+registry.category("actions").add("fleetops_hub", FleetopsHub);

@@ -52,6 +52,4 @@
         </field>
     </record>
 
-    <menuitem id="menu_fleetops_customer_invite" name="Invite Customer" parent="menu_fleetops_root"
-              action="action_fleetops_customer_invite" sequence="3" groups="fleetops.group_fleetops_manager"/>
 </odoo>

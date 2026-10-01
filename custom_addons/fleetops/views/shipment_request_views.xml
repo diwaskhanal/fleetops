@@ -55,17 +55,30 @@
                         <group string="Vehicle &amp; Route">
                             <field name="available_vehicle_ids" invisible="1"/>
                             <field name="preferred_vehicle_id"/>
-                            <field name="origin_id"/>
-                            <field name="destination_id"/>
+                            <field name="origin_id" readonly="stop_ids" required="not stop_ids" force_save="1"/>
+                            <field name="destination_id" readonly="stop_ids" required="not stop_ids" force_save="1"/>
                             <field name="min_cargo_capacity" readonly="1"/>
-                            <field name="weight"/>
+                            <field name="weight" readonly="stop_ids" force_save="1"/>
                         </group>
                         <group string="Estimate">
-                            <field name="distance_km"/>
+                            <field name="distance_km" readonly="stop_ids" force_save="1"/>
                             <field name="currency_id" invisible="1"/>
                             <field name="estimated_cost" widget="monetary"/>
                             <field name="shipment_id" invisible="not shipment_id"/>
                         </group>
+                    </group>
+                    <group string="Stops (optional): use for several pickups and drop-offs">
+                        <field name="stop_ids" nolabel="1" readonly="status != 'submitted'">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="kind"/>
+                                <field name="location_id"/>
+                                <field name="weight"/>
+                                <field name="boxes"/>
+                                <field name="leg_km"/>
+                                <field name="note"/>
+                            </list>
+                        </field>
                     </group>
                     <group>
                         <field name="notes"/>

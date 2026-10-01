@@ -15,7 +15,7 @@ VEHICLE_TYPE_RATES = {
 class FleetopsShipmentRequest(models.Model):
     _name = 'fleetops.shipment.request'
     _description = 'Shipment Request'
-    _inherit = ['mail.thread']
+    _inherit = ['mail.thread', 'fleetops.stop.mixin']
 
     name = fields.Char(string='Reference', required=True, copy=False, readonly=True, default='New')
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
@@ -28,8 +28,8 @@ class FleetopsShipmentRequest(models.Model):
     busy_windows_notice = fields.Text(compute='_compute_busy_windows',
         help="Every currently confirmed/in-transit shipment and planned/in-progress maintenance "
              "job for this vehicle type, so you can pick a window that avoids them.")
-    origin_id = fields.Many2one('fleetops.location', string='Origin', required=True)
-    destination_id = fields.Many2one('fleetops.location', string='Destination', required=True)
+    origin_id = fields.Many2one('fleetops.location', string='Origin')
+    destination_id = fields.Many2one('fleetops.location', string='Destination')
     available_vehicle_ids = fields.Many2many('fleetops.vehicle', compute='_compute_availability',
         string='Available Vehicles')
     preferred_vehicle_id = fields.Many2one(
@@ -40,6 +40,7 @@ class FleetopsShipmentRequest(models.Model):
         string='Min Cargo Capacity for This Type', compute='_compute_min_cargo_capacity',
         help="The smallest max-capacity among our vehicles of this type.")
     weight = fields.Float(string='Cargo Weight (kg)')
+    stop_ids = fields.One2many('fleetops.stop', 'request_id', string='Stops')
     distance_km = fields.Float(string='Distance (km)')
     booked_days = fields.Integer(string='Booked Days', compute='_compute_duration', store=True)
     extra_hours = fields.Float(string='Extra Hours', compute='_compute_duration', store=True)
@@ -144,6 +145,16 @@ class FleetopsShipmentRequest(models.Model):
             else:
                 rec.availability_notice = f"{len(vehicles)} {label.lower()}(s) available for this window."
                 rec.is_available_ok = True
+
+    @api.constrains('stop_ids')
+    def _check_stops(self):
+        self._validate_stops()
+
+    @api.constrains('origin_id', 'destination_id', 'stop_ids')
+    def _check_route_present(self):
+        for rec in self:
+            if not rec.stop_ids and not (rec.origin_id and rec.destination_id):
+                raise ValidationError("Choose an origin and a destination, or add stops.")
 
     @api.constrains('distance_km', 'weight')
     def _check_non_negative(self):

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_fleetops_hub_customers" model="ir.actions.client">
+        <field name="name">Customers</field>
+        <field name="tag">fleetops_hub</field>
+        <field name="params" eval="{'hub': 'customers'}"/>
+    </record>
+    <record id="action_fleetops_hub_vehicles" model="ir.actions.client">
+        <field name="name">Fleet</field>
+        <field name="tag">fleetops_hub</field>
+        <field name="params" eval="{'hub': 'vehicles'}"/>
+    </record>
+    <record id="action_fleetops_hub_team" model="ir.actions.client">
+        <field name="name">Team</field>
+        <field name="tag">fleetops_hub</field>
+        <field name="params" eval="{'hub': 'team'}"/>
+    </record>
+</odoo>

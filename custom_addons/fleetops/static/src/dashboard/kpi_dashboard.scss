@@ -27,4 +27,58 @@
     .o_fleetops_kpi_warning { border-left-color: #f59e0b; }
     .o_fleetops_kpi_success { border-left-color: #22c55e; }
     .o_fleetops_kpi_primary { border-left-color: #3b82f6; }
+
+    .o_fleetops_panels {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+    .o_fleetops_panel {
+        flex: 1 1 380px;
+        background: #fff;
+        border-radius: 8px;
+        padding: 20px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .o_fleetops_row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 8px;
+        border-bottom: 1px solid #eef0f3;
+        cursor: pointer;
+        &:last-child { border-bottom: 0; }
+        &:hover { background: #f8f7fb; }
+    }
+    .o_fleetops_row_main { flex: 1 1 auto; }
+}
+
+.o_fleetops_kpi_wrapper {
+    .o_fleetops_tabs {
+        display: inline-flex;
+        background: #eef0f3;
+        border-radius: 8px;
+        padding: 4px;
+        gap: 4px;
+    }
+    .o_fleetops_tab {
+        border: 0;
+        background: transparent;
+        padding: 6px 18px;
+        border-radius: 6px;
+        font-weight: 600;
+        color: #4b5563;
+        &.active { background: #fff; color: #6b5b95; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+    }
+    .o_fleetops_bar_row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+    .o_fleetops_bar_label { flex: 0 0 110px; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .o_fleetops_bar_track { flex: 1 1 auto; background: #f1f3f5; border-radius: 6px; height: 14px; }
+    .o_fleetops_bar { height: 14px; border-radius: 6px; min-width: 2px; }
+    .o_fleetops_bar_value { flex: 0 0 90px; text-align: right; font-weight: 600; font-size: 0.9em; }
 }

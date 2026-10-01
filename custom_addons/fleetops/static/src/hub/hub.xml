@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="fleetops.Hub">
+        <div class="o_fleetops_kpi_wrapper o_fleetops_hub p-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="mb-0"><t t-esc="hub.title"/></h2>
+                    <div class="text-muted"><t t-esc="hub.subtitle"/></div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button t-foreach="hub.headerActions || []" t-as="ha" t-key="ha.label"
+                            t-att-class="'btn ' + ha.cls" t-on-click="() => this.runHeader(ha)">
+                        <t t-esc="ha.label"/>
+                    </button>
+                    <button t-if="!currentTab.noNew" class="btn btn-primary" t-on-click="newRecord"><t t-esc="currentTab.newLabel"/></button>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+                <div class="o_fleetops_tabs">
+                    <button t-foreach="hub.tabs" t-as="tab" t-key="tab.key"
+                            t-att-class="'o_fleetops_tab ' + (state.tab === tab.key ? 'active' : '')"
+                            t-on-click="() => this.setTab(tab.key)">
+                        <t t-esc="tab.label"/>
+                        <span class="o_fleetops_count"><t t-esc="tabCount(tab)"/></span>
+                    </button>
+                </div>
+                <input type="text" class="form-control o_fleetops_search" placeholder="Search..." t-model="state.search"/>
+            </div>
+
+            <div t-if="!cards.length" class="o_fleetops_empty">
+                <t t-if="state.search">Nothing matches your search.</t>
+                <t t-else=""><t t-esc="currentTab.empty"/></t>
+            </div>
+
+            <div class="o_fleetops_grid">
+                <div t-foreach="cards" t-as="card" t-key="card.id" class="o_fleetops_card" t-on-click="() => this.openRecord(card)">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div class="o_fleetops_card_title"><t t-esc="card.title"/></div>
+                        <span t-att-class="'badge text-bg-' + card.badgeClass"><t t-esc="card.badge"/></span>
+                    </div>
+                    <div class="text-muted small" t-if="card.subtitle"><t t-esc="card.subtitle"/></div>
+                    <div class="o_fleetops_card_meta">
+                        <div t-foreach="card.meta" t-as="m" t-key="m_index">
+                            <i t-att-class="'fa ' + m.icon + ' me-2'"/><t t-esc="m.text"/>
+                        </div>
+                    </div>
+                    <div class="mt-3 d-flex gap-2" t-if="card.actions.length">
+                        <button t-foreach="card.actions" t-as="act" t-key="act.name"
+                                class="btn btn-sm btn-outline-primary"
+                                t-on-click.stop="() => this.runAction(card, act)">
+                            <t t-esc="act.label"/>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

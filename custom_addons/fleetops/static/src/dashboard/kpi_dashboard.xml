@@ -2,24 +2,108 @@
 <templates xml:space="preserve">
     <t t-name="fleetops.KpiDashboard">
         <div class="o_fleetops_kpi_wrapper p-4">
-            <div class="o_fleetops_kpi_row">
-                <div class="o_fleetops_kpi_card">
-                    <div class="o_fleetops_kpi_label">Total Shipments</div>
-                    <div class="o_fleetops_kpi_value"><t t-esc="state.total"/></div>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="mb-0">Fleet Ops Dashboard</h2>
+                    <div class="text-muted">Shipments, maintenance, to-dos and analytics in one place.</div>
                 </div>
-                <div class="o_fleetops_kpi_card o_fleetops_kpi_warning">
-                    <div class="o_fleetops_kpi_label">In Transit</div>
-                    <div class="o_fleetops_kpi_value"><t t-esc="state.in_transit"/></div>
-                </div>
-                <div class="o_fleetops_kpi_card o_fleetops_kpi_success">
-                    <div class="o_fleetops_kpi_label">Delivered This Month</div>
-                    <div class="o_fleetops_kpi_value"><t t-esc="state.delivered_this_month"/></div>
-                </div>
-                <div class="o_fleetops_kpi_card o_fleetops_kpi_primary">
-                    <div class="o_fleetops_kpi_label">Revenue This Month</div>
-                    <div class="o_fleetops_kpi_value">Rs <t t-esc="state.revenue_this_month.toLocaleString()"/></div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary" t-on-click="openShipments">Shipments</button>
+                    <button class="btn btn-secondary" t-if="state.isManager" t-on-click="openMaintenance">Maintenance</button>
                 </div>
             </div>
+
+            <div class="o_fleetops_tabs mb-4" t-if="state.isManager">
+                <button t-att-class="'o_fleetops_tab ' + (state.tab === 'overview' ? 'active' : '')" t-on-click="() => this.setTab('overview')">Overview</button>
+                <button t-att-class="'o_fleetops_tab ' + (state.tab === 'analytics' ? 'active' : '')" t-on-click="() => this.setTab('analytics')">Analytics</button>
+            </div>
+
+            <t t-if="state.tab === 'overview'">
+                <div class="o_fleetops_kpi_row mb-4">
+                    <div class="o_fleetops_kpi_card">
+                        <div class="o_fleetops_kpi_label">Total Shipments</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="state.total"/></div>
+                    </div>
+                    <div class="o_fleetops_kpi_card o_fleetops_kpi_warning">
+                        <div class="o_fleetops_kpi_label">In Transit</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="state.in_transit"/></div>
+                    </div>
+                    <div class="o_fleetops_kpi_card o_fleetops_kpi_success">
+                        <div class="o_fleetops_kpi_label">Delivered This Month</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="state.delivered_this_month"/></div>
+                    </div>
+                    <div class="o_fleetops_kpi_card o_fleetops_kpi_primary" t-if="state.isManager">
+                        <div class="o_fleetops_kpi_label">Revenue This Month</div>
+                        <div class="o_fleetops_kpi_value">Rs <t t-esc="state.revenue_this_month.toLocaleString()"/></div>
+                    </div>
+                </div>
+
+                <div class="o_fleetops_panels">
+                    <div class="o_fleetops_panel">
+                        <h5 class="mb-3">Upcoming maintenance</h5>
+                        <div t-if="!state.upcoming.length" class="text-muted">Nothing scheduled.</div>
+                        <div t-foreach="state.upcoming" t-as="job" t-key="job.id"
+                             class="o_fleetops_row" t-on-click="() => this.openJob(job.id)">
+                            <div>
+                                <div class="fw-semibold"><t t-esc="job.vehicle"/></div>
+                                <div class="small text-muted"><t t-esc="job.name"/></div>
+                            </div>
+                            <div t-att-class="job.cls"><t t-esc="job.label"/></div>
+                        </div>
+                    </div>
+
+                    <div class="o_fleetops_panel">
+                        <h5 class="mb-3">My to-dos</h5>
+                        <div t-if="!state.todos.length" class="text-muted">You're all caught up.</div>
+                        <div t-foreach="state.todos" t-as="todo" t-key="todo.id" class="o_fleetops_row">
+                            <div class="o_fleetops_row_main" t-on-click="() => this.openJob(todo.res_id)">
+                                <div class="fw-semibold"><t t-esc="todo.summary"/></div>
+                                <div t-att-class="'small ' + todo.cls"><t t-esc="todo.label"/></div>
+                            </div>
+                            <button class="btn btn-sm btn-outline-success" t-on-click="() => this.markDone(todo)">Done</button>
+                        </div>
+                    </div>
+                </div>
+            </t>
+
+            <t t-if="state.tab === 'analytics'">
+                <div class="o_fleetops_panels">
+                    <div class="o_fleetops_panel">
+                        <h5 class="mb-3">Shipments by status</h5>
+                        <div t-foreach="state.statusRows" t-as="row" t-key="row.key" class="o_fleetops_bar_row">
+                            <div class="o_fleetops_bar_label"><t t-esc="row.label"/></div>
+                            <div class="o_fleetops_bar_track">
+                                <div class="o_fleetops_bar" t-attf-style="width: {{row.pct}}%; background: {{row.color}};"/>
+                            </div>
+                            <div class="o_fleetops_bar_value"><t t-esc="row.value"/></div>
+                        </div>
+                    </div>
+                    <div class="o_fleetops_panel">
+                        <h5 class="mb-3">Revenue, last 6 months (delivered)</h5>
+                        <div t-foreach="state.monthRows" t-as="row" t-key="row.key" class="o_fleetops_bar_row">
+                            <div class="o_fleetops_bar_label"><t t-esc="row.label"/></div>
+                            <div class="o_fleetops_bar_track">
+                                <div class="o_fleetops_bar" t-attf-style="width: {{row.pct}}%; background: #6b5b95;"/>
+                            </div>
+                            <div class="o_fleetops_bar_value">Rs <t t-esc="row.text"/></div>
+                        </div>
+                    </div>
+                    <div class="o_fleetops_panel">
+                        <h5 class="mb-3">Busiest vehicles</h5>
+                        <div t-if="!state.vehicleRows.length" class="text-muted">No shipments yet.</div>
+                        <div t-foreach="state.vehicleRows" t-as="row" t-key="row.label" class="o_fleetops_bar_row">
+                            <div class="o_fleetops_bar_label"><t t-esc="row.label"/></div>
+                            <div class="o_fleetops_bar_track">
+                                <div class="o_fleetops_bar" t-attf-style="width: {{row.pct}}%; background: #3b82f6;"/>
+                            </div>
+                            <div class="o_fleetops_bar_value"><t t-esc="row.value"/></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <a href="#" class="small" t-on-click.prevent="openPivot">Open the detailed pivot / graph view</a>
+                </div>
+            </t>
         </div>
     </t>
 </templates>

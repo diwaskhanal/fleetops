@@ -18,6 +18,11 @@
         <field name="model">fleetops.customer</field>
         <field name="arch" type="xml">
             <form>
+                <header>
+                    <field name="user_id" invisible="1"/>
+                    <button name="action_send_invitation" type="object" string="Send Invitation"
+                            class="oe_highlight" invisible="user_id or not id"/>
+                </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_shipments" type="object" class="oe_stat_button" icon="fa-truck">
@@ -49,5 +54,5 @@
     </record>
 
     <menuitem id="menu_fleetops_customer" name="Customers" parent="menu_fleetops_root"
-              action="action_fleetops_customer" sequence="3"/>
+              action="action_fleetops_hub_customers" sequence="3"/>
 </odoo>

@@ -28,3 +28,20 @@ class FleetopsCustomer(models.Model):
             'view_mode': 'kanban,list,form',
             'domain': [('customer_id', '=', self.id)],
         }
+
+    def action_send_invitation(self):
+        self.ensure_one()
+        invite = self.env['fleetops.customer.invite'].create({
+            'name': self.name,
+            'email': self.email,
+            'company_id': self.company_id.id,
+        })
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Customer Invitation',
+            'res_model': 'fleetops.customer.invite',
+            'res_id': invite.id,
+            'views': [(False, 'form')],
+            'view_mode': 'form',
+            'target': 'current',
+        }
