@@ -49,6 +49,9 @@
             'fleetops/static/src/hub/hub.xml',
             'fleetops/static/src/hub/hub.scss',
         ],
+        'web.assets_frontend': [
+            'fleetops/static/src/portal/portal.scss',
+        ],
     },
     'installable': True,
     'application': True,

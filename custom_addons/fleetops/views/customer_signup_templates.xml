@@ -2,7 +2,7 @@
 <odoo>
     <template id="customer_signup_template" name="Customer Signup">
         <t t-call="website.layout">
-            <div class="container py-5" style="max-width:480px;">
+            <div class="container py-5 fo-auth" style="max-width:480px;">
                 <h1 class="mb-1">Join <t t-esc="company.name"/></h1>
                 <p class="text-muted mb-4">Create your account to request shipments and track them.</p>
                 <t t-if="error == 'missing'"><div class="alert alert-danger">Please fill in every required field.</div></t>
@@ -33,7 +33,7 @@
 
     <template id="customer_invite_invalid_template" name="Invitation Not Valid">
         <t t-call="website.layout">
-            <div class="container py-5" style="max-width:480px;">
+            <div class="container py-5 fo-auth" style="max-width:480px;">
                 <h1 class="mb-3">This invitation link is not valid</h1>
                 <p class="text-muted">It may have expired or already been used. Please ask the company that invited you for a new link.</p>
                 <a href="/" class="btn btn-secondary">Back to home</a>

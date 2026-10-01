@@ -3,7 +3,7 @@
     <template id="team_signup_template" name="Team Sign Up">
         <t t-call="website.layout">
             <div id="wrap">
-                <div class="container py-5" style="max-width:520px;">
+                <div class="container py-5 fo-auth" style="max-width:520px;">
                     <h1 class="mb-1">Join <t t-esc="company.name"/></h1>
                     <p class="text-muted mb-4">You have been invited as <strong><t t-esc="role_label"/></strong>. Choose a password to create your account.</p>
                     <div t-if="error == 'missing'" class="alert alert-danger">Please fill in every field.</div>
@@ -38,7 +38,7 @@
     <template id="team_invite_invalid_template" name="Team Invitation Invalid">
         <t t-call="website.layout">
             <div id="wrap">
-                <div class="container py-5 text-center" style="max-width:520px;">
+                <div class="container py-5 text-center fo-auth" style="max-width:520px;">
                     <h1 class="mb-3">This invitation is no longer valid</h1>
                     <p class="text-muted">The link has expired or was already used. Please ask your company owner for a new one.</p>
                 </div>

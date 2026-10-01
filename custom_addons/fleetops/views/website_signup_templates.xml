@@ -2,7 +2,7 @@
 <odoo>
     <template id="signup_template" name="Register Your Company">
         <t t-call="website.layout">
-            <div class="container py-5" style="max-width:480px;">
+            <div class="container py-5 fo-auth" style="max-width:480px;">
                 <h1 class="mb-4">Register Your Company</h1>
                 <t t-if="error == 'missing'"><div class="alert alert-danger">Please fill in every field.</div></t>
                 <t t-if="error == 'exists'"><div class="alert alert-danger">That email is already registered.</div></t>
