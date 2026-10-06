@@ -40,3 +40,13 @@
         border-radius: 10px;
     }
 }
+
+/* Make every Fleet Ops page (Dashboard, Requests, Fleet, Customers, Team) scroll */
+.o_fleetops_kpi_wrapper {
+    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 3rem !important;
+}

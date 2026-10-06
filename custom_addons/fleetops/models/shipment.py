@@ -28,6 +28,7 @@ IN_TRANSIT_LOCKED = {'vehicle_id', 'driver_id', 'customer_id', 'origin_id', 'des
 POD_FIELDS = {'pod_photo', 'pod_photo_filename', 'pod_received_by'}
 CANCEL_FIELDS = {'cancel_reason', 'cancel_note', 'cancelled_by', 'cancelled_at'}
 TECHNICAL_FIELDS = {'message_main_attachment_id', 'message_follower_ids', 'activity_ids', 'message_ids'}
+DELIVERED_EDITABLE = {'overrun_waived', 'overrun_waive_reason'}
 
 
 class FleetopsShipment(models.Model):
@@ -48,10 +49,23 @@ class FleetopsShipment(models.Model):
     destination_id = fields.Many2one('fleetops.location', string='Destination')
     weight = fields.Float(string='Cargo Weight (kg)', tracking=True)
     stop_ids = fields.One2many('fleetops.stop', 'shipment_id', string='Stops')
+    started_at = fields.Datetime(string='Trip Started', readonly=True, copy=False)
     currency_id = fields.Many2one('res.currency', default=lambda self: self.env.ref('base.NPR', raise_if_not_found=False) or self.env.company.currency_id)
     distance_km = fields.Float(string='Distance (km)', tracking=True)
-    booked_days = fields.Integer(string='Booked Days', default=1, tracking=True)
-    extra_hours = fields.Float(string='Extra Hours', tracking=True)
+    booked_days = fields.Integer(string='Booked Days', compute='_compute_duration', store=True)
+    extra_hours = fields.Float(string='Extra Hours', compute='_compute_duration', store=True)
+    duration_label = fields.Char(string='Duration', compute='_compute_duration_label')
+    overrun_hours = fields.Float(string='Hours past schedule', readonly=True, copy=False)
+    overrun_waived = fields.Boolean(string='Waive late charge', copy=False, tracking=True)
+    overrun_waive_reason = fields.Char(string='Reason for waiving', copy=False)
+    overrun_charge = fields.Monetary(string='Late Charge', compute='_compute_overrun_charge', store=True,
+                                     currency_field='currency_id')
+    final_cost = fields.Monetary(string='Final Cost', compute='_compute_final_cost', store=True,
+                                 currency_field='currency_id')
+    cost_breakdown = fields.Char(compute='_compute_cost_breakdown')
+    available_vehicle_ids = fields.Many2many('fleetops.vehicle', compute='_compute_available', string='Free vehicles')
+    available_driver_ids = fields.Many2many('fleetops.driver', compute='_compute_available', string='Free drivers')
+    availability_notice = fields.Char(compute='_compute_available')
     scheduled_start = fields.Datetime(string='Scheduled Start', default=fields.Datetime.now, tracking=True)
     expected_delivery = fields.Datetime(string='Expected Delivery', tracking=True)
     estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id')
@@ -90,21 +104,140 @@ class FleetopsShipment(models.Model):
     def _group_expand_status(self, values, domain):
         return [key for key, val in self._fields['status'].selection]
 
+    @api.depends('scheduled_start', 'expected_delivery')
+    def _compute_duration(self):
+        for rec in self:
+            if rec.scheduled_start and rec.expected_delivery and rec.expected_delivery > rec.scheduled_start:
+                total_hours = (rec.expected_delivery - rec.scheduled_start).total_seconds() / 3600.0
+                days = int(total_hours // 24)
+                rec.booked_days = days
+                rec.extra_hours = round(total_hours - days * 24, 2)
+            else:
+                rec.booked_days = 0
+                rec.extra_hours = 0.0
+
+    @api.depends('booked_days', 'extra_hours')
+    def _compute_duration_label(self):
+        for rec in self:
+            parts = []
+            if rec.booked_days:
+                parts.append('%d day(s)' % rec.booked_days)
+            if rec.extra_hours:
+                parts.append('%.1f h' % rec.extra_hours)
+            rec.duration_label = ' '.join(parts) or 'Set the schedule'
+
+    def _cost_parts(self):
+        self.ensure_one()
+        vehicle = self.vehicle_id
+        fuel = 0.0
+        if vehicle.fuel_efficiency > 0:
+            fuel = self.distance_km / vehicle.fuel_efficiency * FUEL_PRICE_PER_LITRE
+        time_charge = self.booked_days * vehicle.daily_rate + self.extra_hours * vehicle.hourly_rate
+        discount = 0.0
+        for min_days, pct in DISCOUNT_TIERS:
+            if self.booked_days >= min_days:
+                discount = pct
+                break
+        handling = self.weight * HANDLING_RATE_PER_KG
+        return {'fuel': fuel, 'time': time_charge, 'discount': discount, 'handling': handling,
+                'total': fuel + time_charge * (1 - discount) + handling}
+
     @api.depends('weight', 'distance_km', 'booked_days', 'extra_hours', 'vehicle_id')
     def _compute_estimated_cost(self):
         for rec in self:
-            vehicle = rec.vehicle_id
-            fuel_cost = 0.0
-            if vehicle.fuel_efficiency > 0:
-                fuel_cost = rec.distance_km / vehicle.fuel_efficiency * FUEL_PRICE_PER_LITRE
-            time_charge = rec.booked_days * vehicle.daily_rate + rec.extra_hours * vehicle.hourly_rate
-            discount_pct = 0.0
-            for min_days, pct in DISCOUNT_TIERS:
-                if rec.booked_days >= min_days:
-                    discount_pct = pct
-                    break
-            handling = rec.weight * HANDLING_RATE_PER_KG
-            rec.estimated_cost = fuel_cost + time_charge * (1 - discount_pct) + handling
+            rec.estimated_cost = rec._cost_parts()['total']
+
+    @api.depends('weight', 'distance_km', 'booked_days', 'extra_hours', 'vehicle_id')
+    def _compute_cost_breakdown(self):
+        for rec in self:
+            if not rec.vehicle_id:
+                rec.cost_breakdown = 'Pick a vehicle to see the price.'
+                continue
+            p = rec._cost_parts()
+            text = 'Fuel %s + Rental %s' % ('{:,.0f}'.format(p['fuel']), '{:,.0f}'.format(p['time']))
+            if p['discount']:
+                text += ' - %d%% long-booking discount' % round(p['discount'] * 100)
+            text += ' + Handling %s' % '{:,.0f}'.format(p['handling'])
+            rec.cost_breakdown = text
+
+    @api.depends('overrun_hours', 'overrun_waived', 'estimated_cost', 'vehicle_id.hourly_rate', 'company_id')
+    def _compute_overrun_charge(self):
+        Config = self.env['fleetops.proof.config']
+        for rec in self:
+            if rec.overrun_waived or rec.overrun_hours <= 0:
+                rec.overrun_charge = 0.0
+                continue
+            cfg = Config._for_company(rec.company_id)
+            raw = rec.overrun_hours * (rec.vehicle_id.hourly_rate or 0.0)
+            cap = rec.estimated_cost * (cfg.overrun_cap_pct or 0.0) / 100.0
+            rec.overrun_charge = min(raw, cap)
+
+    @api.depends('estimated_cost', 'overrun_charge')
+    def _compute_final_cost(self):
+        for rec in self:
+            rec.final_cost = rec.estimated_cost + rec.overrun_charge
+
+    def _set_overrun(self):
+        Config = self.env['fleetops.proof.config']
+        for rec in self.sudo():
+            if not rec.expected_delivery or not rec.pod_delivered_at:
+                continue
+            cfg = Config._for_company(rec.company_id)
+            late = (rec.pod_delivered_at - rec.expected_delivery).total_seconds() / 3600.0
+            over = max(0.0, late - (cfg.overrun_grace_minutes or 0) / 60.0)
+            rec.write({'overrun_hours': round(over, 2)})
+            if over > 0:
+                rec.message_post(body='Delivered %.1f hour(s) after the expected time. A late charge of %s was added; '
+                                      'a manager can waive it on this shipment.' % (over, '{:,.2f}'.format(rec.overrun_charge)))
+
+    @api.depends('scheduled_start', 'expected_delivery', 'vehicle_id', 'company_id', 'weight', 'status')
+    def _compute_available(self):
+        Req = self.env['fleetops.shipment.request']
+        Vehicle, Driver = self.env['fleetops.vehicle'], self.env['fleetops.driver']
+        types = ['truck', 'van', 'bike']
+        for rec in self:
+            start, end = rec.scheduled_start, rec.expected_delivery
+            if not start or not end or end <= start:
+                rec.available_vehicle_ids = Vehicle
+                rec.available_driver_ids = Driver
+                rec.availability_notice = 'Set the start and delivery time first. Free vehicles and drivers appear once you do.'
+                continue
+            req = Req.new({'company_id': rec.company_id.id})
+            vehicles = Vehicle
+            for vt in types:
+                vehicles |= req._get_available_vehicles(vt, start, end, rec.company_id)
+            vehicles = vehicles.filtered(lambda v: v.status != 'maintenance' and (
+                not rec.weight or not v.max_weight_capacity or v.max_weight_capacity >= rec.weight))
+            origin = rec._origin
+            own_confirmed = bool(origin and origin.status == 'confirmed')
+            if own_confirmed:
+                vehicles |= origin.vehicle_id
+            driver_types = [rec.vehicle_id.vehicle_type] if rec.vehicle_id.vehicle_type else types
+            drivers = Driver
+            for vt in driver_types:
+                drivers |= req._get_available_drivers(vt, start, end, rec.company_id)
+            if own_confirmed:
+                drivers |= origin.driver_id
+            rec.available_vehicle_ids = vehicles
+            rec.available_driver_ids = drivers
+            if not vehicles:
+                rec.availability_notice = 'No vehicle is free for this time window. Try different times.'
+            elif not drivers:
+                rec.availability_notice = 'No licensed driver is free for this window. Try different times or another vehicle type.'
+            else:
+                rec.availability_notice = '%d vehicle(s) and %d driver(s) are free for this window.' % (len(vehicles), len(drivers))
+
+    def _assert_assignment_free(self):
+        Req = self.env['fleetops.shipment.request']
+        for rec in self:
+            if not (rec.vehicle_id and rec.driver_id and rec.scheduled_start and rec.expected_delivery):
+                continue
+            req = Req.new({'company_id': rec.company_id.id})
+            vt = rec.vehicle_id.vehicle_type
+            if rec.vehicle_id not in req._get_available_vehicles(vt, rec.scheduled_start, rec.expected_delivery, rec.company_id):
+                raise UserError('%s is not free for this time window. Pick another vehicle or change the schedule.' % rec.vehicle_id.name)
+            if rec.driver_id not in req._get_available_drivers(vt, rec.scheduled_start, rec.expected_delivery, rec.company_id):
+                raise UserError('%s is not free (or not licensed for a %s) in this window. Pick another driver.' % (rec.driver_id.name, vt))
 
     @api.constrains('scheduled_start', 'expected_delivery')
     def _check_schedule(self):
@@ -159,7 +292,9 @@ class FleetopsShipment(models.Model):
         for vals in vals_list:
             if vals.get('name', 'New') == 'New':
                 vals['name'] = self.env['ir.sequence'].next_by_code('fleetops.shipment') or 'New'
-        return super().create(vals_list)
+        recs = super().create(vals_list)
+        recs.filtered(lambda r: r.status == 'confirmed')._ensure_stops()
+        return recs
 
     @api.depends('status', 'cancel_reason')
     def _compute_can_reopen(self):
@@ -177,7 +312,7 @@ class FleetopsShipment(models.Model):
             if new_status == rec.status:
                 keys.discard('status')
             if rec.status == 'delivered':
-                bad = [k for k in keys if not (k in POD_FIELDS and not rec[k])]
+                bad = [k for k in keys if k not in DELIVERED_EDITABLE and not (k in POD_FIELDS and not rec[k])]
                 if bad:
                     raise UserError(
                         "%s is delivered and locked. It cannot be edited or moved. "
@@ -224,6 +359,8 @@ class FleetopsShipment(models.Model):
                         raise UserError("Drivers may only start transit or mark delivery for their own shipments.")
 
         vals = dict(vals)
+        if vals.get('status') == 'in_transit' and 'started_at' not in vals:
+            vals['started_at'] = fields.Datetime.now()
         if vals.get('status') == 'delivered' and 'pod_delivered_at' not in vals:
             vals['pod_delivered_at'] = fields.Datetime.now()
         if vals.get('status') == 'draft':
@@ -234,6 +371,10 @@ class FleetopsShipment(models.Model):
             vals.update({'cancel_reason': False, 'cancel_note': False,
                          'cancelled_by': False, 'cancelled_at': False})
         res = super().write(vals)
+        if vals.get('status') == 'delivered':
+            self._set_overrun()
+        if vals.get('status') == 'confirmed':
+            self._ensure_stops()
         if 'status' in vals:
             for rec in self:
                 if not rec.vehicle_id:
@@ -265,7 +406,22 @@ class FleetopsShipment(models.Model):
                                 "owner can delete Cancelled ones." % rec.name)
         return super().unlink()
 
+    def _ensure_stops(self):
+        Stop = self.env['fleetops.stop'].sudo()
+        for rec in self.sudo():
+            if rec.stop_ids or not (rec.origin_id and rec.destination_id):
+                continue
+            if rec.origin_id == rec.destination_id:
+                continue
+            Stop.create([
+                {'shipment_id': rec.id, 'sequence': 10, 'kind': 'pickup', 'location_id': rec.origin_id.id,
+                 'weight': rec.weight, 'boxes': 0, 'leg_km': 0.0},
+                {'shipment_id': rec.id, 'sequence': 20, 'kind': 'dropoff', 'location_id': rec.destination_id.id,
+                 'weight': rec.weight, 'boxes': 0, 'leg_km': rec.distance_km, 'from_no': 1},
+            ])
+
     def action_confirm(self):
+        self._assert_assignment_free()
         self.write({'status': 'confirmed'})
         for rec in self:
             rec.message_post(body="Shipment confirmed.")

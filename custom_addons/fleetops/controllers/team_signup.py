@@ -66,5 +66,17 @@ class FleetopsTeamSignup(http.Controller):
             'group_ids': [(4, internal_group.id), (4, role_group.id)],
             'action_id': home_action.id,
         })
+        redirect_to = '/odoo'
+        if invite.fleetops_role == 'driver':
+            Driver = request.env['fleetops.driver'].sudo()
+            existing = Driver.search([('email', '=', email), ('company_id', '=', company.id),
+                                      ('user_id', '=', False)], limit=1)
+            if existing:
+                existing.write({'user_id': user.id})
+            else:
+                Driver.create({'name': name, 'license_number': 'TO BE ADDED', 'email': email,
+                               'user_id': user.id, 'company_id': company.id})
+            redirect_to = '/fleet/driver'
+            user.write({'action_id': request.env.ref('fleetops.action_fleetops_driver_app').id})
         invite.write({'state': 'used', 'user_id': user.id})
-        return request.redirect('/web/login?redirect=/odoo')
+        return request.redirect('/web/login?redirect=' + redirect_to)

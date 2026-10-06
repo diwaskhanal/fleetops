@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <menuitem id="menu_fleetops_root" name="Fleet Ops" sequence="5" action="action_fleetops_kpi_dashboard"/>
+    <menuitem id="menu_fleetops_root" name="Fleet Ops" sequence="5" action="action_fleetops_kpi_dashboard" groups="fleetops.group_fleetops_manager"/>
     <menuitem id="menu_fleetops_shipment" name="Shipments" parent="menu_fleetops_root" action="action_fleetops_shipment" sequence="2"/>
     <menuitem id="menu_fleetops_vehicle" name="Fleet" parent="menu_fleetops_root" action="action_fleetops_hub_vehicles" sequence="3" groups="fleetops.group_fleetops_manager"/>
     <menuitem id="menu_fleetops_team" name="Team" parent="menu_fleetops_root" action="action_fleetops_hub_team" sequence="5" groups="fleetops.group_fleetops_owner"/>

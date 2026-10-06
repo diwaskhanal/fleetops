@@ -1,0 +1,451 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_fleetops_driver_app" model="ir.actions.act_url">
+        <field name="name">Driver App</field>
+        <field name="url">/fleet/driver</field>
+        <field name="target">self</field>
+    </record>
+
+    <template id="driver_no_profile" name="Driver - No Profile">
+        <t t-call="website.layout">
+            <div class="fo-wrap"><div class="container fo-page fo-narrow">
+                <div class="fo-empty">
+                    <h4>No driver profile yet</h4>
+                    <p>Your login is not linked to a driver profile. Please ask your manager to link it.</p>
+                </div>
+            </div></div>
+        </t>
+    </template>
+
+    <template id="driver_nav" name="Driver Navigation">
+        <t t-set="fo_path" t-value="request.httprequest.path"/>
+        <div class="fo-nav">
+            <div class="container d-flex gap-1 align-items-center">
+                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path != '/fleet/driver/history' else ''}">Dashboard</a>
+                <a href="/fleet/driver/history" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/history' else ''}">History</a>
+            </div>
+        </div>
+    </template>
+
+    <template id="driver_home" name="Driver - Dashboard">
+        <t t-call="website.layout">
+            <t t-call="fleetops.driver_nav"/>
+            <div class="fo-wrap"><div class="container fo-page">
+                <div class="fo-head">
+                    <div>
+                        <h1>Hello, <t t-esc="driver.name"/></h1>
+                        <p class="fo-sub"><t t-esc="today" t-options="{'widget': 'date'}"/></p>
+                    </div>
+                </div>
+
+                <div class="fo-card mb-4" t-if="waiting or blocked or decided" style="border-left:4px solid #ef4444;">
+                    <div class="fo-ref mb-2">Needs your attention</div>
+                    <a t-foreach="blocked" t-as="b" t-attf-href="/fleet/driver/trip/#{b.shipment_id.id}/inspect" class="d-block py-1">
+                        Trip <t t-esc="b.shipment_id.name"/> is blocked, waiting for your manager (<t t-esc="b.issue_summary"/>).
+                    </a>
+                    <a t-foreach="waiting" t-as="w" t-attf-href="/fleet/driver/trip/#{w.shipment_id.id}" class="d-block py-1">
+                        <t t-esc="w.display_name"/>: waiting for your manager to decide.
+                    </a>
+                    <a t-foreach="decided" t-as="d" t-attf-href="/fleet/driver/trip/#{d.shipment_id.id}" class="d-block py-1">
+                        Your manager replied about <t t-esc="d.display_name"/><t t-if="d.decision_note">: <t t-esc="d.decision_note"/></t>
+                    </a>
+                </div>
+
+                <div class="fo-stats">
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Active trips</div><div class="fo-stat-value"><t t-esc="n_active"/></div></div>
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Trips delivered this month</div><div class="fo-stat-value"><t t-esc="n_delivered"/></div></div>
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Stops completed this month</div><div class="fo-stat-value"><t t-esc="n_stops"/></div></div>
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Km driven this month</div><div class="fo-stat-value"><t t-esc="km_month"/></div></div>
+                </div>
+
+                <div class="fo-section-title">My trips</div>
+                <div class="fo-empty" t-if="not trips">No trips assigned to you right now.</div>
+                <div class="fo-grid">
+                    <a t-foreach="trips" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
+                        <div class="fo-row">
+                            <span class="fo-ref"><t t-esc="trip.name"/></span>
+                            <span t-if="trip.status == 'confirmed'" class="fo-badge fo-badge-submitted">Ready to start</span>
+                            <span t-if="trip.status == 'in_transit'" class="fo-badge fo-badge-approved">On the road</span>
+                        </div>
+                        <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
+                        <div class="fo-meta">
+                            <span><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</span>
+                            <span t-if="trip.scheduled_start"><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime'}"/></span>
+                        </div>
+                    </a>
+                </div>
+
+                <t t-if="reminders">
+                    <div class="fo-section-title">Vehicle maintenance coming up</div>
+                    <div class="fo-card">
+                        <div t-foreach="reminders" t-as="m" class="fo-row py-1">
+                            <span><strong><t t-esc="m.vehicle_id.name"/></strong>: <t t-esc="m.name"/></span>
+                            <span class="text-muted small"><t t-esc="m.start_date"/></span>
+                        </div>
+                    </div>
+                </t>
+
+                <t t-if="recent">
+                    <div class="fo-section-title">Recently completed</div>
+                    <div class="fo-grid">
+                        <a t-foreach="recent" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
+                            <div class="fo-row"><span class="fo-ref"><t t-esc="trip.name"/></span><span class="fo-badge fo-badge-approved">Delivered</span></div>
+                            <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
+                            <div class="fo-meta"><span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime'}"/></span></div>
+                        </a>
+                    </div>
+                </t>
+            </div></div>
+        </t>
+    </template>
+    <template id="driver_history" name="Driver - History">
+        <t t-call="website.layout">
+            <t t-call="fleetops.driver_nav"/>
+            <div class="fo-wrap"><div class="container fo-page">
+                <div class="fo-head"><div><h1>History</h1><p class="fo-sub">Your completed and cancelled trips.</p></div></div>
+                <div class="fo-empty" t-if="not trips">No completed trips yet.</div>
+                <div class="fo-grid">
+                    <a t-foreach="trips" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
+                        <div class="fo-row">
+                            <span class="fo-ref"><t t-esc="trip.name"/></span>
+                            <span t-if="trip.status == 'delivered'" class="fo-badge fo-badge-approved">Delivered</span>
+                            <span t-if="trip.status == 'cancelled'" class="fo-badge fo-badge-rejected">Cancelled</span>
+                        </div>
+                        <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
+                        <div class="fo-meta">
+                            <span><t t-esc="trip.customer_id.name or ''"/></span>
+                            <span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime'}"/></span>
+                        </div>
+                    </a>
+                </div>
+            </div></div>
+        </t>
+    </template>
+
+
+    <template id="driver_trip" name="Driver - Trip">
+        <t t-call="website.layout">
+            <t t-call="fleetops.driver_nav"/>
+            <div class="fo-wrap"><div class="container fo-page fo-narrow">
+                <a href="/fleet/driver" class="text-muted small">← My trips</a>
+                <div class="fo-head mt-2">
+                    <div>
+                        <h1><t t-esc="trip.name"/></h1>
+                        <p class="fo-sub"><t t-esc="trip.customer_id.name or 'No customer'"/></p>
+                    </div>
+                    <span t-if="trip.status == 'confirmed'" class="fo-badge fo-badge-submitted">Ready to start</span>
+                    <span t-if="trip.status == 'in_transit'" class="fo-badge fo-badge-approved">On the road</span>
+                    <span t-if="trip.status == 'delivered'" class="fo-badge fo-badge-approved">Delivered</span>
+                </div>
+
+                <div t-if="errors" class="alert alert-danger"><ul class="mb-0"><li t-foreach="errors" t-as="e"><t t-esc="e"/></li></ul></div>
+                <div class="alert alert-success" t-if="msg == 'started'">Trip started. Drive safely!</div>
+                <div class="alert alert-success" t-if="msg == 'stopdone'">Stop completed. On to the next one.</div>
+                <div class="alert alert-success" t-if="msg == 'finished'">Trip complete. Well done!</div>
+                <div class="alert alert-warning" t-if="msg == 'failed'">Reported. Your manager has been alerted and will decide what happens next.</div>
+                <div class="alert alert-info" t-if="msg == 'skipped'">Stop skipped. Continue to the next one.</div>
+                <div class="alert alert-danger" t-if="msg == 'blocked'">A critical problem was reported. Your manager has been alerted and will decide what happens next.</div>
+
+                <div class="fo-card mb-3">
+                    <dl class="fo-kv">
+                        <dt>Vehicle</dt><dd><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</dd>
+                        <dt>Cargo</dt><dd><t t-esc="trip.weight"/> kg</dd>
+                        <dt>Start</dt><dd><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
+                        <dt>Expected</dt><dd><t t-esc="trip.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
+                    </dl>
+                </div>
+
+                <t t-if="trip.status == 'confirmed'">
+                    <div class="fo-card mb-3" t-if="inspection and inspection.result == 'blocked' and inspection.decision == 'pending'">
+                        <strong>Blocked: waiting for your manager</strong>
+                        <p class="mb-2 text-muted">A critical problem was reported (<t t-esc="inspection.issue_summary"/>). You can start once the manager decides.</p>
+                        <a t-attf-href="/fleet/driver/trip/#{trip.id}/inspect" class="btn btn-outline-secondary w-100">Check status</a>
+                    </div>
+                    <div class="mb-3" t-else="">
+                        <a t-attf-href="/fleet/driver/trip/#{trip.id}/inspect" class="btn btn-primary btn-lg w-100">
+                            <t t-if="inspection and inspection.decision == 'overridden'">Start trip</t>
+                            <t t-else="">Start pre-trip inspection</t>
+                        </a>
+                    </div>
+                </t>
+
+                <t t-if="trip.status == 'in_transit'">
+                    <div class="fo-card mb-3" t-if="current">
+                        <div class="text-muted small">Stop <t t-esc="current_index"/> of <t t-esc="len(stops)"/></div>
+                        <h4 class="mb-1"><t t-esc="'Pick up at' if current.kind == 'pickup' else 'Deliver to'"/> <t t-esc="current.location_id.name"/></h4>
+                        <div class="text-muted"><t t-esc="current.weight"/> kg<t t-if="current.boxes">, <t t-esc="current.boxes"/> box(es)</t></div>
+                        <div class="small text-muted" t-if="current.kind == 'dropoff' and current.pickup_id">Cargo picked up at <t t-esc="current.pickup_id.location_id.name"/></div>
+                        <div class="fo-stop-note" t-if="current.note">Note: <t t-esc="current.note"/></div>
+                        <a t-attf-href="https://www.google.com/maps/search/?api=1&amp;query=#{current.location_id.name}" target="_blank" rel="noopener" class="small">Navigate</a>
+
+                        <t t-if="current.state == 'pending'">
+                            <form method="post" t-attf-action="/fleet/driver/trip/#{trip.id}/stop/#{current.id}/arrive" class="mt-3">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <button type="submit" class="btn btn-primary btn-lg w-100">I have arrived</button>
+                            </form>
+                        </t>
+
+                        <t t-if="current.state == 'arrived'">
+                            <div class="alert alert-warning mt-3" t-if="current.decision_note">Manager: <t t-esc="current.decision_note"/></div>
+                            <form id="proof_form" method="post" enctype="multipart/form-data" class="mt-3"
+                                  t-attf-action="/fleet/driver/trip/#{trip.id}/stop/#{current.id}/complete">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <t t-if="current.kind == 'dropoff'">
+                                    <div class="mb-3" t-if="config.require_name">
+                                        <label class="fw-semibold">Recipient name</label>
+                                        <input type="text" name="recipient_name" class="form-control" required="required"/>
+                                    </div>
+                                    <div class="mb-3" t-if="config.require_phone">
+                                        <label class="fw-semibold">Recipient phone</label>
+                                        <input type="tel" name="recipient_phone" class="form-control" required="required"/>
+                                    </div>
+                                    <div class="mb-3" t-if="config.require_barcode">
+                                        <label class="fw-semibold">Barcode / reference</label>
+                                        <div class="input-group">
+                                            <input type="text" name="barcode" id="barcode_input" class="form-control" required="required"/>
+                                            <button type="button" id="scan_btn" class="btn btn-outline-secondary" style="display:none;">Scan</button>
+                                        </div>
+                                        <video id="scan_video" playsinline="playsinline" muted="muted" style="display:none; width:100%; margin-top:8px; border-radius:10px;"/>
+                                    </div>
+                                    <div class="mb-3" t-if="config.require_signature">
+                                        <div class="d-flex justify-content-between">
+                                            <label class="fw-semibold">Recipient signature</label>
+                                            <a href="#" id="sig_clear" class="small">Clear</a>
+                                        </div>
+                                        <canvas id="sig_canvas" style="width:100%; height:160px; border:2px dashed #cbd5e1; border-radius:10px; background:#fff; touch-action:none;"/>
+                                        <input type="hidden" name="signature" id="sig_input"/>
+                                    </div>
+                                </t>
+                                <div class="mb-3">
+                                    <label class="fw-semibold">Photo <span class="text-muted fw-normal" t-if="current.kind == 'pickup' or not config.require_photo">(optional)</span></label>
+                                    <input type="file" name="photo" accept="image/*" capture="environment" class="form-control"
+                                           t-att-required="'required' if (current.kind == 'dropoff' and config.require_photo) else None"/>
+                                </div>
+                                <div class="mb-3">
+                                    <input type="text" name="proof_note" class="form-control" placeholder="Note (optional)"/>
+                                </div>
+                                <button type="submit" class="btn btn-success btn-lg w-100"><t t-esc="'Picked up' if current.kind == 'pickup' else 'Delivered'"/></button>
+                            </form>
+
+                            <details class="mt-3">
+                                <summary class="text-danger fw-semibold">Could not <t t-esc="'pick up' if current.kind == 'pickup' else 'deliver'"/></summary>
+                                <form method="post" class="mt-2" t-attf-action="/fleet/driver/trip/#{trip.id}/stop/#{current.id}/fail">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <label class="fw-semibold">What happened?</label>
+                                    <select name="reason" class="form-select mb-2" required="required">
+                                        <option value="">Choose...</option>
+                                        <option t-foreach="fail_reasons" t-as="r" t-att-value="r[0]"><t t-esc="r[1]"/></option>
+                                    </select>
+                                    <label class="fw-semibold">What do you suggest?</label>
+                                    <select name="suggestion" class="form-select mb-2" required="required">
+                                        <option value="">Choose...</option>
+                                        <option t-foreach="suggestions" t-as="s" t-att-value="s[0]"><t t-esc="s[1]"/></option>
+                                    </select>
+                                    <input type="text" name="fail_note" class="form-control mb-2" placeholder="Details (required for Other)"/>
+                                    <button type="submit" class="btn btn-danger w-100">Report to manager</button>
+                                </form>
+                            </details>
+                        </t>
+
+                        <t t-if="current.state == 'failed_wait'">
+                            <div class="alert alert-warning mt-3">
+                                Waiting for your manager to decide.<br/>
+                                Reason: <t t-esc="dict(current._fields['fail_reason'].selection).get(current.fail_reason)"/>.
+                                Your suggestion: <t t-esc="dict(current._fields['fail_suggestion'].selection).get(current.fail_suggestion)"/>.
+                            </div>
+                            <a t-attf-href="/fleet/driver/trip/#{trip.id}" class="btn btn-outline-secondary w-100 mb-2">Refresh</a>
+                            <t t-if="wait_left == 0">
+                                <form method="post" t-attf-action="/fleet/driver/trip/#{trip.id}/stop/#{current.id}/auto_skip">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <button type="submit" class="btn btn-warning w-100">No reply yet: skip this stop and continue</button>
+                                </form>
+                            </t>
+                            <div t-else="" class="text-muted small">If your manager does not reply, you can skip this stop in about <t t-esc="wait_left"/> minute(s).</div>
+                        </t>
+                    </div>
+                    <div class="fo-card mb-3" t-if="not current">
+                        <strong>All stops are closed.</strong>
+                        <div class="text-muted small">Your manager will confirm the trip. Thank you!</div>
+                    </div>
+                </t>
+
+                <div class="alert alert-success" t-if="trip.status == 'delivered'">This trip is complete.</div>
+
+                <div class="fo-card">
+                    <div class="fo-ref mb-3">Stops</div>
+                    <ol class="fo-timeline" t-if="stops">
+                        <li t-foreach="stops" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
+                            <span class="fo-pin"/>
+                            <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/>
+                            <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
+                            <span t-if="s.state == 'done'" class="fo-badge fo-badge-approved ms-1">Done</span>
+                            <span t-if="s.state == 'skipped'" class="fo-badge fo-badge-rejected ms-1"><t t-esc="'Nothing to deliver' if (s.kind == 'dropoff' and s.pickup_id and s.pickup_id.state in ('skipped', 'returned')) else 'Skipped'"/></span>
+                            <span t-if="s.state == 'returned'" class="fo-badge fo-badge-rejected ms-1">Returned</span>
+                            <span t-if="s.state == 'failed_wait'" class="fo-badge fo-badge-submitted ms-1">Waiting for manager</span>
+                            <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
+                        </li>
+                    </ol>
+                    <div t-if="not stops"><t t-esc="trip.origin_id.name"/> → <t t-esc="trip.destination_id.name"/></div>
+                </div>
+            </div></div>
+
+            <script type="text/javascript"><![CDATA[
+            (function () {
+                var canvas = document.getElementById('sig_canvas');
+                var form = document.getElementById('proof_form');
+                if (canvas) {
+                    canvas.width = 600;
+                    canvas.height = 200;
+                    var ctx = canvas.getContext('2d');
+                    ctx.lineWidth = 3;
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = '#111111';
+                    var drawing = false;
+                    var drawn = false;
+                    var pos = function (e) {
+                        var r = canvas.getBoundingClientRect();
+                        return {x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height};
+                    };
+                    canvas.addEventListener('pointerdown', function (e) {
+                        e.preventDefault();
+                        drawing = true;
+                        canvas.setPointerCapture(e.pointerId);
+                        var p = pos(e);
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                    });
+                    canvas.addEventListener('pointermove', function (e) {
+                        if (!drawing) { return; }
+                        var p = pos(e);
+                        ctx.lineTo(p.x, p.y);
+                        ctx.stroke();
+                        drawn = true;
+                    });
+                    var stop = function () { drawing = false; };
+                    canvas.addEventListener('pointerup', stop);
+                    canvas.addEventListener('pointercancel', stop);
+                    var clear = document.getElementById('sig_clear');
+                    if (clear) {
+                        clear.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            ctx.clearRect(0, 0, canvas.width, canvas.height);
+                            drawn = false;
+                        });
+                    }
+                    form.addEventListener('submit', function () {
+                        document.getElementById('sig_input').value = drawn ? canvas.toDataURL('image/png') : '';
+                    });
+                }
+                var scanBtn = document.getElementById('scan_btn');
+                if (scanBtn) {
+                    if ('BarcodeDetector' in window) {
+                        scanBtn.style.display = '';
+                        scanBtn.addEventListener('click', function () {
+                            var video = document.getElementById('scan_video');
+                            var input = document.getElementById('barcode_input');
+                            var detector = new BarcodeDetector();
+                            navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}).then(function (stream) {
+                                video.srcObject = stream;
+                                video.style.display = '';
+                                video.play();
+                                var timer = setInterval(function () {
+                                    detector.detect(video).then(function (codes) {
+                                        if (codes.length) {
+                                            input.value = codes[0].rawValue;
+                                            clearInterval(timer);
+                                            stream.getTracks().forEach(function (t) { t.stop(); });
+                                            video.style.display = 'none';
+                                        }
+                                    }).catch(function () {});
+                                }, 400);
+                            }).catch(function () { alert('The camera is not available. Please type the code instead.'); });
+                        });
+                    }
+                }
+            })();
+            ]]></script>
+        </t>
+    </template>
+
+
+    <template id="driver_inspect" name="Driver - Pre-trip Inspection">
+        <t t-call="website.layout">
+            <t t-call="fleetops.driver_nav"/>
+            <div class="fo-wrap"><div class="container fo-page fo-narrow">
+                <a t-attf-href="/fleet/driver/trip/#{trip.id}" class="text-muted small">← Back to trip</a>
+                <div class="fo-head mt-2">
+                    <div>
+                        <h1>Pre-trip inspection</h1>
+                        <p class="fo-sub"><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</p>
+                    </div>
+                </div>
+                <div t-if="errors" class="alert alert-danger">
+                    <ul class="mb-0"><li t-foreach="errors" t-as="e"><t t-esc="e"/></li></ul>
+                </div>
+
+                <t t-if="mode == 'waiting'">
+                    <div class="fo-card">
+                        <strong>Waiting for your manager</strong>
+                        <p class="text-muted mb-2">Problem reported: <t t-esc="inspection.issue_summary"/>. Your manager will either allow the trip or give you another vehicle. Call them if it is urgent.</p>
+                        <a t-attf-href="/fleet/driver/trip/#{trip.id}/inspect" class="btn btn-outline-secondary w-100">Refresh</a>
+                    </div>
+                </t>
+                <t t-else="">
+                    <form method="post" t-attf-action="/fleet/driver/trip/#{trip.id}/start" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <div class="alert alert-info" t-if="mode == 'odometer'">Your manager approved this trip. Enter the odometer reading to start.</div>
+                        <div class="fo-card mb-3">
+                            <label class="fw-semibold">Current odometer reading (km)</label>
+                            <input type="number" name="odometer" step="0.1" min="0" class="form-control form-control-lg" required="required"
+                                   t-att-value="values.get('odometer') or trip.vehicle_id.odometer_km"/>
+                        </div>
+                        <t t-if="mode == 'checklist'">
+                            <div t-foreach="items" t-as="item" class="fo-card mb-3 fo-item">
+                                <div class="fo-row">
+                                    <span class="fo-ref"><t t-esc="item.name"/></span>
+                                    <span t-if="item.critical" class="fo-badge fo-badge-rejected">Critical</span>
+                                </div>
+                                <div class="btn-group w-100 mt-2" role="group">
+                                    <input type="radio" class="btn-check" value="ok" required="required"
+                                           t-attf-name="item_#{item.id}" t-attf-id="ok_#{item.id}"
+                                           t-att-checked="'checked' if values.get('item_%d' % item.id) == 'ok' else None"/>
+                                    <label class="btn btn-outline-success" t-attf-for="ok_#{item.id}">OK</label>
+                                    <input type="radio" class="btn-check" value="problem" required="required"
+                                           t-attf-name="item_#{item.id}" t-attf-id="pr_#{item.id}"
+                                           t-att-checked="'checked' if values.get('item_%d' % item.id) == 'problem' else None"/>
+                                    <label class="btn btn-outline-danger" t-attf-for="pr_#{item.id}">Problem</label>
+                                </div>
+                                <div class="fo-problem mt-2" style="display:none;">
+                                    <input type="text" class="form-control mb-2" placeholder="Describe the problem"
+                                           t-attf-name="note_#{item.id}" t-att-value="values.get('note_%d' % item.id) or ''"/>
+                                    <input type="file" accept="image/*" capture="environment" class="form-control"
+                                           t-attf-name="photo_#{item.id}"/>
+                                </div>
+                            </div>
+                        </t>
+                        <button type="submit" class="btn btn-primary btn-lg w-100">Start trip</button>
+                    </form>
+                    <script type="text/javascript">
+                    (function () {
+                        document.querySelectorAll('.fo-item').forEach(function (box) {
+                            var radios = box.querySelectorAll('input[type=radio]');
+                            var panel = box.querySelector('.fo-problem');
+                            function refresh() {
+                                var show = false;
+                                radios.forEach(function (r) {
+                                    if (r.checked) {
+                                        if (r.value === 'problem') { show = true; }
+                                    }
+                                });
+                                panel.style.display = show ? '' : 'none';
+                            }
+                            radios.forEach(function (r) { r.addEventListener('change', refresh); });
+                            refresh();
+                        });
+                    })();
+                    </script>
+                </t>
+            </div></div>
+        </t>
+    </template>
+</odoo>

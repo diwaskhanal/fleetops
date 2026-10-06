@@ -12,6 +12,31 @@ function day(value) {
     return value ? String(value).substring(0, 10) : "";
 }
 
+const REQUEST_STATUS = {
+    submitted: ["Pending", "warning"],
+    approved: ["Approved", "success"],
+    rejected: ["Rejected", "danger"],
+    cancelled: ["Cancelled", "secondary"],
+};
+
+function requestCard(r, withActions) {
+    const st = REQUEST_STATUS[r.status] || [r.status, "secondary"];
+    const extra = (r.stop_ids || []).length - 2;
+    const route = (r.origin_id ? r.origin_id[1] : "?") + " \u2192 " + (r.destination_id ? r.destination_id[1] : "?");
+    return {
+        title: r.name, subtitle: r.customer_id ? r.customer_id[1] : "",
+        badge: st[0], badgeClass: st[1],
+        meta: [
+            { icon: "fa-road", text: route + (extra > 0 ? "  (+" + extra + " stop(s))" : "") },
+            { icon: "fa-truck", text: VEHICLE_TYPES[r.vehicle_type] || "" },
+            { icon: "fa-calendar", text: day(r.scheduled_start) + " to " + day(r.expected_delivery) },
+            { icon: "fa-money", text: Math.round(r.estimated_cost || 0).toLocaleString() + " Rs" },
+            ...(r.shipment_id ? [{ icon: "fa-link", text: "Shipment " + r.shipment_id[1] }] : []),
+        ],
+        actions: withActions ? [{ name: "approve", label: "Approve" }, { name: "reject", label: "Reject" }] : [],
+    };
+}
+
 const HUBS = {
     customers: {
         title: "Customers",
@@ -112,6 +137,112 @@ const HUBS = {
                         actions: [],
                     };
                 },
+            },
+            {
+                key: "inspections", label: "Inspections", model: "fleetops.inspection",
+                fields: ["vehicle_id", "driver_id", "shipment_id", "result", "decision", "date", "odometer_km", "issue_summary"],
+                order: "id desc", noNew: true, empty: "No pre-trip inspections yet.",
+                card: (r) => {
+                    let badge = "All clear", cls = "success";
+                    if (r.result === "issues") { badge = "Minor issues"; cls = "warning"; }
+                    if (r.result === "blocked") {
+                        if (r.decision === "overridden") { badge = "Overridden"; cls = "info"; }
+                        else if (r.decision === "reassigned") { badge = "Reassigned"; cls = "secondary"; }
+                        else { badge = "Critical: needs decision"; cls = "danger"; }
+                    }
+                    return {
+                        title: r.vehicle_id ? r.vehicle_id[1] : "Inspection",
+                        subtitle: (r.driver_id ? r.driver_id[1] : "") + (r.shipment_id ? " \u00b7 " + r.shipment_id[1] : ""),
+                        badge, badgeClass: cls,
+                        meta: [
+                            { icon: "fa-calendar", text: day(r.date) },
+                            { icon: "fa-tachometer", text: Math.round(r.odometer_km || 0).toLocaleString() + " km" },
+                            ...(r.issue_summary ? [{ icon: "fa-exclamation-triangle", text: r.issue_summary }] : []),
+                        ],
+                        actions: [],
+                    };
+                },
+            },
+            {
+                key: "issues", label: "Delivery issues", model: "fleetops.stop",
+                domain: [["state", "=", "failed_wait"]],
+                fields: ["display_name", "shipment_id", "fail_reason", "fail_suggestion", "fail_note", "fail_at"],
+                order: "fail_at asc", formViewRef: "fleetops.view_fleetops_stop_form", noNew: true,
+                empty: "No delivery problems waiting for a decision.",
+                card: (r) => {
+                    const reasons = { customer_absent: "Customer not there", wrong_address: "Wrong or unclear address",
+                        refused: "Customer refused", no_access: "Cannot reach the location", other: "Other" };
+                    const sugg = { wait: "wait here", retry_later: "come back later", skip: "skip it", return: "return the cargo" };
+                    return {
+                        title: r.display_name, subtitle: r.shipment_id ? r.shipment_id[1] : "",
+                        badge: "Needs decision", badgeClass: "danger",
+                        meta: [
+                            { icon: "fa-exclamation-triangle", text: reasons[r.fail_reason] || "" },
+                            { icon: "fa-comment", text: "Driver suggests: " + (sugg[r.fail_suggestion] || "") },
+                            ...(r.fail_note ? [{ icon: "fa-pencil", text: r.fail_note }] : []),
+                            { icon: "fa-clock-o", text: "Reported " + String(r.fail_at || "").substring(0, 16) },
+                        ],
+                        actions: [],
+                    };
+                },
+            },
+            {
+                key: "checklist", label: "Checklist", model: "fleetops.checklist.item",
+                fields: ["name", "critical", "sequence"], order: "sequence asc, id asc",
+                newLabel: "New Checklist Item", empty: "No checklist items yet.",
+                card: (r) => ({
+                    title: r.name, subtitle: "",
+                    badge: r.critical ? "Critical" : "Normal", badgeClass: r.critical ? "danger" : "secondary",
+                    meta: [{ icon: "fa-sort", text: "Position " + r.sequence }],
+                    actions: [],
+                }),
+            },
+            {
+                key: "settings", label: "Settings", model: "fleetops.proof.config",
+                fields: ["name", "company_id", "require_signature", "require_photo", "require_name", "require_phone", "require_barcode"],
+                order: "id asc", formViewRef: "fleetops.view_fleetops_proof_config_form", noNew: true,
+                empty: "No delivery settings yet.",
+                card: (r) => {
+                    const on = [];
+                    if (r.require_signature) { on.push("signature"); }
+                    if (r.require_photo) { on.push("photo"); }
+                    if (r.require_name) { on.push("recipient name"); }
+                    if (r.require_phone) { on.push("recipient phone"); }
+                    if (r.require_barcode) { on.push("barcode scan"); }
+                    return {
+                        title: "Delivery proof settings", subtitle: r.company_id ? r.company_id[1] : "",
+                        badge: on.length + " required", badgeClass: on.length ? "info" : "secondary",
+                        meta: [{ icon: "fa-check-square-o", text: on.length ? "Drivers capture: " + on.join(", ") : "Nothing required at drop-off" }],
+                        actions: [],
+                    };
+                },
+            },
+        ],
+    },
+    requests: {
+        title: "Requests",
+        subtitle: "Review customer booking requests and turn them into shipments.",
+        tabs: [
+            {
+                key: "pending", label: "Pending approval", model: "fleetops.shipment.request",
+                domain: [["status", "=", "submitted"]],
+                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
+                order: "create_date desc", newLabel: "New Request", empty: "Nothing waiting for approval.",
+                card: (r) => requestCard(r, true),
+            },
+            {
+                key: "approved", label: "Approved", model: "fleetops.shipment.request",
+                domain: [["status", "=", "approved"]],
+                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
+                order: "create_date desc", newLabel: "New Request", empty: "No approved requests yet.",
+                card: (r) => requestCard(r, false),
+            },
+            {
+                key: "closed", label: "Closed", model: "fleetops.shipment.request",
+                domain: [["status", "in", ["rejected", "cancelled"]]],
+                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
+                order: "create_date desc", newLabel: "New Request", empty: "No closed requests.",
+                card: (r) => requestCard(r, false),
             },
         ],
     },
@@ -259,6 +390,19 @@ export class FleetopsHub extends Component {
                 result.views = [[false, "form"]];
             }
             await this.action.doAction(result);
+        } else if (act.name === "approve") {
+            const result = await this.orm.call(this.currentTab.model, "action_approve", [[card.id]]);
+            if (result && result.type) {
+                if (!result.views) {
+                    result.views = [[false, "form"]];
+                }
+                await this.action.doAction(result, { onClose: () => this.loadAll() });
+            }
+        } else if (act.name === "reject") {
+            if (window.confirm("Reject request " + card.title + "?")) {
+                await this.orm.call(this.currentTab.model, "action_reject", [[card.id]]);
+                await this.loadAll();
+            }
         } else if (act.name === "copyLink") {
             try {
                 await navigator.clipboard.writeText(card.raw.link);

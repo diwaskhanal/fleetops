@@ -83,6 +83,20 @@ class FleetopsCustomerPortal(http.Controller):
         handling = weight * HANDLING_RATE
         return round(fuel + time_charge * (1 - disc) + handling, 2), days, round(extra_h, 2)
 
+    def _direct_shipments(self, customer):
+        Req = request.env['fleetops.shipment.request'].sudo()
+        via_request = Req.search([('customer_id', '=', customer.id), ('shipment_id', '!=', False)]).mapped('shipment_id')
+        return request.env['fleetops.shipment'].sudo().search(
+            [('customer_id', '=', customer.id), ('id', 'not in', via_request.ids)], order='scheduled_start desc')
+
+    @http.route('/fleet/my/shipments/<int:ship_id>', type='http', auth='user', website=True)
+    def my_shipment_detail(self, ship_id, **kw):
+        customer = self._get_customer()
+        ship = request.env['fleetops.shipment'].sudo().browse(ship_id)
+        if not ship.exists() or ship.customer_id.id != customer.id:
+            return request.not_found()
+        return request.render('fleetops.portal_shipment_detail', {'ship': ship})
+
     @http.route('/fleet/my', type='http', auth='user', website=True)
     def portal_dashboard(self, **kw):
         customer = self._get_customer()
@@ -93,6 +107,7 @@ class FleetopsCustomerPortal(http.Controller):
         npr = request.env.ref('base.NPR', raise_if_not_found=False)
         currency = npr if npr else customer.company_id.currency_id
         return request.render('fleetops.portal_dashboard', {
+            'direct': self._direct_shipments(customer),
             'customer': customer,
             'active': active,
             'past': past,
@@ -106,6 +121,7 @@ class FleetopsCustomerPortal(http.Controller):
         requests = request.env['fleetops.shipment.request'].sudo().search(
             [('customer_id', '=', customer.id)], order='create_date desc')
         return request.render('fleetops.portal_requests_list', {
+            'direct': self._direct_shipments(customer),
             'requests': requests,
             'customer': customer,
         })
@@ -160,6 +176,7 @@ class FleetopsCustomerPortal(http.Controller):
                 weight = float(row.get('weight') or 0)
                 boxes = int(float(row.get('boxes') or 0))
                 leg = float(row.get('leg_km') or 0)
+                from_no = int(row.get('from_no') or 0)
             except (ValueError, TypeError, AttributeError):
                 errors.append('%s: please check the numbers.' % label)
                 continue
@@ -178,14 +195,34 @@ class FleetopsCustomerPortal(http.Controller):
             if running < -0.01:
                 errors.append('%s drops off more than the vehicle is carrying at that point.' % label)
             stops.append({'sequence': (i + 1) * 10, 'kind': kind, 'location_id': loc, 'weight': weight,
-                          'boxes': boxes, 'leg_km': leg, 'note': (str(row.get('note') or '')).strip()[:200]})
+                          'boxes': boxes, 'leg_km': leg, 'from_no': from_no if kind == 'dropoff' else 0,
+                          'note': (str(row.get('note') or '')).strip()[:200]})
         if stops:
             if stops[0]['kind'] != 'pickup':
                 errors.append('The first stop must be a pickup.')
             if stops[-1]['kind'] != 'dropoff':
                 errors.append('The last stop must be a drop-off.')
-            if abs(running) > 0.01:
-                errors.append('Total picked up and total dropped off must be equal (difference: %.2f kg).' % abs(running))
+            picks = [i for i, s in enumerate(stops) if s['kind'] == 'pickup']
+            weight_in, boxes_in = {}, {}
+            for i, s in enumerate(stops):
+                if s['kind'] != 'dropoff':
+                    continue
+                n = s['from_no']
+                if len(picks) == 1 and not n:
+                    n = s['from_no'] = picks[0] + 1
+                if n < 1 or n > len(stops) or stops[n - 1]['kind'] != 'pickup' or n - 1 >= i:
+                    errors.append('Stop %d: choose which earlier pickup this cargo comes from.' % (i + 1))
+                    continue
+                weight_in[n - 1] = weight_in.get(n - 1, 0.0) + s['weight']
+                boxes_in[n - 1] = boxes_in.get(n - 1, 0) + s['boxes']
+            for p in picks:
+                got = weight_in.get(p, 0.0)
+                if abs(got - stops[p]['weight']) > 0.01:
+                    errors.append('Stop %d (pickup) carries %.2f kg, but the drop-offs linked to it add up to %.2f kg.' % (
+                        p + 1, stops[p]['weight'], got))
+                if boxes_in.get(p) and stops[p]['boxes'] and boxes_in[p] != stops[p]['boxes']:
+                    errors.append('Stop %d (pickup) has %d box(es), but its drop-offs add up to %d.' % (
+                        p + 1, stops[p]['boxes'], boxes_in[p]))
         return stops, errors
 
     # Returns (list_of_error_messages, cleaned_values)
@@ -305,6 +342,7 @@ class FleetopsCustomerPortal(http.Controller):
             'locations': request.env['fleetops.location'].sudo().search([]),
             'capacity': capacity,
             'rates_json': Markup(json.dumps(self.RATES)),
+            'overrun_pct': request.env['fleetops.proof.config']._for_company(customer.company_id).overrun_cap_pct,
             'locations_json': Markup(json.dumps(
                 [{'id': l.id, 'name': l.name} for l in request.env['fleetops.location'].sudo().search([])]
             ).replace('<', chr(92) + 'u003c')),
@@ -332,7 +370,9 @@ class FleetopsCustomerPortal(http.Controller):
         estimate, booked_days, extra_hours = self._compute_estimate(
             c['vehicle_type'], c['weight'], c['distance_km'], c['scheduled_start'], c['expected_delivery'])
         Location = request.env['fleetops.location'].sudo()
-        stops_view = [dict(s, location=Location.browse(s['location_id']).name) for s in c['stops']]
+        stops_view = [dict(s, location=Location.browse(s['location_id']).name,
+                           from_name=(Location.browse(c['stops'][s['from_no'] - 1]['location_id']).name if s.get('from_no') else ''))
+                      for s in c['stops']]
         pref = request.env['fleetops.vehicle'].sudo().browse(c['preferred_vehicle_id']) \
             if c['preferred_vehicle_id'] else None
         hidden = dict((k, post.get(k, '')) for k in self.FORM_KEYS + ['tz_offset'])
@@ -345,6 +385,7 @@ class FleetopsCustomerPortal(http.Controller):
             'end_txt': c['expected_delivery'].replace('T', ' '),
             'notes': c['notes'], 'booked_days': booked_days, 'extra_hours': extra_hours,
             'estimate': estimate, 'preferred': pref, 'hidden': hidden, 'stops_view': stops_view,
+            'overrun_pct': request.env['fleetops.proof.config']._for_company(customer.company_id).overrun_cap_pct,
         })
 
     @http.route('/fleet/my/requests/confirm', type='http', auth='user', website=True, methods=['POST'], csrf=True)
@@ -387,7 +428,7 @@ class FleetopsCustomerPortal(http.Controller):
             if _clean.get('stops'):
                 vals['stop_ids'] = [(0, 0, {
                     'sequence': s['sequence'], 'kind': s['kind'], 'location_id': s['location_id'],
-                    'weight': s['weight'], 'boxes': s['boxes'], 'leg_km': s['leg_km'], 'note': s['note'],
+                    'weight': s['weight'], 'boxes': s['boxes'], 'leg_km': s['leg_km'], 'note': s['note'], 'from_no': s.get('from_no') or 0,
                 }) for s in _clean['stops']]
             if preferred_vid:
                 try:

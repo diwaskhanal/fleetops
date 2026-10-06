@@ -14,3 +14,5 @@ from . import customer_invite
 from . import shipment_cancel
 from . import vehicle_part
 from . import team_invitation
+from . import inspection
+from . import delivery

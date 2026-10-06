@@ -82,3 +82,8 @@
     .o_fleetops_bar { height: 14px; border-radius: 6px; min-width: 2px; }
     .o_fleetops_bar_value { flex: 0 0 90px; text-align: right; font-weight: 600; font-size: 0.9em; }
 }
+
+.o_fleetops_kpi_wrapper .o_fleetops_attention {
+    border-left: 4px solid #ef4444;
+    background: #fff;
+}

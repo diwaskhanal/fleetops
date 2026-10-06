@@ -17,39 +17,43 @@
                     <widget name="web_ribbon" title="Delivered" bg_color="text-bg-success" invisible="status != 'delivered'"/>
                     <widget name="web_ribbon" title="Cancelled" bg_color="text-bg-danger" invisible="status != 'cancelled'"/>
                     <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
-                    <group>
-                        <group string="Route">
-                            <field name="customer_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="origin_id" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" required="not stop_ids" force_save="1"/>
-                            <field name="destination_id" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" required="not stop_ids" force_save="1"/>
-                            <field name="weight" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" force_save="1"/>
-                        </group>
-                        <group string="Assignment">
-                            <field name="vehicle_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="driver_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="currency_id" invisible="1"/>
-                            <field name="is_manager" invisible="1"/>
-                            <field name="can_reopen" invisible="1"/>
-                            <field name="estimated_cost" widget="monetary" groups="fleetops.group_fleetops_manager"/>
-                        </group>
-                    </group>
-                    <group string="Schedule">
+                    <field name="currency_id" invisible="1"/>
+                    <field name="is_manager" invisible="1"/>
+                    <field name="can_reopen" invisible="1"/>
+                    <field name="available_vehicle_ids" invisible="1"/>
+                    <field name="available_driver_ids" invisible="1"/>
+                    <field name="booked_days" invisible="1"/>
+                    <field name="extra_hours" invisible="1"/>
+
+                    <group string="1. When">
                         <group>
                             <field name="scheduled_start" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
                         </group>
                         <group>
                             <field name="expected_delivery" readonly="not is_manager or status in ('delivered', 'cancelled')"/>
+                            <field name="duration_label"/>
                         </group>
                     </group>
-                    <group string="Pricing Inputs" groups="fleetops.group_fleetops_manager">
-                        <group>
-                            <field name="distance_km" readonly="stop_ids or status in ('in_transit', 'delivered', 'cancelled')" force_save="1"/>
+                    <div class="alert alert-info" role="alert" invisible="not availability_notice or status not in ('draft', 'confirmed')">
+                        <field name="availability_notice" nolabel="1"/>
+                    </div>
+
+                    <group>
+                        <group string="2. Who and what">
+                            <field name="vehicle_id" domain="[('id', 'in', available_vehicle_ids)]" options="{'no_create': True}"
+                                   readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
+                            <field name="driver_id" domain="[('id', 'in', available_driver_ids)]" options="{'no_create': True}"
+                                   readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
+                            <field name="customer_id" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')"/>
                         </group>
-                        <group>
-                            <field name="booked_days" readonly="status in ('in_transit', 'delivered', 'cancelled')"/>
-                            <field name="extra_hours" readonly="status in ('in_transit', 'delivered', 'cancelled')"/>
+                        <group string="3. Route">
+                            <field name="origin_id" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" required="not stop_ids" force_save="1"/>
+                            <field name="destination_id" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" required="not stop_ids" force_save="1"/>
+                            <field name="weight" readonly="not is_manager or stop_ids or status in ('in_transit', 'delivered', 'cancelled')" force_save="1"/>
+                            <field name="distance_km" readonly="stop_ids or status in ('in_transit', 'delivered', 'cancelled')" force_save="1" groups="fleetops.group_fleetops_manager"/>
                         </group>
                     </group>
+
                     <group string="Stops (optional): use for several pickups and drop-offs">
                         <field name="stop_ids" nolabel="1" readonly="not is_manager or status in ('in_transit', 'delivered', 'cancelled')">
                             <list editable="bottom">
@@ -58,11 +62,33 @@
                                 <field name="location_id"/>
                                 <field name="weight"/>
                                 <field name="boxes"/>
+                                <field name="from_no" string="Cargo from stop no."/>
+                                <field name="pickup_id" string="Linked pickup" readonly="1"/>
                                 <field name="leg_km"/>
                                 <field name="note"/>
                             </list>
                         </field>
                     </group>
+
+                    <div class="alert alert-success text-center my-3" role="alert" invisible="not is_manager">
+                        <div class="text-muted">4. Estimated total</div>
+                        <div style="font-size:2.2rem; font-weight:700;"><field name="estimated_cost" widget="monetary" nolabel="1"/></div>
+                        <div class="small text-muted"><field name="cost_breakdown" nolabel="1"/></div>
+                        <div class="small mt-2" style="color:#dc2626; font-weight:600;">If the delivery runs past the booked time, a late charge can be added after delivery (capped, see Fleet &gt; Settings). Delays on our side can be waived.</div>
+                    </div>
+
+                    <group string="Final billing" invisible="status != 'delivered'" groups="fleetops.group_fleetops_manager">
+                        <group>
+                            <field name="overrun_hours"/>
+                            <field name="overrun_charge" widget="monetary"/>
+                            <field name="final_cost" widget="monetary"/>
+                        </group>
+                        <group>
+                            <field name="overrun_waived" readonly="not is_manager"/>
+                            <field name="overrun_waive_reason" invisible="not overrun_waived" readonly="not is_manager"/>
+                        </group>
+                    </group>
+
                     <group string="Cancellation" invisible="status != 'cancelled'">
                         <group>
                             <field name="cancel_reason" readonly="1"/>

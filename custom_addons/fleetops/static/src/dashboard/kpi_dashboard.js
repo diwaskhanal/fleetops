@@ -35,6 +35,7 @@ export class FleetopsKpiDashboard extends Component {
             isManager: false,
             upcoming: [],
             todos: [],
+            attention: [],
             statusRows: [],
             monthRows: [],
             vehicleRows: [],
@@ -88,13 +89,13 @@ export class FleetopsKpiDashboard extends Component {
     async loadTodos() {
         const rows = await this.orm.searchRead(
             "mail.activity",
-            [["user_id", "=", user.userId], ["res_model", "=", "fleetops.maintenance"]],
-            ["summary", "date_deadline", "res_id"],
+            [["user_id", "=", user.userId], ["res_model", "in", ["fleetops.maintenance", "fleetops.shipment", "fleetops.inspection"]]],
+            ["summary", "date_deadline", "res_id", "res_model"],
             { order: "date_deadline asc, id desc", limit: 10 }
         );
         this.state.todos = rows.map((r) => {
             const days = this.daysFrom(r.date_deadline);
-            return { id: r.id, res_id: r.res_id, summary: r.summary || "Maintenance reminder",
+            return { id: r.id, res_id: r.res_id, res_model: r.res_model, summary: r.summary || "Maintenance reminder",
                      label: this.dayLabel(days), cls: this.dayClass(days) };
         });
     }
@@ -103,7 +104,7 @@ export class FleetopsKpiDashboard extends Component {
         const rows = await this.orm.searchRead(
             "fleetops.shipment",
             [],
-            ["status", "estimated_cost", "vehicle_id", "pod_delivered_at", "write_date"],
+            ["status", "final_cost", "vehicle_id", "pod_delivered_at", "write_date"],
             { limit: 1000 }
         );
         const counts = {};
@@ -133,7 +134,7 @@ export class FleetopsKpiDashboard extends Component {
             const stamp = (r.pod_delivered_at || r.write_date || "").substring(0, 7);
             const m = months.find((x) => x.key === stamp);
             if (m) {
-                m.value += r.estimated_cost || 0;
+                m.value += r.final_cost || 0;
             }
         }
         const maxRev = Math.max(1, ...months.map((m) => m.value));
@@ -170,9 +171,9 @@ export class FleetopsKpiDashboard extends Component {
         const deliveredRecords = await this.orm.searchRead(
             "fleetops.shipment",
             [["status", "=", "delivered"], ["write_date", ">=", monthStart]],
-            ["estimated_cost"]
+            ["final_cost"]
         );
-        const revenue_this_month = deliveredRecords.reduce((sum, r) => sum + (r.estimated_cost || 0), 0);
+        const revenue_this_month = deliveredRecords.reduce((sum, r) => sum + (r.final_cost || 0), 0);
         const isManager = await user.hasGroup("fleetops.group_fleetops_manager");
 
         let upcoming = [];
@@ -200,11 +201,55 @@ export class FleetopsKpiDashboard extends Component {
         }
         if (isManager) {
             try {
+                await this.loadAttention();
+            } catch (e) {
+                console.error("Attention failed", e);
+            }
+            try {
                 await this.loadAnalytics();
             } catch (e) {
                 console.error("Analytics failed", e);
             }
         }
+    }
+
+    async loadAttention() {
+        const reasons = { customer_absent: "Customer not there", wrong_address: "Wrong or unclear address",
+            refused: "Customer refused", no_access: "Cannot reach the location", other: "Other" };
+        const items = [];
+        const stops = await this.orm.searchRead(
+            "fleetops.stop", [["state", "=", "failed_wait"]],
+            ["display_name", "shipment_id", "fail_reason", "fail_at"], { order: "fail_at asc", limit: 10 });
+        for (const s of stops) {
+            items.push({ key: "s" + s.id, model: "fleetops.stop", id: s.id, ref: "fleetops.view_fleetops_stop_form",
+                title: "Delivery problem: " + s.display_name, detail: reasons[s.fail_reason] || "Needs a decision",
+                when: String(s.fail_at || "").substring(0, 16) });
+        }
+        const insp = await this.orm.searchRead(
+            "fleetops.inspection", [["result", "=", "blocked"], ["decision", "=", "pending"]],
+            ["vehicle_id", "issue_summary", "date"], { order: "id asc", limit: 10 });
+        for (const i of insp) {
+            items.push({ key: "i" + i.id, model: "fleetops.inspection", id: i.id, ref: "",
+                title: "Trip blocked: " + (i.vehicle_id ? i.vehicle_id[1] : ""),
+                detail: i.issue_summary || "Critical pre-trip problem", when: String(i.date || "").substring(0, 16) });
+        }
+        this.state.attention = items;
+    }
+
+    openRecord(model, id, viewRef) {
+        this.action.doAction({
+            type: "ir.actions.act_window", res_model: model, res_id: id,
+            views: [[false, "form"]], target: "current",
+            context: viewRef ? { form_view_ref: viewRef } : {},
+        });
+    }
+
+    openAttention(item) {
+        this.openRecord(item.model, item.id, item.ref);
+    }
+
+    openTodo(todo) {
+        this.openRecord(todo.res_model, todo.res_id, "");
     }
 
     openJob(id) {

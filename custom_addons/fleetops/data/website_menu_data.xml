@@ -13,4 +13,11 @@
         <field name="sequence">20</field>
         <field name="group_ids" eval="[(4, ref('base.group_portal'))]"/>
     </record>
+    <record id="website_menu_driver_dashboard" model="website.menu">
+        <field name="name">Driver Dashboard</field>
+        <field name="url">/fleet/driver</field>
+        <field name="parent_id" ref="website.main_menu"/>
+        <field name="sequence">21</field>
+        <field name="group_ids" eval="[(4, ref('fleetops.group_fleetops_driver'))]"/>
+    </record>
 </odoo>

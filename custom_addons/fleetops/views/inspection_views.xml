@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_checklist_item_form" model="ir.ui.view">
+        <field name="name">fleetops.checklist.item.form</field>
+        <field name="model">fleetops.checklist.item</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="critical"/>
+                        <field name="sequence"/>
+                        <field name="active"/>
+                        <field name="company_id" invisible="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_fleetops_inspection_form" model="ir.ui.view">
+        <field name="name">fleetops.inspection.form</field>
+        <field name="model">fleetops.inspection</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_override" type="object" string="Override and allow trip" class="oe_highlight"
+                            invisible="result != 'blocked' or decision != 'pending'" groups="fleetops.group_fleetops_manager"/>
+                    <button name="action_reassign" type="object" string="Reassign vehicle"
+                            invisible="result != 'blocked' or decision != 'pending'" groups="fleetops.group_fleetops_manager"/>
+                    <button name="action_create_repair_job" type="object" string="Create repair job"
+                            invisible="result == 'ok'" groups="fleetops.group_fleetops_manager"/>
+                    <field name="result" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="shipment_id" readonly="1"/>
+                            <field name="vehicle_id" readonly="1"/>
+                            <field name="driver_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="date" readonly="1"/>
+                            <field name="odometer_km" readonly="1"/>
+                            <field name="decision" readonly="1"/>
+                            <field name="decided_by" invisible="not decided_by"/>
+                        </group>
+                    </group>
+                    <group invisible="result != 'blocked' or decision != 'pending'">
+                        <field name="override_reason" placeholder="Why is it safe to go ahead? (required to override)"/>
+                    </group>
+                    <group string="Reason recorded" invisible="decision != 'overridden'">
+                        <field name="override_reason" readonly="1"/>
+                    </group>
+                    <field name="line_ids" readonly="1">
+                        <list>
+                            <field name="item_name"/>
+                            <field name="critical"/>
+                            <field name="ok"/>
+                            <field name="note"/>
+                            <field name="photo" widget="image" options="{'size': [48, 48]}"/>
+                        </list>
+                    </field>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+</odoo>
