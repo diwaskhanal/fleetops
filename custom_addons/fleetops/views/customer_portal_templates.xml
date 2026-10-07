@@ -723,6 +723,7 @@
                                 <span style="color:#dc2626;">Late charge: <t t-esc="'{:,.2f}'.format(req.shipment_id.overrun_charge)"/> Rs</span><br/>
                                 <strong>Final cost: <t t-esc="'{:,.2f}'.format(req.shipment_id.final_cost)"/> Rs</strong>
                             </div>
+                            <div class="mt-3" t-if="req.shipment_id and req.shipment_id.status == 'delivered'"><a t-attf-href="/fleet/my/shipments/#{req.shipment_id.id}/invoice" class="btn btn-outline-primary btn-sm w-100">Download invoice (PDF)</a></div>
                         </div>
                         <div class="fo-card" t-if="req.shipment_id">
                             <div class="text-muted small">Shipment</div>
@@ -837,6 +838,7 @@
                             <div class="small mt-2" t-if="ship.overrun_charge">
                                 <span style="color:#dc2626;">Includes a late charge of <t t-esc="'{:,.2f}'.format(ship.overrun_charge)"/> Rs</span>
                             </div>
+                            <div class="mt-3" t-if="ship.status == 'delivered'"><a t-attf-href="/fleet/my/shipments/#{ship.id}/invoice" class="btn btn-outline-primary btn-sm w-100">Download invoice (PDF)</a></div>
                         </div>
                     </div>
                 </div>

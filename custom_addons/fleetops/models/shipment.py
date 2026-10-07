@@ -451,3 +451,15 @@ class FleetopsShipment(models.Model):
         self.write({'status': 'draft'})
         for rec in self:
             rec.message_post(body="Shipment is back in Draft.")
+
+    def get_invoice_data(self):
+        self.ensure_one()
+        p = self._cost_parts()
+        return {
+            'number': 'INV-' + (self.name or '').replace('SHP-', ''),
+            'date': self.pod_delivered_at or self.scheduled_start,
+            'fuel': p['fuel'], 'rental': p['time'], 'discount_pct': round(p['discount'] * 100),
+            'discount_amt': p['time'] * p['discount'], 'handling': p['handling'], 'subtotal': p['total'],
+            'late': self.overrun_charge, 'late_hours': self.overrun_hours,
+            'total': self.final_cost if self.status == 'delivered' else self.estimated_cost,
+        }

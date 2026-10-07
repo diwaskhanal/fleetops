@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_shipment_invoice" model="ir.actions.report">
+        <field name="name">Shipment Invoice</field>
+        <field name="model">fleetops.shipment</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">fleetops.report_shipment_invoice</field>
+        <field name="report_file">fleetops.report_shipment_invoice</field>
+        <field name="print_report_name">'Invoice-%s' % (object.name or '')</field>
+        <field name="binding_model_id" ref="model_fleetops_shipment"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="view_fleetops_shipment_form_invoice_button" model="ir.ui.view">
+        <field name="name">fleetops.shipment.form.invoice.button</field>
+        <field name="model">fleetops.shipment</field>
+        <field name="inherit_id" ref="view_fleetops_shipment_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="%(action_report_shipment_invoice)d" type="action" string="Print invoice"
+                        invisible="status != 'delivered'" groups="fleetops.group_fleetops_manager"/>
+            </xpath>
+        </field>
+    </record>
+
+    <template id="report_shipment_invoice">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.basic_layout">
+                    <t t-set="inv" t-value="o.get_invoice_data()"/>
+                    <div class="page" style="font-size:13px;">
+                        <table style="width:100%; margin-bottom:20px;">
+                            <tr>
+                                <td style="vertical-align:top;">
+                                    <div style="font-size:22px; font-weight:bold;"><t t-esc="o.company_id.name"/></div>
+                                    <div t-if="o.company_id.email"><t t-esc="o.company_id.email"/></div>
+                                    <div t-if="o.company_id.phone"><t t-esc="o.company_id.phone"/></div>
+                                </td>
+                                <td style="text-align:right; vertical-align:top;">
+                                    <div style="font-size:26px; font-weight:bold; color:#6b5b95;">INVOICE</div>
+                                    <div>No. <strong><t t-esc="inv['number']"/></strong></div>
+                                    <div>Date: <t t-esc="inv['date']" t-options="{'widget': 'date'}"/></div>
+                                    <div>Shipment: <t t-esc="o.name"/></div>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <table style="width:100%; margin-bottom:20px;">
+                            <tr>
+                                <td style="width:50%; vertical-align:top;">
+                                    <div style="color:#6b7280; text-transform:uppercase; font-size:11px;">Billed to</div>
+                                    <div><strong><t t-esc="o.customer_id.name or 'Customer'"/></strong></div>
+                                    <div t-if="o.customer_id.email"><t t-esc="o.customer_id.email"/></div>
+                                    <div t-if="o.customer_id.phone"><t t-esc="o.customer_id.phone"/></div>
+                                    <div t-if="o.customer_id.address"><t t-esc="o.customer_id.address"/></div>
+                                </td>
+                                <td style="width:50%; vertical-align:top;">
+                                    <div style="color:#6b7280; text-transform:uppercase; font-size:11px;">Trip details</div>
+                                    <div>Vehicle: <t t-esc="o.vehicle_id.name"/> (<t t-esc="o.vehicle_id.license_plate"/>)</div>
+                                    <div>Driver: <t t-esc="o.driver_id.name"/></div>
+                                    <div>Booked: <t t-esc="o.scheduled_start" t-options="{'widget': 'datetime'}"/> to <t t-esc="o.expected_delivery" t-options="{'widget': 'datetime'}"/></div>
+                                    <div>Cargo: <t t-esc="o.weight"/> kg, <t t-esc="o.distance_km"/> km</div>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <div style="font-weight:bold; margin-bottom:6px;">Route</div>
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+                            <thead>
+                                <tr style="background:#f3f4f6;">
+                                    <th style="padding:6px; text-align:left;">#</th>
+                                    <th style="padding:6px; text-align:left;">Stop</th>
+                                    <th style="padding:6px; text-align:left;">Location</th>
+                                    <th style="padding:6px; text-align:right;">Weight (kg)</th>
+                                    <th style="padding:6px; text-align:right;">Boxes</th>
+                                    <th style="padding:6px; text-align:left;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-set="n" t-value="0"/>
+                                <tr t-foreach="o.stop_ids" t-as="s" style="border-bottom:1px solid #e5e7eb;">
+                                    <t t-set="n" t-value="n + 1"/>
+                                    <td style="padding:6px;"><t t-esc="n"/></td>
+                                    <td style="padding:6px;"><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></td>
+                                    <td style="padding:6px;"><t t-esc="s.location_id.name"/></td>
+                                    <td style="padding:6px; text-align:right;"><t t-esc="s.weight"/></td>
+                                    <td style="padding:6px; text-align:right;"><t t-esc="s.boxes or ''"/></td>
+                                    <td style="padding:6px;"><t t-esc="dict(s._fields['state'].selection).get(s.state)"/></td>
+                                </tr>
+                                <tr t-if="not o.stop_ids">
+                                    <td colspan="6" style="padding:6px;"><t t-esc="o.origin_id.name"/> to <t t-esc="o.destination_id.name"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <table style="width:60%; margin-left:auto; border-collapse:collapse;">
+                            <tr><td style="padding:5px;">Fuel</td><td style="padding:5px; text-align:right;"><t t-esc="'{:,.2f}'.format(inv['fuel'])"/></td></tr>
+                            <tr><td style="padding:5px;">Vehicle rental (<t t-esc="o.duration_label"/>)</td><td style="padding:5px; text-align:right;"><t t-esc="'{:,.2f}'.format(inv['rental'])"/></td></tr>
+                            <tr t-if="inv['discount_pct']"><td style="padding:5px;">Long-booking discount (<t t-esc="inv['discount_pct']"/>%)</td><td style="padding:5px; text-align:right;">-<t t-esc="'{:,.2f}'.format(inv['discount_amt'])"/></td></tr>
+                            <tr><td style="padding:5px;">Cargo handling</td><td style="padding:5px; text-align:right;"><t t-esc="'{:,.2f}'.format(inv['handling'])"/></td></tr>
+                            <tr style="border-top:1px solid #d1d5db;"><td style="padding:5px;"><strong>Subtotal</strong></td><td style="padding:5px; text-align:right;"><strong><t t-esc="'{:,.2f}'.format(inv['subtotal'])"/></strong></td></tr>
+                            <tr t-if="inv['late']"><td style="padding:5px; color:#dc2626;">Late delivery charge (<t t-esc="inv['late_hours']"/> h past schedule)</td><td style="padding:5px; text-align:right; color:#dc2626;"><t t-esc="'{:,.2f}'.format(inv['late'])"/></td></tr>
+                            <tr style="background:#ede9f6; font-size:16px;"><td style="padding:8px;"><strong>Total (<t t-esc="o.currency_id.name"/>)</strong></td><td style="padding:8px; text-align:right;"><strong><t t-esc="'{:,.2f}'.format(inv['total'])"/></strong></td></tr>
+                        </table>
+
+                        <div style="margin-top:30px; color:#6b7280; font-size:11px;">
+                            <div t-if="o.pod_received_by">Received by: <t t-esc="o.pod_received_by"/></div>
+                            <div>Thank you for choosing <t t-esc="o.company_id.name"/>.</div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

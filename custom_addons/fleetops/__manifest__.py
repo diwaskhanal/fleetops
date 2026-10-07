@@ -43,6 +43,7 @@
         'views/customer_portal_home.xml',
         'views/driver_app_templates.xml',
         'views/delivery_views.xml',
+        'views/shipment_invoice_report.xml',
         'data/maintenance_cron_data.xml',
     ],
     'assets': {

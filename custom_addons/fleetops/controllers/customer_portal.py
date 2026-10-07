@@ -89,6 +89,18 @@ class FleetopsCustomerPortal(http.Controller):
         return request.env['fleetops.shipment'].sudo().search(
             [('customer_id', '=', customer.id), ('id', 'not in', via_request.ids)], order='scheduled_start desc')
 
+    @http.route('/fleet/my/shipments/<int:ship_id>/invoice', type='http', auth='user', website=True)
+    def my_shipment_invoice(self, ship_id, **kw):
+        customer = self._get_customer()
+        ship = request.env['fleetops.shipment'].sudo().browse(ship_id)
+        if not ship.exists() or ship.customer_id.id != customer.id or ship.status != 'delivered':
+            return request.not_found()
+        report = request.env.ref('fleetops.action_report_shipment_invoice').sudo()
+        pdf, _fmt = report._render_qweb_pdf(report.report_name, [ship.id])
+        return request.make_response(pdf, headers=[
+            ('Content-Type', 'application/pdf'), ('Content-Length', len(pdf)),
+            ('Content-Disposition', 'attachment; filename="Invoice-%s.pdf"' % ship.name)])
+
     @http.route('/fleet/my/shipments/<int:ship_id>', type='http', auth='user', website=True)
     def my_shipment_detail(self, ship_id, **kw):
         customer = self._get_customer()
