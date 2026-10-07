@@ -63,6 +63,9 @@ class FleetopsShipment(models.Model):
     final_cost = fields.Monetary(string='Final Cost', compute='_compute_final_cost', store=True,
                                  currency_field='currency_id')
     cost_breakdown = fields.Char(compute='_compute_cost_breakdown')
+    live_seen = fields.Char(compute='_compute_live')
+    live_map_url = fields.Char(compute='_compute_live')
+    live_embed_url = fields.Char(compute='_compute_live')
     available_vehicle_ids = fields.Many2many('fleetops.vehicle', compute='_compute_available', string='Free vehicles')
     available_driver_ids = fields.Many2many('fleetops.driver', compute='_compute_available', string='Free drivers')
     availability_notice = fields.Char(compute='_compute_available')
@@ -375,6 +378,8 @@ class FleetopsShipment(models.Model):
             self._set_overrun()
         if vals.get('status') == 'confirmed':
             self._ensure_stops()
+        if vals.get('status') in ('confirmed', 'in_transit', 'delivered'):
+            self._notify_customer(vals['status'])
         if 'status' in vals:
             for rec in self:
                 if not rec.vehicle_id:
@@ -461,5 +466,54 @@ class FleetopsShipment(models.Model):
             'fuel': p['fuel'], 'rental': p['time'], 'discount_pct': round(p['discount'] * 100),
             'discount_amt': p['time'] * p['discount'], 'handling': p['handling'], 'subtotal': p['total'],
             'late': self.overrun_charge, 'late_hours': self.overrun_hours,
-            'total': self.final_cost if self.status == 'delivered' else self.estimated_cost,
+            'total': p['total'] + (self.overrun_charge if self.status == 'delivered' else 0.0),
         }
+
+    @api.depends('vehicle_id.last_lat', 'vehicle_id.last_lng', 'vehicle_id.last_ping_at', 'status', 'company_id')
+    def _compute_live(self):
+        now = fields.Datetime.now()
+        Config = self.env['fleetops.proof.config']
+        for rec in self:
+            rec.live_seen = rec.live_map_url = rec.live_embed_url = False
+            v = rec.vehicle_id
+            if rec.status != 'in_transit' or not v.last_ping_at or not (v.last_lat or v.last_lng):
+                continue
+            if Config._for_company(rec.company_id).tracking_mode == 'off':
+                continue
+            age = (now - v.last_ping_at).total_seconds() / 60.0
+            if age > 120:
+                rec.live_seen = 'Location not shared recently'
+                continue
+            rec.live_seen = 'Live now' if age < 1 else 'Last seen %d min ago' % age
+            lat, lng, d = v.last_lat, v.last_lng, 0.01
+            rec.live_map_url = 'https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=15/%.6f/%.6f' % (lat, lng, lat, lng)
+            rec.live_embed_url = ('https://www.openstreetmap.org/export/embed.html?bbox=%.6f%%2C%.6f%%2C%.6f%%2C%.6f'
+                                  '&layer=mapnik&marker=%.6f%%2C%.6f' % (lng - d, lat - d, lng + d, lat + d, lat, lng))
+
+    def _notify_customer(self, kind):
+        import logging
+        base = self.env['ir.config_parameter'].sudo().get_param('web.base.url', '')
+        for rec in self.sudo():
+            try:
+                cust = rec.customer_id
+                if not cust or not cust.email:
+                    continue
+                if not self.env['fleetops.proof.config']._for_company(rec.company_id).notify_customers:
+                    continue
+                link = '%s/fleet/my/shipments/%d' % (base, rec.id)
+                if kind == 'confirmed':
+                    subject = 'Your shipment %s is scheduled' % rec.name
+                    text = 'Your shipment is scheduled to start on %s.' % rec.scheduled_start
+                elif kind == 'in_transit':
+                    subject = 'Your shipment %s is on its way' % rec.name
+                    text = 'Your driver has started the trip. You can follow its progress online.'
+                else:
+                    subject = 'Your shipment %s was delivered' % rec.name
+                    text = 'Your shipment was delivered. The final amount is %s %s. You can download the invoice from the link below.' % (
+                        '{:,.2f}'.format(rec.final_cost), rec.currency_id.name)
+                body = ('<p>Hello %s,</p><p>%s</p><p><a href="%s">View your shipment</a></p><p>%s</p>'
+                        % (cust.name, text, link, rec.company_id.name))
+                self.env['mail.mail'].sudo().create({'subject': subject, 'body_html': body,
+                                                     'email_to': cust.email, 'auto_delete': True})
+            except Exception:
+                logging.getLogger(__name__).exception('Customer email failed for %s', rec.name)

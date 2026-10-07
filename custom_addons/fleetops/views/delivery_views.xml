@@ -76,6 +76,10 @@
                         <field name="require_barcode"/>
                         <field name="overrun_cap_pct"/>
                         <field name="overrun_grace_minutes"/>
+                        <field name="notify_customers"/>
+                        <field name="tracking_mode"/>
+                        <field name="tracker_token" invisible="tracking_mode != 'tracker'"/>
+                        <button name="action_new_tracker_token" type="object" string="Generate new access key" class="btn-secondary" invisible="tracking_mode != 'tracker'"/>
                     </group>
                 </sheet>
             </form>

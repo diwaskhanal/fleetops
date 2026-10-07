@@ -338,3 +338,46 @@ class FleetopsDriverApp(http.Controller):
         stop._after_change()
         trip.invalidate_recordset()
         return request.redirect('/fleet/driver/trip/%s?msg=%s' % (trip.id, 'finished' if trip.status == 'delivered' else 'skipped'))
+
+    def _valid_coords(self, lat, lng):
+        try:
+            lat, lng = float(lat), float(lng)
+        except (TypeError, ValueError):
+            return None
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+            return None
+        return lat, lng
+
+    @http.route('/fleet/driver/ping', type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def driver_ping(self, lat=None, lng=None, **kw):
+        driver = self._driver()
+        coords = self._valid_coords(lat, lng)
+        if not driver or not coords:
+            return request.make_json_response({'ok': False})
+        cfg = request.env['fleetops.proof.config']._for_company(driver.company_id)
+        if cfg.tracking_mode != 'phone':
+            return request.make_json_response({'ok': False, 'reason': 'tracking is off'})
+        trip = request.env['fleetops.shipment'].sudo().search(
+            [('driver_id', '=', driver.id), ('status', '=', 'in_transit')], limit=1)
+        if not trip:
+            return request.make_json_response({'ok': False, 'reason': 'no active trip'})
+        trip.vehicle_id._record_ping(*coords)
+        return request.make_json_response({'ok': True})
+
+    @http.route('/fleet/track/ping', type='http', auth='public', methods=['POST'], csrf=False)
+    def tracker_ping(self, **post):
+        data = dict(post)
+        data.update(request.httprequest.get_json(silent=True) or {})
+        token = str(data.get('token') or '').strip()
+        coords = self._valid_coords(data.get('lat'), data.get('lng'))
+        if not token or not coords:
+            return request.make_json_response({'ok': False}, status=400)
+        cfg = request.env['fleetops.proof.config'].sudo().search([('tracker_token', '=', token)], limit=1)
+        if not cfg or cfg.tracking_mode != 'tracker':
+            return request.make_json_response({'ok': False}, status=403)
+        vehicle = request.env['fleetops.vehicle'].sudo().search(
+            [('license_plate', '=', str(data.get('plate') or '').strip()), ('company_id', '=', cfg.company_id.id)], limit=1)
+        if not vehicle:
+            return request.make_json_response({'ok': False, 'reason': 'unknown vehicle'}, status=404)
+        vehicle._record_ping(*coords)
+        return request.make_json_response({'ok': True})

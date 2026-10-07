@@ -89,6 +89,12 @@
                         </group>
                     </group>
 
+                    <group string="Live location" invisible="status != 'in_transit' or not live_seen" groups="fleetops.group_fleetops_manager">
+                        <group>
+                            <field name="live_seen"/>
+                            <field name="live_map_url" widget="url" text="Open in map"/>
+                        </group>
+                    </group>
                     <group string="Cancellation" invisible="status != 'cancelled'">
                         <group>
                             <field name="cancel_reason" readonly="1"/>

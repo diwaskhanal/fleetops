@@ -364,6 +364,29 @@
                 }
             })();
             ]]></script>
+            <t t-if="trip.status == 'in_transit' and config.tracking_mode == 'phone'">
+                <div id="gps_box" class="container fo-narrow small text-muted pb-3" t-att-data-csrf="request.csrf_token()">Sharing your location while this page is open.</div>
+                <script type="text/javascript"><![CDATA[
+                (function () {
+                    var box = document.getElementById('gps_box');
+                    if (!box) { return; }
+                    if (!navigator.geolocation) { box.textContent = 'This phone cannot share its location.'; return; }
+                    var last = 0;
+                    navigator.geolocation.watchPosition(function (pos) {
+                        var now = Date.now();
+                        if (now - last < 30000) { return; }
+                        last = now;
+                        var fd = new FormData();
+                        fd.append('csrf_token', box.dataset.csrf);
+                        fd.append('lat', pos.coords.latitude);
+                        fd.append('lng', pos.coords.longitude);
+                        fetch('/fleet/driver/ping', {method: 'POST', body: fd, credentials: 'same-origin'}).catch(function () {});
+                    }, function () {
+                        box.textContent = 'Location is off. Allow location access in your browser to share your position.';
+                    }, {enableHighAccuracy: true, maximumAge: 15000, timeout: 20000});
+                })();
+                ]]></script>
+            </t>
         </t>
     </template>
 

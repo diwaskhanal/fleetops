@@ -33,6 +33,9 @@ class FleetopsVehicle(models.Model):
     maintenance_count = fields.Integer(compute='_compute_maintenance_count')
 
     odometer_km = fields.Float(string='Odometer (km)')
+    last_lat = fields.Float(string='Last latitude', digits=(10, 6), copy=False)
+    last_lng = fields.Float(string='Last longitude', digits=(10, 6), copy=False)
+    last_ping_at = fields.Datetime(string='Last position time', copy=False)
     maint_interval_months = fields.Integer(string='Service every (months)')
     maint_interval_days = fields.Integer(string='...plus (days)')
     maint_interval_km = fields.Float(string='Service every (km)')
@@ -147,3 +150,7 @@ class FleetopsVehicle(models.Model):
             'is_auto': True,
             'part_ids': [(6, 0, parts.ids)],
         })
+
+    def _record_ping(self, lat, lng):
+        self.ensure_one()
+        self.sudo().write({'last_lat': lat, 'last_lng': lng, 'last_ping_at': fields.Datetime.now()})
