@@ -16,3 +16,6 @@ from . import vehicle_part
 from . import team_invitation
 from . import inspection
 from . import delivery
+from . import payment
+from . import position
+from . import sms

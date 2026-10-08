@@ -379,5 +379,5 @@ class FleetopsDriverApp(http.Controller):
             [('license_plate', '=', str(data.get('plate') or '').strip()), ('company_id', '=', cfg.company_id.id)], limit=1)
         if not vehicle:
             return request.make_json_response({'ok': False, 'reason': 'unknown vehicle'}, status=404)
-        vehicle._record_ping(*coords)
+        vehicle._record_ping(*coords, source='tracker')
         return request.make_json_response({'ok': True})

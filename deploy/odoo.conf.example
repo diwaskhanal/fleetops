@@ -1,0 +1,23 @@
+[options]
+; Copy this file to deploy/odoo.conf and replace every CHANGE_ME.
+admin_passwd = CHANGE_ME_MASTER_PASSWORD
+db_host = db
+db_port = 5432
+db_user = odoo
+db_password = CHANGE_ME_SAME_AS_POSTGRES_PASSWORD
+db_name = fleet_ops
+dbfilter = ^fleet_ops$
+list_db = False
+addons_path = /mnt/extra-addons
+data_dir = /var/lib/odoo
+proxy_mode = True
+workers = 2
+max_cron_threads = 1
+gevent_port = 8072
+longpolling_port = 8072
+limit_memory_soft = 1342177280
+limit_memory_hard = 1610612736
+limit_time_cpu = 120
+limit_time_real = 240
+limit_request = 8192
+log_level = info

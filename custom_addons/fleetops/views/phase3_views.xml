@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_vehicle_position_list" model="ir.ui.view">
+        <field name="name">fleetops.vehicle.position.list</field>
+        <field name="model">fleetops.vehicle.position</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="recorded_at"/>
+                <field name="vehicle_id"/>
+                <field name="shipment_id"/>
+                <field name="lat"/>
+                <field name="lng"/>
+                <field name="source"/>
+                <field name="map_url" widget="url" text="Open map"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_fleetops_shipment_form_phase3" model="ir.ui.view">
+        <field name="name">fleetops.shipment.form.phase3</field>
+        <field name="model">fleetops.shipment</field>
+        <field name="inherit_id" ref="view_fleetops_shipment_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_view_route" type="object" string="Route history"
+                        invisible="status not in ('in_transit', 'delivered')" groups="fleetops.group_fleetops_manager"/>
+            </xpath>
+            <xpath expr="//group[@name='final_billing']" position="before">
+                <group string="Trip progress" invisible="status != 'in_transit'" groups="fleetops.group_fleetops_manager">
+                    <group>
+                        <field name="eta_next_name"/>
+                        <field name="eta_next"/>
+                    </group>
+                    <group>
+                        <field name="eta_final"/>
+                        <field name="eta_delayed"/>
+                    </group>
+                </group>
+            </xpath>
+            <xpath expr="//group[@name='final_billing']" position="after">
+                <group string="Payments" invisible="status in ('draft', 'cancelled')" groups="fleetops.group_fleetops_manager">
+                    <group>
+                        <field name="payment_state"/>
+                        <field name="amount_paid" widget="monetary"/>
+                        <field name="balance" widget="monetary"/>
+                    </group>
+                    <field name="payment_ids" nolabel="1" colspan="2">
+                        <list editable="bottom">
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="date"/>
+                            <field name="amount"/>
+                            <field name="method"/>
+                            <field name="reference"/>
+                            <field name="note"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

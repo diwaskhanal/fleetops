@@ -77,7 +77,7 @@
                         <div class="small mt-2" style="color:#dc2626; font-weight:600;">If the delivery runs past the booked time, a late charge can be added after delivery (capped, see Fleet &gt; Settings). Delays on our side can be waived.</div>
                     </div>
 
-                    <group string="Final billing" invisible="status != 'delivered'" groups="fleetops.group_fleetops_manager">
+                    <group name="final_billing" string="Final billing" invisible="status != 'delivered'" groups="fleetops.group_fleetops_manager">
                         <group>
                             <field name="overrun_hours"/>
                             <field name="overrun_charge" widget="monetary"/>

@@ -77,6 +77,18 @@
                         <field name="overrun_cap_pct"/>
                         <field name="overrun_grace_minutes"/>
                         <field name="notify_customers"/>
+                        <field name="avg_speed_kmh"/>
+                        <field name="stop_minutes"/>
+                        <field name="route_history_days"/>
+                        <field name="sms_enabled"/>
+                        <field name="sms_mode" invisible="not sms_enabled"/>
+                        <field name="sms_country_code" invisible="not sms_enabled"/>
+                        <field name="twilio_sid" invisible="not sms_enabled or sms_mode != 'twilio'"/>
+                        <field name="twilio_token" password="True" invisible="not sms_enabled or sms_mode != 'twilio'"/>
+                        <field name="twilio_from" invisible="not sms_enabled or sms_mode != 'twilio'"/>
+                        <field name="sms_url" invisible="not sms_enabled or sms_mode != 'http'"/>
+                        <field name="sms_http_method" invisible="not sms_enabled or sms_mode != 'http'"/>
+                        <field name="sms_token" password="True" invisible="not sms_enabled or sms_mode != 'http'"/>
                         <field name="tracking_mode"/>
                         <field name="tracker_token" invisible="tracking_mode != 'tracker'"/>
                         <button name="action_new_tracker_token" type="object" string="Generate new access key" class="btn-secondary" invisible="tracking_mode != 'tracker'"/>

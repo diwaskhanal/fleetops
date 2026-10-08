@@ -20,6 +20,18 @@ class FleetopsProofConfig(models.Model):
     tracker_token = fields.Char(string='Tracker access key', copy=False,
                                 help='External trackers send this key with every position update.')
     notify_customers = fields.Boolean(string='Email customers about shipment progress', default=True)
+    avg_speed_kmh = fields.Float(string='Average speed for arrival estimates (km/h)', default=35.0)
+    stop_minutes = fields.Integer(string='Time spent at each stop, for estimates (minutes)', default=15)
+    route_history_days = fields.Integer(string='Keep route history for (days)', default=30)
+    sms_enabled = fields.Boolean(string='Send SMS to customers')
+    sms_mode = fields.Selection([('twilio', 'Twilio'), ('http', 'Other provider (HTTP)')], string='SMS provider', default='twilio')
+    sms_country_code = fields.Char(string='Country code for numbers without +', help='For example +977. Leave empty to send numbers exactly as typed.')
+    twilio_sid = fields.Char(string='Twilio account SID')
+    twilio_token = fields.Char(string='Twilio auth token')
+    twilio_from = fields.Char(string='Twilio sender number')
+    sms_url = fields.Char(string='Provider URL', help='Put {to} and {text} where the phone number and message go.')
+    sms_http_method = fields.Selection([('GET', 'GET'), ('POST', 'POST')], string='Provider method', default='GET')
+    sms_token = fields.Char(string='Provider access token (sent as Bearer)')
     overrun_cap_pct = fields.Float(string='Late charge cap (% of estimate)', default=20.0,
                                    help='A late delivery can add at most this percentage of the estimated cost.')
     overrun_grace_minutes = fields.Integer(string='Late grace period (minutes)', default=30,

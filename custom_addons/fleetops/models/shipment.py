@@ -28,7 +28,7 @@ IN_TRANSIT_LOCKED = {'vehicle_id', 'driver_id', 'customer_id', 'origin_id', 'des
 POD_FIELDS = {'pod_photo', 'pod_photo_filename', 'pod_received_by'}
 CANCEL_FIELDS = {'cancel_reason', 'cancel_note', 'cancelled_by', 'cancelled_at'}
 TECHNICAL_FIELDS = {'message_main_attachment_id', 'message_follower_ids', 'activity_ids', 'message_ids'}
-DELIVERED_EDITABLE = {'overrun_waived', 'overrun_waive_reason'}
+DELIVERED_EDITABLE = {'overrun_waived', 'overrun_waive_reason', 'payment_ids'}
 
 
 class FleetopsShipment(models.Model):
@@ -493,27 +493,97 @@ class FleetopsShipment(models.Model):
     def _notify_customer(self, kind):
         import logging
         base = self.env['ir.config_parameter'].sudo().get_param('web.base.url', '')
+        Config = self.env['fleetops.proof.config']
         for rec in self.sudo():
             try:
                 cust = rec.customer_id
-                if not cust or not cust.email:
+                if not cust:
                     continue
-                if not self.env['fleetops.proof.config']._for_company(rec.company_id).notify_customers:
-                    continue
+                cfg = Config._for_company(rec.company_id)
                 link = '%s/fleet/my/shipments/%d' % (base, rec.id)
                 if kind == 'confirmed':
                     subject = 'Your shipment %s is scheduled' % rec.name
                     text = 'Your shipment is scheduled to start on %s.' % rec.scheduled_start
+                    sms = '%s: shipment %s is scheduled. Track it: %s' % (rec.company_id.name, rec.name, link)
                 elif kind == 'in_transit':
                     subject = 'Your shipment %s is on its way' % rec.name
                     text = 'Your driver has started the trip. You can follow its progress online.'
+                    sms = '%s: shipment %s is on its way. Track it: %s' % (rec.company_id.name, rec.name, link)
                 else:
                     subject = 'Your shipment %s was delivered' % rec.name
                     text = 'Your shipment was delivered. The final amount is %s %s. You can download the invoice from the link below.' % (
                         '{:,.2f}'.format(rec.final_cost), rec.currency_id.name)
-                body = ('<p>Hello %s,</p><p>%s</p><p><a href="%s">View your shipment</a></p><p>%s</p>'
-                        % (cust.name, text, link, rec.company_id.name))
-                self.env['mail.mail'].sudo().create({'subject': subject, 'body_html': body,
-                                                     'email_to': cust.email, 'auto_delete': True})
+                    sms = '%s: shipment %s was delivered. Final amount %s %s. %s' % (
+                        rec.company_id.name, rec.name, '{:,.2f}'.format(rec.final_cost), rec.currency_id.name, link)
+                if cfg.notify_customers and cust.email:
+                    body = ('<p>Hello %s,</p><p>%s</p><p><a href="%s">View your shipment</a></p><p>%s</p>'
+                            % (cust.name, text, link, rec.company_id.name))
+                    self.env['mail.mail'].sudo().create({'subject': subject, 'body_html': body,
+                                                         'email_to': cust.email, 'auto_delete': True})
+                if cfg.sms_enabled and cust.phone:
+                    self.env['fleetops.sms']._queue(rec.company_id, cust.phone, sms, rec)
             except Exception:
-                logging.getLogger(__name__).exception('Customer email failed for %s', rec.name)
+                logging.getLogger(__name__).exception('Customer notification failed for %s', rec.name)
+
+
+    eta_next = fields.Datetime(compute='_compute_eta')
+    eta_final = fields.Datetime(compute='_compute_eta')
+    eta_next_name = fields.Char(compute='_compute_eta')
+    eta_delayed = fields.Boolean(compute='_compute_eta')
+    payment_ids = fields.One2many('fleetops.payment', 'shipment_id', string='Payments')
+    amount_paid = fields.Monetary(compute='_compute_payment', store=True, currency_field='currency_id')
+    balance = fields.Monetary(compute='_compute_payment', store=True, currency_field='currency_id')
+    payment_state = fields.Selection([('unpaid', 'Unpaid'), ('partial', 'Partly paid'), ('paid', 'Paid')],
+                                     compute='_compute_payment', store=True)
+
+    @api.depends('status', 'stop_ids.state', 'stop_ids.leg_km', 'stop_ids.sequence', 'expected_delivery', 'company_id')
+    def _compute_eta(self):
+        from datetime import timedelta
+        Config = self.env['fleetops.proof.config']
+        now = fields.Datetime.now()
+        for rec in self:
+            rec.eta_next = rec.eta_final = False
+            rec.eta_next_name = False
+            rec.eta_delayed = False
+            if rec.status != 'in_transit':
+                continue
+            pending = rec.stop_ids.filtered(lambda s: s.state in ('pending', 'arrived', 'failed_wait')).sorted(
+                lambda s: (s.sequence, s.id))
+            if not pending:
+                continue
+            cfg = Config._for_company(rec.company_id)
+            speed = max(cfg.avg_speed_kmh or 0.0, 5.0)
+            dwell = timedelta(minutes=cfg.stop_minutes or 0)
+            t, etas = now, []
+            for s in pending:
+                if s.state != 'arrived':
+                    t += timedelta(hours=(s.leg_km or 0.0) / speed)
+                etas.append(t)
+                t += dwell
+            has_distance = any((s.leg_km or 0.0) > 0 for s in pending)
+            rec.eta_next_name = pending[0].location_id.name
+            if has_distance:
+                rec.eta_next = etas[0]
+            final = etas[-1] if has_distance else (rec.expected_delivery or etas[-1])
+            rec.eta_final = final
+            if rec.expected_delivery:
+                grace = timedelta(minutes=cfg.overrun_grace_minutes or 0)
+                rec.eta_delayed = final > rec.expected_delivery + grace
+
+    @api.depends('payment_ids.amount', 'final_cost')
+    def _compute_payment(self):
+        for rec in self:
+            paid = sum(rec.payment_ids.mapped('amount'))
+            rec.amount_paid = paid
+            rec.balance = rec.final_cost - paid
+            if rec.final_cost > 0 and paid >= rec.final_cost - 0.005:
+                rec.payment_state = 'paid'
+            elif paid > 0:
+                rec.payment_state = 'partial'
+            else:
+                rec.payment_state = 'unpaid'
+
+    def action_view_route(self):
+        self.ensure_one()
+        return {'type': 'ir.actions.act_window', 'name': 'Route history', 'res_model': 'fleetops.vehicle.position',
+                'views': [(False, 'list')], 'view_mode': 'list', 'domain': [('shipment_id', '=', self.id)], 'target': 'current'}

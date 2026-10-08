@@ -5,3 +5,11 @@ __pycache__/
 *.swp
 .env
 test.csv
+
+deploy/.env
+deploy/odoo.conf
+deploy/backups/
+
+deploy/.env
+deploy/odoo.conf
+deploy/backups/

@@ -198,6 +198,34 @@ const HUBS = {
                 }),
             },
             {
+                key: "unpaid", label: "Unpaid", model: "fleetops.shipment",
+                domain: [["status", "=", "delivered"], ["payment_state", "!=", "paid"]],
+                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                order: "pod_delivered_at asc", noNew: true, empty: "Everything delivered has been paid.",
+                card: (r) => ({
+                    title: r.name, subtitle: r.customer_id ? r.customer_id[1] : "No customer",
+                    badge: r.payment_state === "partial" ? "Partly paid" : "Unpaid",
+                    badgeClass: r.payment_state === "partial" ? "warning" : "danger",
+                    meta: [
+                        { icon: "fa-money", text: "Balance " + Math.round(r.balance || 0).toLocaleString() + " Rs of " + Math.round(r.final_cost || 0).toLocaleString() + " Rs" },
+                        { icon: "fa-calendar", text: "Delivered " + day(r.pod_delivered_at) },
+                    ],
+                    actions: [],
+                }),
+            },
+            {
+                key: "sms", label: "SMS", model: "fleetops.sms",
+                fields: ["phone", "body", "state", "error", "tries", "shipment_id"],
+                order: "id desc", noNew: true, empty: "No SMS messages yet.",
+                card: (r) => ({
+                    title: r.phone, subtitle: r.shipment_id ? r.shipment_id[1] : "",
+                    badge: ({ queued: "Queued", sent: "Sent", failed: "Failed" })[r.state] || r.state,
+                    badgeClass: ({ queued: "warning", sent: "success", failed: "danger" })[r.state] || "secondary",
+                    meta: [{ icon: "fa-comment", text: r.body }].concat(r.error ? [{ icon: "fa-exclamation-triangle", text: r.error }] : []),
+                    actions: [],
+                }),
+            },
+            {
                 key: "settings", label: "Settings", model: "fleetops.proof.config",
                 fields: ["name", "company_id", "require_signature", "require_photo", "require_name", "require_phone", "require_barcode"],
                 order: "id asc", formViewRef: "fleetops.view_fleetops_proof_config_form", noNew: true,

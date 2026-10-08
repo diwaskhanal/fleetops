@@ -32,3 +32,6 @@ access_fleetops_inspection_line_manager,inspection.line.manager,model_fleetops_i
 access_fleetops_inspection_line_driver,inspection.line.driver,model_fleetops_inspection_line,group_fleetops_driver,1,0,0,0
 access_fleetops_proof_config_manager,proof.config.manager,model_fleetops_proof_config,group_fleetops_manager,1,1,1,1
 access_fleetops_proof_config_driver,proof.config.driver,model_fleetops_proof_config,group_fleetops_driver,1,0,0,0
+access_fleetops_payment_manager,payment.manager,model_fleetops_payment,group_fleetops_manager,1,1,1,1
+access_fleetops_sms_manager,sms.manager,model_fleetops_sms,group_fleetops_manager,1,0,0,0
+access_fleetops_position_manager,position.manager,model_fleetops_vehicle_position,group_fleetops_manager,1,0,0,0

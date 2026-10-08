@@ -151,6 +151,16 @@ class FleetopsVehicle(models.Model):
             'part_ids': [(6, 0, parts.ids)],
         })
 
-    def _record_ping(self, lat, lng):
+    def _record_ping(self, lat, lng, source='phone'):
         self.ensure_one()
-        self.sudo().write({'last_lat': lat, 'last_lng': lng, 'last_ping_at': fields.Datetime.now()})
+        veh = self.sudo()
+        now = fields.Datetime.now()
+        previous = veh.last_ping_at
+        veh.write({'last_lat': lat, 'last_lng': lng, 'last_ping_at': now})
+        if previous and (now - previous).total_seconds() < 20:
+            return
+        trip = self.env['fleetops.shipment'].sudo().search(
+            [('vehicle_id', '=', veh.id), ('status', '=', 'in_transit')], limit=1)
+        self.env['fleetops.vehicle.position'].sudo().create({
+            'vehicle_id': veh.id, 'shipment_id': trip.id or False, 'lat': lat, 'lng': lng,
+            'recorded_at': now, 'source': source})

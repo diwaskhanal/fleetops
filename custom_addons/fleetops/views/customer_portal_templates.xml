@@ -657,6 +657,13 @@
                     <t t-call="fleetops.portal_tracker"/>
                 </div>
 
+                <div class="fo-card mb-3" t-if="req.shipment_id.eta_final">
+                    <div class="fo-ref mb-1">Estimated arrival</div>
+                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="req.shipment_id.eta_final" t-options="{'widget': 'datetime'}"/></div>
+                    <div class="small text-muted" t-if="req.shipment_id.eta_next">Next: <t t-esc="req.shipment_id.eta_next_name"/> at about <t t-esc="req.shipment_id.eta_next" t-options="{'widget': 'datetime'}"/></div>
+                    <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="req.shipment_id.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
+                    <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
+                </div>
                 <div class="fo-card mb-3" t-if="req.shipment_id.live_embed_url">
                     <div class="fo-ref mb-2">Where is my delivery?</div>
                     <div class="small text-muted mb-2"><t t-esc="req.shipment_id.live_seen"/></div>
@@ -789,6 +796,13 @@
                     <div class="fo-closed-note" t-if="ship.status == 'cancelled'">This shipment was cancelled. Please contact us if you have questions.</div>
                 </div>
 
+                <div class="fo-card mb-3" t-if="ship.eta_final">
+                    <div class="fo-ref mb-1">Estimated arrival</div>
+                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime'}"/></div>
+                    <div class="small text-muted" t-if="ship.eta_next">Next: <t t-esc="ship.eta_next_name"/> at about <t t-esc="ship.eta_next" t-options="{'widget': 'datetime'}"/></div>
+                    <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="ship.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
+                    <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
+                </div>
                 <div class="fo-card mb-3" t-if="ship.live_embed_url">
                     <div class="fo-ref mb-2">Where is my delivery?</div>
                     <div class="small text-muted mb-2"><t t-esc="ship.live_seen"/></div>
@@ -845,6 +859,7 @@
                         <div class="fo-card fo-price">
                             <div class="text-muted"><t t-esc="'Final cost' if ship.status == 'delivered' else 'Estimated cost'"/></div>
                             <div class="fo-price-value"><t t-esc="'{:,.2f}'.format(ship.final_cost if ship.status == 'delivered' else ship.estimated_cost)"/> Rs</div>
+                            <div class="small mt-1 text-muted" t-if="ship.status == 'delivered'">Payment: <strong><t t-esc="dict(ship._fields['payment_state'].selection).get(ship.payment_state)"/></strong><t t-if="ship.balance &gt; 0"> (balance <t t-esc="'{:,.2f}'.format(ship.balance)"/> Rs)</t></div>
                             <div class="small mt-2" t-if="ship.overrun_charge">
                                 <span style="color:#dc2626;">Includes a late charge of <t t-esc="'{:,.2f}'.format(ship.overrun_charge)"/> Rs</span>
                             </div>

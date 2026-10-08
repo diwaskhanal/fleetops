@@ -14,6 +14,7 @@
         'security/stop_rules.xml',
         'security/inspection_rules.xml',
         'security/delivery_rules.xml',
+        'security/phase3_rules.xml',
         'data/sequence_data.xml',
         'data/website_menu_data.xml',
         'data/currency_data.xml',
@@ -44,7 +45,9 @@
         'views/driver_app_templates.xml',
         'views/delivery_views.xml',
         'views/shipment_invoice_report.xml',
+        'views/phase3_views.xml',
         'data/maintenance_cron_data.xml',
+        'data/phase3_cron.xml',
     ],
     'assets': {
         'web.assets_backend': [

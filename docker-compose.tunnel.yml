@@ -1,0 +1,5 @@
+# Dev-only: lets Odoo trust a temporary HTTPS tunnel, so you can test the camera,
+# signature and location on a real phone before buying a domain.
+services:
+  web:
+    command: ["odoo", "--proxy-mode"]
