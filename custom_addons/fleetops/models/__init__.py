@@ -19,3 +19,4 @@ from . import delivery
 from . import payment
 from . import position
 from . import sms
+from . import res_users_sync

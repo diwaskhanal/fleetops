@@ -7,6 +7,7 @@
     'depends': ['base', 'mail', 'website'],
     'data': [
         'security/fleetops_security.xml',
+        'security/driver_only.xml',
         'security/ir.model.access.csv',
         'security/team_access.xml',
         'security/company_isolation.xml',
@@ -20,6 +21,7 @@
         'data/currency_data.xml',
         'data/location_data.xml',
         'data/admin_access_data.xml',
+        'views/menu_root.xml',
         'views/hub_actions.xml',
         'views/customer_views.xml',
         'views/vehicle_views.xml',

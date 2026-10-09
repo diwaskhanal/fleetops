@@ -11,4 +11,6 @@
     <record id="menu_fleetops_kpi_dashboard" model="ir.ui.menu">
         <field name="group_ids" eval="[(6, 0, [ref('group_fleetops_manager')])]"/>
     </record>
+    <menuitem id="menu_fleetops_invoices" name="Invoices" parent="menu_fleetops_root"
+              action="action_fleetops_hub_invoices" sequence="6" groups="fleetops.group_fleetops_manager"/>
 </odoo>

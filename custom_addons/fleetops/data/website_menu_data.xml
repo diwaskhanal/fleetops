@@ -18,6 +18,6 @@
         <field name="url">/fleet/driver</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">21</field>
-        <field name="group_ids" eval="[(4, ref('fleetops.group_fleetops_driver'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_driver_only')])]"/>
     </record>
 </odoo>

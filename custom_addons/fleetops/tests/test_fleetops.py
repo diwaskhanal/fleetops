@@ -138,14 +138,14 @@ class TestFleetops(TransactionCase):
         self.assertAlmostEqual(ship.balance, 0.0)
 
     def test_eta_and_delay_flag(self):
-        ship = self._shipment(stop_ids=self._stops([
+        ship = self._shipment(days_from_now=0, days=2, stop_ids=self._stops([
             dict(kind='pickup', location_id=self.loc_a.id, weight=10),
             dict(kind='dropoff', location_id=self.loc_b.id, weight=10, from_no=1, leg_km=70)]))
         ship.write({'status': 'in_transit'})
         self.assertTrue(ship.eta_final)
         self.assertEqual(ship.eta_next_name, self.loc_a.name)
         self.assertFalse(ship.eta_delayed)
-        ship.write({'expected_delivery': fields.Datetime.now() + timedelta(hours=1)})
+        ship.write({'expected_delivery': ship.scheduled_start + timedelta(minutes=30)})
         self.assertTrue(ship.eta_delayed)
 
     def test_sms_is_queued_with_country_code(self):

@@ -37,6 +37,21 @@ function requestCard(r, withActions) {
     };
 }
 
+function invoiceCard(r) {
+    const st = { unpaid: ["Unpaid", "danger"], partial: ["Partly paid", "warning"], paid: ["Paid", "success"] }[r.payment_state] || ["Unpaid", "danger"];
+    return {
+        title: "INV-" + String(r.name || "").replace("SHP-", ""), subtitle: (r.customer_id ? r.customer_id[1] : "No customer") + " \u00b7 " + r.name,
+        badge: st[0], badgeClass: st[1],
+        meta: [
+            { icon: "fa-money", text: "Total " + Math.round(r.final_cost || 0).toLocaleString() + " Rs" },
+            { icon: "fa-check", text: "Paid " + Math.round(r.amount_paid || 0).toLocaleString() + " Rs" },
+            { icon: "fa-exclamation-circle", text: "Balance " + Math.round(r.balance || 0).toLocaleString() + " Rs" },
+            { icon: "fa-calendar", text: "Delivered " + day(r.pod_delivered_at) },
+        ],
+        actions: [{ name: "printInvoice", label: "Print invoice" }],
+    };
+}
+
 const HUBS = {
     customers: {
         title: "Customers",
@@ -198,22 +213,6 @@ const HUBS = {
                 }),
             },
             {
-                key: "unpaid", label: "Unpaid", model: "fleetops.shipment",
-                domain: [["status", "=", "delivered"], ["payment_state", "!=", "paid"]],
-                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
-                order: "pod_delivered_at asc", noNew: true, empty: "Everything delivered has been paid.",
-                card: (r) => ({
-                    title: r.name, subtitle: r.customer_id ? r.customer_id[1] : "No customer",
-                    badge: r.payment_state === "partial" ? "Partly paid" : "Unpaid",
-                    badgeClass: r.payment_state === "partial" ? "warning" : "danger",
-                    meta: [
-                        { icon: "fa-money", text: "Balance " + Math.round(r.balance || 0).toLocaleString() + " Rs of " + Math.round(r.final_cost || 0).toLocaleString() + " Rs" },
-                        { icon: "fa-calendar", text: "Delivered " + day(r.pod_delivered_at) },
-                    ],
-                    actions: [],
-                }),
-            },
-            {
                 key: "sms", label: "SMS", model: "fleetops.sms",
                 fields: ["phone", "body", "state", "error", "tries", "shipment_id"],
                 order: "id desc", noNew: true, empty: "No SMS messages yet.",
@@ -271,6 +270,29 @@ const HUBS = {
                 fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
                 order: "create_date desc", newLabel: "New Request", empty: "No closed requests.",
                 card: (r) => requestCard(r, false),
+            },
+        ],
+    },
+    invoices: {
+        title: "Invoices",
+        subtitle: "Invoices for delivered shipments, with payment status.",
+        tabs: [
+            {
+                key: "all", label: "All invoices", model: "fleetops.shipment", domain: [["status", "=", "delivered"]],
+                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                order: "pod_delivered_at desc", noNew: true, empty: "No delivered shipments yet.", card: (r) => invoiceCard(r),
+            },
+            {
+                key: "unpaid", label: "Unpaid", model: "fleetops.shipment",
+                domain: [["status", "=", "delivered"], ["payment_state", "!=", "paid"]],
+                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                order: "pod_delivered_at asc", noNew: true, empty: "Everything delivered has been paid.", card: (r) => invoiceCard(r),
+            },
+            {
+                key: "paid", label: "Paid", model: "fleetops.shipment",
+                domain: [["status", "=", "delivered"], ["payment_state", "=", "paid"]],
+                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                order: "pod_delivered_at desc", noNew: true, empty: "No paid invoices yet.", card: (r) => invoiceCard(r),
             },
         ],
     },
@@ -431,6 +453,8 @@ export class FleetopsHub extends Component {
                 await this.orm.call(this.currentTab.model, "action_reject", [[card.id]]);
                 await this.loadAll();
             }
+        } else if (act.name === "printInvoice") {
+            window.open("/report/pdf/fleetops.report_shipment_invoice/" + card.id, "_blank");
         } else if (act.name === "copyLink") {
             try {
                 await navigator.clipboard.writeText(card.raw.link);
