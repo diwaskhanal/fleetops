@@ -1,7 +1,7 @@
 from odoo import fields, http
 from odoo.http import request
 
-from .common import account_error, allow_attempt, too_many_attempts
+from .common import account_error, allow_attempt, finish_signup, too_many_attempts
 
 
 class FleetopsSignup(http.Controller):
@@ -53,14 +53,13 @@ class FleetopsSignup(http.Controller):
         chosen = plans.filtered(lambda p: str(p.id) == post.get('plan')) or plans[:1]
 
         company = request.env['res.company'].sudo().create({'name': company_name, 'email': email})
-        request.env['res.users'].sudo().with_context(no_reset_password=True).create({
+        user = request.env['res.users'].sudo().with_context(no_reset_password=True).create({
             'name': owner_name, 'login': email, 'email': email, 'password': password,
             'company_id': company.id, 'company_ids': [(6, 0, [company.id])],
             'group_ids': [(6, 0, [request.env.ref('base.group_user').id, request.env.ref('fleetops.group_fleetops_owner').id])],
-            'action_id': request.env.ref('fleetops.action_fleetops_kpi_dashboard').id,
             'fleetops_terms_accepted_at': fields.Datetime.now(),
         })
         request.env['fleetops.proof.config']._for_company(company)
         if chosen:
             request.env['fleetops.subscription']._start_trial(company, chosen)
-        return request.redirect('/web/login')
+        return finish_signup(user, '')

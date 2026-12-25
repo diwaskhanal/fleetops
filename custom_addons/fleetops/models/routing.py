@@ -12,6 +12,8 @@ _logger = logging.getLogger(__name__)
 DEFAULT_ROAD_FACTOR = 1.3
 OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 OSM_CREDIT = '© OpenStreetMap contributors'
+GOOGLE_ROUTES = 'https://routes.googleapis.com/directions/v2:computeRoutes'
+GOOGLE_MAX_POINTS = 27   # start, end and 25 stops in between
 
 
 def straight_line_km(a, b):
@@ -62,10 +64,47 @@ class FleetopsRouting(models.AbstractModel):
                 'credit': param.get_param('fleetops.tile_credit') or OSM_CREDIT}
 
     @api.model
-    def _route(self, points):
+    def _google_legs(self, points, key):
+        """Road distance of each leg in km from Google. Only positions are sent, no names or addresses."""
+        def place(p):
+            return {'location': {'latLng': {'latitude': p[0], 'longitude': p[1]}}}
+        res = requests.post(GOOGLE_ROUTES, timeout=6, json={
+            'origin': place(points[0]), 'destination': place(points[-1]), 'intermediates': [place(p) for p in points[1:-1]],
+            'travelMode': 'DRIVE', 'routingPreference': 'TRAFFIC_UNAWARE',
+        }, headers={'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'routes.legs.distanceMeters'})
+        res.raise_for_status()
+        # Google leaves distanceMeters out when it is 0.
+        legs = [round(leg.get('distanceMeters', 0) / 1000.0, 1) for leg in res.json()['routes'][0]['legs']]
+        if len(legs) != len(points) - 1:
+            raise ValueError('unexpected answer')
+        return legs
+
+    @api.model
+    def _google_route(self, points, company):
+        """The company's own Google account, when it is switched on. False: use the normal way."""
+        config = self.env['fleetops.proof.config']._for_company(company)
+        if not config.google_distances or not config.google_key or len(points) > GOOGLE_MAX_POINTS:
+            return False
+        # Google may charge for each request, so a company can never go over its own daily limit.
+        if not self.env['fleetops.rate.limit'].sudo()._allow('google_routes', company.id, config.google_daily_limit, 1440):
+            _logger.info('Google distances: daily limit reached for company %s', company.id)
+            return False
+        try:
+            legs = self._google_legs(points, config.google_key)
+        except Exception as exc:
+            _logger.warning('Google distances are not available for company %s: %s', company.id, type(exc).__name__)
+            return False
+        # Google does not allow its route line on another map, so the map shows straight lines.
+        return {'legs': legs, 'line': [list(p) for p in points], 'source': 'google'}
+
+    @api.model
+    def _route(self, points, company=None):
         """Distance of each leg and the line to draw for a list of (lat, lng) points."""
         if len(points) < 2:
             return {'legs': [], 'line': [list(p) for p in points], 'source': 'estimate'}
+        google = company and self._google_route(points, company)
+        if google:
+            return google
         param = self.env['ir.config_parameter'].sudo()
         # Only the platform administrator can set this address (it is a system parameter).
         server = (param.get_param('fleetops.routing_url') or '').rstrip('/')
@@ -92,7 +131,7 @@ class FleetopsStopMixin(models.AbstractModel):
     _inherit = 'fleetops.stop.mixin'
 
     route_line = fields.Json(copy=False)
-    route_source = fields.Selection([('road', 'Road distance'), ('estimate', 'Estimate from the map')],
+    route_source = fields.Selection([('road', 'Road distance'), ('google', 'Road distance from Google'), ('estimate', 'Estimate from the map')],
                                     string='Distance based on', readonly=True, copy=False)
 
     def _ordered_stops(self):
@@ -127,7 +166,7 @@ class FleetopsStopMixin(models.AbstractModel):
     def _apply_route(self):
         self.ensure_one()
         places = self._route_places()
-        route = self.env['fleetops.routing']._route([(p.lat, p.lng) for p in places])
+        route = self.env['fleetops.routing']._route([(p.lat, p.lng) for p in places], self.company_id)
         if self.stop_ids:
             for stop, km in zip(self._ordered_stops(), [0.0] + route['legs']):
                 if stop.leg_km != km:

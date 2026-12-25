@@ -1,5 +1,12 @@
+from markupsafe import Markup
+
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessDenied, AccessError, UserError
+from odoo.tools import config
+from odoo.tools.misc import hash_sign, verify_hash_signed
+
+CONFIRM_SCOPE = 'fleetops-confirm-email'
+CONFIRM_HOURS = 48
 
 ROLE_GROUPS = {
     'driver': 'fleetops.group_fleetops_driver',
@@ -22,6 +29,72 @@ class ResUsers(models.Model):
     ], string='Fleet Ops Role', compute='_compute_fleetops_role',
         inverse='_inverse_fleetops_role', search='_search_fleetops_role', store=False)
     fleetops_terms_accepted_at = fields.Datetime(string='Accepted terms and privacy notice', readonly=True, copy=False)
+
+    fleetops_email_pending = fields.Boolean(string='Email not confirmed yet', readonly=True, copy=False,
+                                            groups='base.group_erp_manager')
+
+    # ---------------- confirming an email address ----------------
+    @api.model
+    def _fleetops_confirm_needed(self):
+        """Only when this installation can send email: otherwise nobody could ever get in."""
+        return self.env['ir.config_parameter'].sudo().get_param('fleetops.confirm_email', 'on') != 'off' and self._fleetops_can_mail()
+
+    @api.model
+    def _fleetops_can_mail(self):
+        return bool(self.env['ir.mail_server'].sudo().search_count([], limit=1)
+                    or config.get('smtp_server') not in (False, None, '', 'localhost'))
+
+    def _fleetops_start_confirmation(self):
+        """Called for a new account. True when the person has to open the link in the email first."""
+        self.ensure_one()
+        if not self._fleetops_confirm_needed():
+            return False
+        self.sudo().fleetops_email_pending = True
+        self._fleetops_send_confirmation()
+        return True
+
+    def _fleetops_confirm_link(self):
+        self.ensure_one()
+        env = self.sudo().env
+        base = env['ir.config_parameter'].get_param('web.base.url', '')
+        # The address is part of the signature: a link for an old address stops working.
+        return '%s/fleet/confirm/%s' % (base, hash_sign(env, CONFIRM_SCOPE, [self.id, self.login], expiration_hours=CONFIRM_HOURS))
+
+    def _fleetops_send_confirmation(self):
+        for user in self.sudo().filtered('fleetops_email_pending'):
+            body = Markup(
+                '<p>Hello %s,</p><p>Please confirm that this is your email address. The link works for %s hours.</p>'
+                '<p><a href="%s">Confirm my email</a></p>'
+                '<p>Did you not sign up? Then you can ignore this email, and nothing happens.</p>'
+            ) % (user.name, CONFIRM_HOURS, user._fleetops_confirm_link())
+            self.env['mail.mail'].sudo().create({
+                'subject': 'Please confirm your email address', 'body_html': body, 'email_to': user.login, 'auto_delete': True,
+            }).send(raise_exception=False)
+
+    @api.model
+    def _fleetops_user_from_link(self, token):
+        try:
+            data = verify_hash_signed(self.sudo().env, CONFIRM_SCOPE, token)
+        except Exception:
+            data = None
+        user = self.sudo().browse(data[0]).exists() if data else self.browse()
+        return user if user and user.login == data[1] else self.browse()
+
+    def _fleetops_set_confirmed(self):
+        self.sudo().filtered('fleetops_email_pending').write({'fleetops_email_pending': False})
+
+    def _check_credentials(self, credential, env):
+        res = super()._check_credentials(credential, env)
+        # Asked after the password, so that a stranger cannot find out which addresses are waiting.
+        if self.sudo().fleetops_email_pending:
+            raise AccessDenied("Please confirm your email address first. We sent you a link.")
+        return res
+
+    def signup(self, values, token=None):
+        res = super().signup(values, token=token)
+        if token:   # a new password was set with a link from the mailbox: that proves the address too
+            self.sudo().search([('login', '=', res[0])])._fleetops_set_confirmed()
+        return res
 
     def _get_fleetops_role(self):
         self.ensure_one()

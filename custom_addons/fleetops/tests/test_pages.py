@@ -142,7 +142,7 @@ class TestPages(HttpCase, FleetopsCommon):
         self.assertNotEqual(self.env['fleetops.customer'].search([('user_id', '=', user.id)]), card)
 
     def test_everyone_starts_on_the_right_page(self):
-        for user, start in ((self.a.portal, '/fleet/my'), (self.a.driver_user, '/fleet/driver'), (self.a.manager, '/odoo')):
+        for user, start in ((self.a.portal, '/fleet/my'), (self.a.driver_user, '/fleet/driver'), (self.a.manager, '/fleet/admin')):
             self.authenticate(None, None)
             page = self.url_open('/web/login', data={'csrf_token': self._token('/web/login'), 'login': user.login, 'password': user.name + '-password'})
             self.assertIn(start, page.url)

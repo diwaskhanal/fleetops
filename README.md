@@ -48,16 +48,24 @@ docker compose run --rm web odoo -d fleetops_test -i fleetops --test-tags /fleet
 
 | Role | How they log in | What they do |
 |---|---|---|
-| Platform admin | Odoo backend | Plans, companies, subscription invoices. Sees how much a company uses, not its shipments or customers |
-| Owner | Odoo backend | Everything a manager does, plus subscription, online payments, prices, team invites, reopening cancelled shipments, deleting cancelled ones |
-| Manager | Odoo backend | Approve requests, create/assign shipments, handle delivery problems and inspections, maintenance, settings |
+| Platform admin | Website `/fleet/platform` | Plans, companies, subscription invoices. Sees how much a company uses, not its shipments or customers |
+| Owner | Website `/fleet/admin` | Everything a manager does, plus subscription, online payments, prices, Google distances, team invites, reopening cancelled shipments, deleting cancelled ones |
+| Manager | Website `/fleet/admin` | Approve requests, create/assign shipments, handle delivery problems and inspections, maintenance, settings |
 | Driver | Phone page `/fleet/driver` | Pre-trip inspection, stop-by-stop delivery with proof, report problems |
 | Customer | Website portal `/fleet/my` | Book shipments, track them, download invoices |
 
 Access control has four layers: groups, model access (`ir.model.access.csv`), record rules (`ir.rule`, company isolation),
 and checks in views/Python (`groups=`, `write()`/`unlink()` overrides, controller checks).
 
+Everybody works on the website. The same screens still exist inside Odoo (`/odoo`), but nobody needs them for daily work.
+
 ## 3. Features
+
+**Admin on the website**
+- `/fleet/admin`: overview, live map, requests, shipments, delivery problems, vehicles, drivers, maintenance, checks, documents,
+  invoices, payments, costs, customers, team, places, reports and settings. Lists have tabs, search and a CSV download.
+- `/fleet/platform`: companies, subscription invoices, plans and settings of the service.
+- Every page runs with the rights of the person who is signed in, so the access rules of the models decide, not the page.
 
 **Booking and approval**
 - Customer portal booking with live price, preferred vehicle, and multi-stop routes (up to 10 stops).
@@ -99,11 +107,17 @@ and checks in views/Python (`groups=`, `write()`/`unlink()` overrides, controlle
 - Public page `/fleet/pricing`, sign-up with a free trial, plans with limits (vehicles, drivers, shipments per month) and features.
 - An invoice every month, 7 days before the period ends. Not paid: 7 days of grace, then no new work can be added; running trips go on.
 - The owner upgrades, downgrades, pays or stops on `/fleet/billing`.
+- Automatic payment is off until the owner ticks it while paying. The monthly invoice is then paid on its due date, never earlier and
+  never twice. A refused card is tried again two times, two days apart; then automatic payment is switched off. Upgrades are never charged automatically.
+- The platform team decides on `/fleet/platform/settings` if cards can be saved. The payment provider must support it.
+- New accounts must confirm their email address before the first sign-in. This works once an outgoing mail server is set up.
 
 **Places, routes and maps**
 - Places have a position on the map. Customers can add private places of their own.
 - Distances are calculated from the map, and the best order of stops can be suggested (pickups always come before their drop-offs).
-- Without a routing server, distances are estimates: straight line x a road factor.
+- Optional per company: road distances from Google (Settings → Distances). The owner adds the company's own Google key and a daily limit
+  (100 a day unless changed). Google may charge for it. When the limit is reached or Google does not answer, the normal way below is used.
+- Without Google or a routing server, distances are estimates: straight line x a road factor.
   Set `fleetops.routing_url` (OSRM) for real roads and `fleetops.tile_url` for your own map tiles (System Parameters).
 
 **Costs and documents**
@@ -115,17 +129,17 @@ and checks in views/Python (`groups=`, `write()`/`unlink()` overrides, controlle
 - Customers can change and download their data and ask for it to be erased. The owner erases it; invoice amounts stay.
 - Limits on repeated sign-up and booking attempts.
 
-**Live location (optional per company; Fleet → Settings)**
+**Live location (optional per company; Settings → Live location)**
 - Off (default), Drivers' phones (while the trip page is open), or External GPS trackers.
 - Managers see "Live now / Last seen N min ago"; customers see a map card for in-transit shipments.
 
 **Notifications**
-- In-app: dashboard "Needs your attention" box, to-dos, pop-ups. Customer emails (scheduled / on its way / delivered)
+- In-app: to-dos on the overview. Customer emails (scheduled / on its way / delivered)
   are queued for sending once an outgoing mail server is configured.
 
-## 4. Settings (Fleet → Settings)
+## 4. Settings (`/fleet/admin/settings`)
 
-Required proofs at drop-off, late-charge cap (%) and grace period (minutes), customer emails on/off,
+Prices, online payments, Google distances, messages, required proofs at drop-off, late-charge cap (%) and grace period (minutes), customer emails on/off,
 tracking mode, and the tracker access key.
 
 ## 5. External tracker API
@@ -136,6 +150,7 @@ Only the latest position is stored.
 
 ## 6. Key routes
 
+`/fleet/admin`, `/fleet/platform`, `/fleet/billing`, `/fleet/confirm`,
 `/fleet/my` (customer dashboard), `/fleet/my/requests`, `/fleet/my/requests/new`, `/fleet/my/shipments/<id>`,
 `/fleet/my/shipments/<id>/invoice`, `/fleet/driver`, `/fleet/driver/history`, `/fleet/driver/trip/<id>`.
 
@@ -143,31 +158,33 @@ Only the latest position is stored.
 
 - `models/` shipment, shipment_request (+ approve wizard), shipment_stop (stops, delivery decisions), vehicle, driver,
   maintenance, inspection, delivery (settings), customer, invitations.
-- `controllers/` customer_portal, driver_app, signup/invite controllers.
+- `controllers/` admin_engine (draws every admin page from a description), admin_sections (the descriptions), admin, platform, customer_portal, driver_app, signup/invite controllers.
 - `views/` backend views, QWeb portal and driver pages, invoice report. `security/` access and record rules.
 - `static/src/` OWL dashboard and the reusable "hub" page component, plus portal styles.
 
 ## 8. How it was verified
 
-92 automated tests: separation of companies, roles, prices and tax, route order, payments (recorded once, right amount, refunds),
-subscription from trial to pause and back, reminders, erasing personal data, and the real web pages for each type of user.
+131 automated tests: separation of companies, roles, prices and tax, route order, payments (recorded once, right amount, refunds),
+subscription from trial to pause and back, reminders, erasing personal data, automatic payments, email confirmation, Google distances (with made-up answers), and the real web pages for each type of user.
 The upgrade from version 1 was tested on a small made-up database. The main pages were also checked by hand in a browser.
 
 ## 9. Known limits
 
-- Plan prices are examples. Plans are paid by hand each month; cards are not charged automatically.
-- Online payments were tested with Odoo's demo provider only. eSewa and Khalti are not included.
+- Plan prices are examples.
+- Online and automatic payments were tested with Odoo's demo provider only, never with a real card.
+- Google distances were tested with made-up answers, never with a real key.
+- eSewa and Khalti are not included.
 - The privacy page and the terms are drafts and need a legal check.
-- Sign-up does not check that the email address is real. Emails need an outgoing mail server, SMS needs a provider.
+- Emails need an outgoing mail server, SMS needs a provider. Without a mail server, email addresses are not confirmed.
 - OpenStreetMap's public tiles are for light use. A busy service needs its own tile provider.
 - Phone tracking works only while the driver's page is open. Camera, signature and location need HTTPS and were not tested on a real phone.
-- List pages load up to 300 records. No accounting integration.
+- No accounting integration.
 
 ## 10. Five-minute demo script
 
 1. Customer logs in → New Request → add 2 pickups and 3 drop-offs → see the live price and the late-charge warning → review → submit.
 2. Manager: Requests → Approve (note the locked vehicle and filtered drivers) → shipment created and confirmed.
 3. Driver (phone): dashboard → pre-trip inspection → start → arrive/pick up → deliver with signature and photo.
-4. Show a failed pickup: manager decides in Fleet → Delivery issues; linked drop-off closes as "Nothing to deliver".
+4. Show a failed pickup: manager decides in Delivery problems; linked drop-off closes as "Nothing to deliver".
 5. Customer: live progress timeline (and map if tracking is on) → download the invoice.
-6. Manager: dashboard "Needs your attention", maintenance reminders, Fleet → Settings.
+6. Manager: overview, maintenance reminders, Settings.

@@ -1,6 +1,6 @@
 import uuid
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo import api, fields, models
 
 
@@ -41,6 +41,34 @@ class FleetopsProofConfig(models.Model):
     online_payment = fields.Selection([
         ('off', 'No'), ('delivered', 'Yes, after delivery'), ('confirmed', 'Yes, as soon as the trip is confirmed')],
         string='Customers can pay online', default='off', required=True)
+
+    google_distances = fields.Boolean(string='Use Google for road distances')
+    google_key = fields.Char(string='Google API key', copy=False, groups='fleetops.group_fleetops_owner')
+    google_daily_limit = fields.Integer(string='Most requests to Google per day', default=100,
+                                        help='After this many, the distance is estimated from the map until the next day.')
+
+    @api.constrains('google_daily_limit')
+    def _check_google_daily_limit(self):
+        for rec in self:
+            if rec.google_daily_limit < 0:
+                raise ValidationError("The daily limit cannot be negative.")
+
+    def action_test_google(self):
+        """One real request, from one side of Kathmandu to the other. Returns a line of text for the owner."""
+        self.ensure_one()
+        if not self.env.su and not self.env.user.has_group('fleetops.group_fleetops_owner'):
+            raise AccessError("Only a Company Owner can test the Google key.")
+        self.check_access('write')
+        key = self.sudo().google_key
+        if not key:
+            raise UserError("Save a Google API key first.")
+        if not self.env['fleetops.rate.limit'].sudo()._allow('google_test', self.company_id.id, 10, 60):
+            raise UserError("Too many tests. Please try again in an hour.")
+        try:
+            legs = self.env['fleetops.routing']._google_legs([(27.7172, 85.3240), (27.6710, 85.4298)], key)
+        except Exception:
+            raise UserError("Google did not accept this key. Check that the Routes API and billing are switched on in your Google account.")
+        return 'The key works. Google measured a test route of %s km.' % legs[0]
 
     @api.model
     def _for_company(self, company):

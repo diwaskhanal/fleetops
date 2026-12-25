@@ -59,7 +59,8 @@
                 <h2>Other services</h2>
                 <ul>
                     <li>Map pictures come from a map service (OpenStreetMap unless the operator chose another). It receives your internet address and the part of the map you look at.</li>
-                    <li>Online payments go through the payment provider shown on the payment page.</li>
+                    <li>Online payments go through the payment provider shown on the payment page. If you save a card, the provider keeps it. We keep only a reference and the last digits.</li>
+                    <li>A transport company can let Google measure road distances. Google then receives the positions of the stops, but no names, phone numbers or weights.</li>
                     <li>Text messages go through the SMS provider of the company, if it uses one.</li>
                 </ul>
                 <h2>Your choices</h2>
@@ -83,7 +84,8 @@
                 <h2>Subscription for companies</h2>
                 <ul>
                     <li>A free trial starts without a payment and ends by itself.</li>
-                    <li>After that, the plan is paid per month in advance. A payment is never taken automatically: you get an invoice and pay it yourself.</li>
+                    <li>After that, the plan is paid per month in advance. You get an invoice and pay it yourself, unless you turned on automatic payment.</li>
+                    <li>With automatic payment, the price of your plan is taken from your saved card on the due date of each monthly invoice. You get an email a week before. You can turn it off or remove the card on the Subscription page at any time.</li>
                     <li>If an invoice is not paid within 7 days after the due date, nothing new can be added. Your data stays readable and running trips can be finished.</li>
                     <li>You can stop at any time. The subscription then ends with the period that is already paid.</li>
                 </ul>

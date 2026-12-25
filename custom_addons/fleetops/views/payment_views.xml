@@ -75,4 +75,17 @@
             </div></div>
         </t>
     </template>
+
+    <!-- Paying for a subscription: the box that saves the card is also the agreement to pay every month. -->
+    <template id="payment_method_monthly" inherit_id="payment.method_form" name="Fleet: automatic monthly payment">
+        <xpath expr="//div[@name='o_payment_tokenize_container']/label" position="inside">
+            <small t-if="fleet_monthly" class="d-block text-600">I agree that <t t-esc="pay_company.name"/> takes the price of my plan from this card every month. I get an email a week before each payment, and I can turn this off at any time.</small>
+        </xpath>
+        <xpath expr="//div[@name='o_payment_tokenize_container']/label/small" position="attributes">
+            <attribute name="t-if">not fleet_monthly</attribute>
+        </xpath>
+        <xpath expr="//div[@name='o_payment_tokenize_container']/label/small" position="after">
+            <strong t-if="fleet_monthly">Pay automatically every month</strong>
+        </xpath>
+    </template>
 </odoo>

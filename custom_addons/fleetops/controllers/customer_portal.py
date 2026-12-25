@@ -164,7 +164,10 @@ class FleetopsCustomerPortal(http.Controller):
         route = [Location.browse(i) for i in ids if i in found.ids]
         if len(route) < 2 or len(route) != len(ids) or not all(p.has_position for p in route):
             return request.make_json_response({'legs': []})
-        return request.make_json_response(request.env['fleetops.routing']._route([(p.lat, p.lng) for p in route]))
+        # Looking around on the booking page must not use up the company's requests to Google.
+        calm = request.env['fleetops.rate.limit'].sudo()._allow('distance_preview', customer.id, 30, 60)
+        return request.make_json_response(request.env['fleetops.routing']._route(
+            [(p.lat, p.lng) for p in route], customer.company_id if calm else None))
 
     @http.route('/fleet/my/requests', type='http', auth='user', website=True)
     def my_requests(self, **kw):
@@ -293,7 +296,8 @@ class FleetopsCustomerPortal(http.Controller):
             places = request.env['fleetops.location'].sudo().browse([s['location_id'] for s in stops])
             if all(p.has_position for p in places):
                 # Known positions: our own distance counts, not the number sent by the browser.
-                route = request.env['fleetops.routing']._route([(p.lat, p.lng) for p in places])
+                route = request.env['fleetops.routing']._route(
+                    [(p.lat, p.lng) for p in places], self._get_customer().company_id)
                 for stop, km in zip(stops, [0.0] + route['legs']):
                     stop['leg_km'] = km
         if stops:

@@ -1,7 +1,7 @@
 from odoo import fields, http
 from odoo.http import request
 
-from .common import account_error, allow_attempt, too_many_attempts
+from .common import account_error, allow_attempt, finish_signup, too_many_attempts
 
 ROLE_GROUPS = {
     'driver': 'fleetops.group_fleetops_driver',
@@ -54,7 +54,6 @@ class FleetopsTeamSignup(http.Controller):
         company = invite.company_id
         role_group = request.env.ref(ROLE_GROUPS[invite.fleetops_role])
         internal_group = request.env.ref('base.group_user')
-        home_action = request.env.ref('fleetops.action_fleetops_shipment')
         user = Users.with_context(no_reset_password=True).create({
             'name': name,
             'login': email,
@@ -64,9 +63,8 @@ class FleetopsTeamSignup(http.Controller):
             'company_ids': [(6, 0, [company.id])],
             'fleetops_terms_accepted_at': fields.Datetime.now(),
             'group_ids': [(4, internal_group.id), (4, role_group.id)],
-            'action_id': home_action.id,
         })
-        redirect_to = '/odoo'
+        redirect_to = '/fleet/admin'
         if invite.fleetops_role == 'driver':
             Driver = request.env['fleetops.driver'].sudo()
             existing = Driver.search([('email', '=', email), ('company_id', '=', company.id),
@@ -77,6 +75,5 @@ class FleetopsTeamSignup(http.Controller):
                 Driver.create({'name': name, 'license_number': 'TO BE ADDED', 'email': email,
                                'user_id': user.id, 'company_id': company.id})
             redirect_to = '/fleet/driver'
-            user.write({'action_id': request.env.ref('fleetops.action_fleetops_driver_app').id})
         invite.write({'state': 'used', 'user_id': user.id})
-        return request.redirect('/web/login?redirect=' + redirect_to)
+        return finish_signup(user, redirect_to)

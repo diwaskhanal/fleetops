@@ -20,4 +20,18 @@
         <field name="sequence">21</field>
         <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_driver_only')])]"/>
     </record>
+    <record id="website_menu_admin" model="website.menu">
+        <field name="name">Admin</field>
+        <field name="url">/fleet/admin</field>
+        <field name="parent_id" ref="website.main_menu"/>
+        <field name="sequence">22</field>
+        <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_manager')])]"/>
+    </record>
+    <record id="website_menu_platform" model="website.menu">
+        <field name="name">Platform</field>
+        <field name="url">/fleet/platform</field>
+        <field name="parent_id" ref="website.main_menu"/>
+        <field name="sequence">23</field>
+        <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_platform')])]"/>
+    </record>
 </odoo>

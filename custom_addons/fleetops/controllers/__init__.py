@@ -6,3 +6,6 @@ from . import driver_app
 from . import payment_portal
 from . import account
 from . import login
+from . import confirm
+from . import admin
+from . import platform

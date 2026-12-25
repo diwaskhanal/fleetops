@@ -1,0 +1,136 @@
+$foa-primary: #6b5b95;
+$foa-ink: #1f2937;
+$foa-muted: #5b6472;
+$foa-line: #e5e2ee;
+
+/* a table becomes a list of cards */
+@mixin foa-cards {
+    display: block;
+    thead { display: none; }
+    tbody { display: block; }
+    tr { display: block; padding: 10px 14px; border-bottom: 1px solid $foa-line; }
+    td, .num { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; border: 0; text-align: right; white-space: normal; &::before { content: attr(data-label); color: $foa-muted; font-size: 0.85rem; font-weight: 400; text-align: left; flex: none; } }
+    td.foa-first { font-size: 1.05rem; &::before { content: none; } }
+}
+
+.foa-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; background: #f6f5fa; color: $foa-ink; }
+body:has(.foa-shell) .o_frontend_to_backend_nav { display: none !important; }
+.foa-side { background: #fff; border-right: 1px solid $foa-line; }
+.foa-brand { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; }
+.foa-brand-name { font-weight: 800; font-size: 1.05rem; color: $foa-primary; text-decoration: none; overflow-wrap: anywhere; }
+.foa-burger { display: none; border: 1px solid $foa-line; background: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
+.foa-menu { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 0 10px 20px; }
+.foa-menu-title { font-size: 0.75rem; font-weight: 700; color: $foa-muted; margin: 14px 10px 4px; }
+.foa-link {
+    display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 8px; color: $foa-ink; text-decoration: none; font-size: 0.93rem;
+    i { color: $foa-muted; }
+    span { flex: 1; }
+    &:hover { background: #f3f0f9; color: $foa-ink; }
+    &.active { background: #ebe6f5; color: #4b3f70; font-weight: 700; i { color: $foa-primary; } }
+}
+.foa-count { background: #b91c1c; color: #fff; border-radius: 999px; font-size: 0.72rem; padding: 1px 7px; }
+.foa-menu-end { margin-top: 16px; padding-top: 10px; border-top: 1px solid $foa-line; }
+.foa-who { padding: 0 10px 4px; font-weight: 600; font-size: 0.85rem; color: $foa-muted; overflow-wrap: anywhere; }
+
+.foa-main { padding: 26px 30px 60px; max-width: 1240px; min-width: 0; width: 100%; }
+.foa-back { display: inline-block; margin-bottom: 8px; color: $foa-muted; text-decoration: none; &:hover { text-decoration: underline; } }
+.foa-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; h1 { font-size: 1.55rem; margin: 0; font-weight: 700; } }
+.foa-buttons { display: flex; flex-wrap: wrap; gap: 8px; form { margin: 0; } }
+.foa-main .btn, .foa-main .fo-dialog .btn { border-radius: 8px; }
+.foa-main .btn-primary { background: $foa-primary; border-color: $foa-primary; color: #fff; &:hover { background: #5a4b82; border-color: #5a4b82; } }
+.foa-main .btn-outline-primary { color: #5a4b82; border-color: $foa-primary; &:hover { background: $foa-primary; color: #fff; } }
+
+.foa-main .btn-outline-secondary { color: #374151; border-color: #c9c4d6; background: #fff; &:hover { background: #f3f0f9; color: $foa-ink; } }
+
+.foa-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.foa-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.foa-tab { padding: 5px 13px; border-radius: 999px; background: #fff; border: 1px solid $foa-line; color: $foa-ink; text-decoration: none; font-size: 0.9rem; small { color: $foa-muted; }
+    &.active { background: $foa-primary; border-color: $foa-primary; color: #fff; small { color: #fff; } } }
+.foa-search { width: 240px; input { border-radius: 8px; } }
+
+.foa-panel { background: #fff; border: 1px solid $foa-line; border-radius: 12px; margin-bottom: 16px; h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 12px; } }
+.foa-pad { padding: 18px 20px; }
+.foa-panel:has(> .foa-table) { overflow-x: auto; }
+.foa-table { width: 100%; border-collapse: collapse; font-size: 0.93rem;
+    th { text-align: left; font-size: 0.8rem; font-weight: 600; color: $foa-muted; padding: 10px 14px; border-bottom: 1px solid $foa-line; }
+    td { padding: 10px 14px; border-bottom: 1px solid #f0eef6; vertical-align: middle; overflow-wrap: break-word; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr { position: relative; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.foa-table:not(.foa-lines) tbody tr:hover { background: #faf9fd; }
+.foa-open { font-weight: 700; color: #4b3f70; text-decoration: none; white-space: nowrap; &::after { content: ""; position: absolute; inset: 0; } &:focus-visible::after { outline: 2px solid $foa-primary; } }
+.foa-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 0.88rem; }
+
+.foa-badge { display: inline-block; border-radius: 999px; padding: 2px 11px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; vertical-align: middle; }
+.foa-green { background: #dcfce7; color: #166534; }
+.foa-blue { background: #dbeafe; color: #1e40af; }
+.foa-amber { background: #fef3c7; color: #854d0e; }
+.foa-red { background: #fee2e2; color: #991b1b; }
+.foa-grey { background: #eceaf1; color: #4b5563; }
+
+.foa-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px 18px; }
+.foa-wide { grid-column: 1 / -1; }
+.foa-label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 4px; }
+.foa-value { padding: 4px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.foa-hint { font-size: 0.83rem; color: $foa-muted; margin-top: 4px; }
+.foa-check { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: $foa-primary; } }
+.foa-main .form-control, .foa-main .form-select { border-radius: 8px; }
+.foa-save { margin: 4px 0 20px; }
+.foa-lines { td { padding: 5px 5px; } th { padding: 6px 5px; } input[type=number] { min-width: 74px; } select { min-width: 120px; } }
+.foa-col-kind select { min-width: 110px; }
+.foa-pos { font-weight: 700; color: $foa-muted; text-align: center; }
+.foa-row-tools { white-space: nowrap; text-align: right; button { border: 1px solid $foa-line; background: #fff; border-radius: 6px; width: 30px; height: 30px; &:hover { background: #f3f0f9; } } }
+.foa-note { display: flex; gap: 8px; margin-bottom: 10px; }
+.foa-row { color: inherit; text-decoration: none; &:hover { background: #faf9fd; } }
+
+.foa-numbers { display: flex; flex-wrap: wrap; gap: 12px 34px; div { display: flex; flex-direction: column; } span, small { color: $foa-muted; font-size: 0.83rem; } b { font-size: 1.15rem; } }
+.foa-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.foa-tile { background: #fff; border: 1px solid $foa-line; border-radius: 12px; padding: 14px 16px; color: inherit; text-decoration: none; display: flex; flex-direction: column;
+    span, small { color: $foa-muted; font-size: 0.85rem; } b { font-size: 1.45rem; line-height: 1.3; } }
+a.foa-tile:hover { border-color: $foa-primary; color: inherit; }
+.foa-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 380px)"}, 1fr)); gap: 16px; .foa-panel { margin: 0; } }
+
+.foa-bars { display: flex; gap: 6px; height: 190px; }
+.foa-bar { flex: 1; display: flex; flex-direction: column; align-items: center; position: relative; outline: none; small { color: $foa-muted; margin-top: 6px; } }
+.foa-plot { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid #cfcada; i { display: block; width: 24px; max-width: 80%; background: $foa-primary; border-radius: 4px 4px 0 0; min-height: 1px; } }
+.foa-tip { position: absolute; bottom: 100%; margin-bottom: -26px; background: $foa-ink; color: #fff; border-radius: 6px; padding: 4px 9px; font-size: 0.78rem; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 2; }
+.foa-bar:hover, .foa-bar:focus-visible { .foa-tip { opacity: 1; } .foa-plot { background: #f6f3fc; } }
+.foa-hbar { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 10px; align-items: center; padding: 7px 0; color: inherit; text-decoration: none; }
+.foa-track { display: block; i { display: block; height: 14px; background: $foa-primary; border-radius: 0 4px 4px 0; min-width: 2px; } }
+
+.foa-map { height: 340px; border-radius: 10px; overflow: hidden; }
+.foa-map-big { height: #{"min(72vh, 720px)"}; }
+.foa-live { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+.foa-live-list { margin: 0; max-height: #{"min(72vh, 720px)"}; overflow-y: auto; button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid $foa-line; background: none; padding: 12px 14px; &:hover { background: #faf9fd; } small { display: block; color: $foa-muted; } } p { padding: 14px; margin: 0; } }
+.foa-proof { display: flex; justify-content: space-between; gap: 12px; }
+.foa-pics { display: flex; gap: 8px; img { width: 72px; height: 72px; object-fit: contain; border: 1px solid $foa-line; border-radius: 8px; background: #fff; } }
+
+@media (max-width: 900px) {
+    .foa-shell { display: block; }
+    .foa-side { border-right: 0; border-bottom: 1px solid $foa-line; }
+    .foa-brand { padding: 10px 14px; }
+    .foa-burger { display: inline-block; }
+    .foa-menu { display: none; position: static; max-height: none; &.open { display: block; } }
+    .foa-link { padding: 10px; }
+    .foa-main { padding: 16px 14px 50px; }
+    .foa-live { grid-template-columns: 1fr; }
+    .foa-live-list { max-height: none; }
+    .foa-map-big { height: 56vh; }
+    .foa-search { width: 100%; }
+    .foa-table { @include foa-cards; }
+    .foa-tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .foa-tile { padding: 12px; b { font-size: 1.15rem; } }
+}
+/* tables with input fields need more room, so they change earlier: every line becomes a small grid */
+@media (max-width: 1280px) {
+    .foa-table.foa-lines {
+        display: block;
+        thead { display: none; }
+        tbody { display: block; }
+        tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid $foa-line; }
+        td { display: block; padding: 0; border: 0; text-align: left; &::before { content: attr(data-label); display: block; color: $foa-muted; font-size: 0.8rem; font-weight: 400; } }
+        .foa-pos { grid-column: 1 / -1; &::before { display: inline; margin-right: 6px; } }
+        .foa-row-tools { align-self: end; &::before { content: none; } button { width: 38px; height: 38px; } }
+    }
+}

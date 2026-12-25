@@ -9,6 +9,8 @@ class PaymentTransaction(models.Model):
     fleetops_invoice_id = fields.Many2one('fleetops.subscription.invoice', string='Subscription invoice', readonly=True,
                                           ondelete='restrict', index=True)
 
+    fleetops_auto_pay = fields.Boolean(string='Agreed to automatic payment', readonly=True)
+
     def _create_child_transaction(self, amount, is_refund=False, **custom_create_values):
         custom_create_values.setdefault('fleetops_shipment_id', self.fleetops_shipment_id.id)
         custom_create_values.setdefault('fleetops_invoice_id', self.fleetops_invoice_id.id)
@@ -21,6 +23,8 @@ class PaymentTransaction(models.Model):
                 tx._fleetops_record_payment()
             if tx.fleetops_invoice_id and tx.operation != 'refund':
                 tx.fleetops_invoice_id.sudo()._mark_paid(transaction=tx)
+                if tx.token_id and tx.fleetops_auto_pay:
+                    tx.fleetops_invoice_id.sudo().subscription_id._auto_pay_start(tx.token_id, tx.create_uid)
         return res
 
     def _fleetops_record_payment(self):

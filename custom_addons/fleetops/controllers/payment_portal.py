@@ -6,12 +6,14 @@ from odoo.http import request
 
 from odoo.addons.payment.controllers.portal import PaymentPortal
 
+from .admin import FleetopsAdmin
+
 
 class FleetopsPaymentPortal(PaymentPortal):
     """Paying for a shipment (customer to fleet company) and for a subscription (fleet company
     to the platform). The amount always comes from our own records, never from the browser."""
 
-    def _fleet_payment_values(self, company, amount, currency, reference, transaction_route, landing_route):
+    def _fleet_payment_values(self, company, amount, currency, reference, transaction_route, landing_route, monthly=False):
         partner = request.env.user.partner_id
         report = {}
         providers = request.env['payment.provider'].sudo()._get_compatible_providers(
@@ -22,12 +24,13 @@ class FleetopsPaymentPortal(PaymentPortal):
             'reference_prefix': reference, 'amount': amount, 'currency': currency, 'partner_id': partner.id,
             'providers_sudo': providers, 'payment_methods_sudo': methods,
             'tokens_sudo': request.env['payment.token'], 'availability_report': report,
-            'show_tokenize_input_mapping': dict.fromkeys(providers.ids, False),
+            'show_tokenize_input_mapping': {p.id: bool(monthly and p.allow_tokenization) for p in providers},
+            'fleet_monthly': monthly,
             'transaction_route': transaction_route, 'landing_route': landing_route, 'access_token': '',
             'pay_company': company,
         }
 
-    def _fleet_create_transaction(self, company, amount, currency, reference, landing_route, link, kwargs):
+    def _fleet_create_transaction(self, company, amount, currency, reference, landing_route, link, kwargs, monthly=False):
         # The payment form always sends a token; here the signed-in user decides, not the token.
         kwargs.pop('access_token', None)
         self._validate_transaction_kwargs(kwargs, additional_allowed_keys=('landing_route',))
@@ -36,10 +39,12 @@ class FleetopsPaymentPortal(PaymentPortal):
             company.id, request.env.user.partner_id.id, amount, currency_id=currency.id)
         if not provider or provider not in offered or kwargs.get('flow') == 'token':
             raise UserError("This way of paying is not available.")
+        # Only a subscription can be paid automatically, and only when the owner ticked the box.
+        keep = bool(monthly and provider.allow_tokenization and kwargs.get('tokenization_requested') is True)
         kwargs.update({
             'amount': amount, 'currency_id': currency.id, 'partner_id': request.env.user.partner_id.id,
-            'reference_prefix': reference, 'landing_route': landing_route, 'tokenization_requested': False,
-            'custom_create_values': link})
+            'reference_prefix': reference, 'landing_route': landing_route, 'tokenization_requested': keep,
+            'custom_create_values': dict(link, fleetops_auto_pay=keep)})
         return self._create_transaction(**kwargs)._get_processing_values()
 
     # ---------------- shipments ----------------
@@ -91,7 +96,11 @@ class FleetopsPaymentPortal(PaymentPortal):
                                    ('shipments', 'max_shipments', 'Shipments this month')):
             used, limit = company._fleet_usage(what), sub.plan_id[field]
             usage.append({'label': label, 'used': used, 'limit': limit, 'pct': min(100, round(used * 100 / limit)) if limit else 0})
+        cards = request.env['payment.provider'].sudo().search_count(
+            [('company_id', '=', self._fleet_platform_company().id), ('state', '!=', 'disabled'), ('allow_tokenization', '=', True)], limit=1)
+        admin = FleetopsAdmin()
         return request.render('fleetops.billing_page', {
+            **admin._shell(), 'note': None, 'can_save_card': bool(cards),
             'company': company, 'sub': sub, 'usage': usage, 'invoice': sub._open_invoice() if sub else None,
             'plans': request.env['fleetops.plan'].sudo().search([('public', '=', True)]) | sub.plan_id, 'msg': msg})
 
@@ -125,6 +134,12 @@ class FleetopsPaymentPortal(PaymentPortal):
     def fleet_billing_cancel(self, stop='1', **post):
         return self._fleet_billing_action(lambda sub: sub.set_cancel(stop == '1'))
 
+    @http.route('/fleet/billing/auto', type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def fleet_billing_auto(self, do='off', **post):
+        if do == 'forget':
+            return self._fleet_billing_action(lambda sub: sub.forget_card())
+        return self._fleet_billing_action(lambda sub: sub.set_auto_pay(do == 'on'))
+
     def _fleet_my_invoice(self, invoice_id):
         sub = self._fleet_owner_subscription()
         invoice = request.env['fleetops.subscription.invoice'].sudo().browse(invoice_id).exists()
@@ -139,7 +154,7 @@ class FleetopsPaymentPortal(PaymentPortal):
         if not amount:
             return request.redirect('/fleet/billing')
         values = self._fleet_payment_values(self._fleet_platform_company(), amount, invoice.currency_id, invoice.name,
-                                            '/fleet/billing/%d/transaction' % invoice.id, '/fleet/billing')
+                                            '/fleet/billing/%d/transaction' % invoice.id, '/fleet/billing', monthly=True)
         return request.render('fleetops.portal_pay', dict(
             values, title='%s plan, one month' % invoice.plan_id.name, back='/fleet/billing'))
 
@@ -150,4 +165,4 @@ class FleetopsPaymentPortal(PaymentPortal):
         if not amount:
             raise UserError("There is nothing to pay.")
         return self._fleet_create_transaction(self._fleet_platform_company(), amount, invoice.currency_id, invoice.name,
-                                              '/fleet/billing', {'fleetops_invoice_id': invoice.id}, kwargs)
+                                              '/fleet/billing', {'fleetops_invoice_id': invoice.id}, kwargs, monthly=True)

@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <template id="billing_page" name="Fleet: Subscription">
-        <t t-call="website.layout">
+        <t t-call="fleetops.admin_layout">
             <t t-set="title">Subscription</t>
-            <div class="fo-wrap"><div class="container fo-page">
-                <a href="/odoo" class="text-muted small">← Back to Fleet Ops</a>
+            <div><div>
                 <div class="fo-head mt-2"><div><h1>Subscription</h1><p class="fo-sub" t-esc="company.name"/></div></div>
                 <div class="alert alert-danger" role="alert" t-if="msg" t-esc="msg"/>
 
@@ -40,6 +39,25 @@
                                 <button type="submit" class="btn btn-outline-secondary" t-esc="'Keep my subscription' if sub.cancel_at_end else 'Stop at the end of this period'"/>
                             </form>
                         </div>
+                    </div>
+
+                    <div class="fo-card mb-3" t-if="sub.card_name or can_save_card">
+                        <div class="fw-bold mb-1">Automatic payment: <t t-esc="'on' if sub.auto_pay else 'off'"/></div>
+                        <t t-if="sub.card_name">
+                            <p class="mb-2" t-if="sub.auto_pay">Each monthly invoice is paid on its due date with your <strong t-esc="sub.card_name"/>. You get an email a week before.<t t-if="sub.auto_next_date"> The last try did not work. Next try: <t t-esc="sub.auto_next_date" t-options="{'widget': 'date'}"/>.</t></p>
+                            <p class="mb-2" t-else="">Your saved card: <strong t-esc="sub.card_name"/>. If you turn this on, each monthly invoice is paid with it on its due date until you turn it off.</p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <form t-foreach="[('off', 'Turn off')] if sub.auto_pay else [('on', 'Turn on')]" t-as="b" action="/fleet/billing/auto" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="do" t-att-value="b[0]"/>
+                                    <button type="submit" class="btn btn-outline-secondary" t-esc="b[1]"/>
+                                </form>
+                                <form action="/fleet/billing/auto" method="post" data-foa-confirm="Forget this card? Automatic payment is then switched off.">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="do" value="forget"/>
+                                    <button type="submit" class="btn btn-outline-secondary">Forget this card</button>
+                                </form>
+                            </div>
+                        </t>
+                        <p t-else="" class="mb-0">To switch it on, tick “Pay automatically every month” the next time you pay.</p>
                     </div>
 
                     <div class="fo-stats">

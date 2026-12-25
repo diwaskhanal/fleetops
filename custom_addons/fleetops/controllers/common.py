@@ -32,3 +32,11 @@ def account_error(name, email, password, confirm, accepted):
     if request.env['res.users'].sudo().with_context(active_test=False).search_count([('login', '=ilike', email.replace('_', r'\_').replace('%', r'\%'))]):
         return 'exists'
     return False
+
+
+def finish_signup(user, start):
+    """Last step of every sign-up form: straight to the login page, or first to the mailbox."""
+    if user._fleetops_start_confirmation():
+        request.session['fleet_confirm_email'] = user.login
+        return request.redirect('/fleet/confirm')
+    return request.redirect('/web/login' + ('?redirect=' + start if start else ''))

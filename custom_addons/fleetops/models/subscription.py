@@ -4,13 +4,14 @@ from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 from markupsafe import Markup
 
-from odoo import api, fields, models
+from odoo import api, fields, models, modules
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
 RENEWAL_NOTICE_DAYS = 7   # the next invoice is made this many days before the paid time ends
 GRACE_DAYS = 7            # after that, a company keeps working for this many days
+AUTO_PAY_RETRY_DAYS = (2, 2)   # tries again 2 days after the first try, and once more 2 days later
 LIMITS = {
     'vehicles': ('max_vehicles', 'vehicles'),
     'drivers': ('max_drivers', 'drivers'),
@@ -86,6 +87,15 @@ class FleetopsSubscription(models.Model):
     billing_day = fields.Integer(help='Day of the month a new period starts.')
     cancel_at_end = fields.Boolean(string='Stop at the end of this period', tracking=True)
     ever_paid = fields.Boolean(readonly=True)
+    # Automatic monthly payment with a card that the provider keeps. We never see the card number.
+    auto_pay = fields.Boolean(string='Pay automatically', readonly=True, tracking=True, copy=False)
+    payment_token_id = fields.Many2one('payment.token', string='Saved card', readonly=True, copy=False, ondelete='set null',
+                                       groups='base.group_system')
+    card_name = fields.Char(compute='_compute_card_name', string='Card')
+    auto_pay_since = fields.Datetime(string='Automatic payment agreed on', readonly=True, copy=False)
+    auto_pay_by = fields.Many2one('res.users', string='Agreed by', readonly=True, copy=False)
+    auto_tries = fields.Integer(readonly=True, copy=False)
+    auto_next_date = fields.Date(string='Next try', readonly=True, copy=False)
     currency_id = fields.Many2one(related='plan_id.currency_id')
     monthly_price = fields.Monetary(related='plan_id.monthly_price', currency_field='currency_id', store=True)
     invoice_ids = fields.One2many('fleetops.subscription.invoice', 'subscription_id', string='Invoices')
@@ -95,6 +105,12 @@ class FleetopsSubscription(models.Model):
     shipment_count = fields.Integer(compute='_compute_usage', string='Shipments this month')
 
     _company_unique = models.Constraint('UNIQUE(company_id)', 'This company already has a subscription.')
+
+    def _compute_card_name(self):
+        for rec in self:
+            token = rec.sudo().payment_token_id
+            digits = ''.join(c for c in token.payment_details or '' if c.isdigit())[-4:]
+            rec.card_name = ('card ending in %s' % digits if digits else 'saved card') if token.active else False
 
     def _compute_usage(self):
         for rec in self:
@@ -117,6 +133,20 @@ class FleetopsSubscription(models.Model):
         group = self.env.ref('fleetops.group_fleetops_owner')
         return self.env['res.users'].sudo().search([
             ('company_id', '=', self.company_id.id), ('group_ids', 'in', group.id), ('share', '=', False)])
+
+    def _check_platform(self):
+        if not self.env.su and not self.env.user.has_group('fleetops.group_fleetops_platform'):
+            raise AccessError("Only the platform team can do this.")
+
+    def _owner_email_pending(self):
+        self._check_platform()
+        return bool(self._owners().filtered('fleetops_email_pending'))
+
+    def _confirm_owner_email(self):
+        self._check_platform()
+        for owner in self._owners().filtered('fleetops_email_pending'):
+            owner._fleetops_set_confirmed()
+            self.sudo().message_post(body="%s confirmed the owner's email address by hand." % self.env.user.name)
 
     def _tell_owners(self, subject, text):
         base = self.env['ir.config_parameter'].sudo().get_param('web.base.url', '')
@@ -141,7 +171,8 @@ class FleetopsSubscription(models.Model):
     def _void_open_invoices(self):
         """Never cancel an invoice while a payment for it is on its way."""
         for invoice in self.sudo().invoice_ids.filtered(lambda i: i.state == 'open'):
-            if invoice.transaction_ids.filtered(lambda t: t.state in ('pending', 'authorized', 'done')):
+            if invoice.transaction_ids.filtered(lambda t: t.state in ('pending', 'authorized', 'done')
+                                                or (t.operation == 'offline' and t.state == 'draft')):
                 raise UserError("A payment for %s is being processed. Please wait until it is finished." % invoice.name)
             invoice.state = 'void'
 
@@ -162,7 +193,7 @@ class FleetopsSubscription(models.Model):
         end = self._next_end(start)
         invoice.write({'period_start': start, 'period_end': end})
         values = {'plan_id': invoice.plan_id.id, 'date_end': end, 'state': 'active', 'cancel_at_end': False,
-                  'ever_paid': self.ever_paid or invoice.amount > 0}
+                  'ever_paid': self.ever_paid or invoice.amount > 0, 'auto_tries': 0, 'auto_next_date': False}
         if self.next_plan_id == invoice.plan_id or invoice.kind == 'upgrade':
             values['next_plan_id'] = False
         self.write(values)
@@ -222,10 +253,106 @@ class FleetopsSubscription(models.Model):
             rec._void_open_invoices()
         rec.cancel_at_end = bool(stop)
 
+    # ---------------- automatic payment ----------------
+    def _auto_pay_start(self, token, user):
+        """The owner ticked the box on the payment page, and the payment with that card went through."""
+        self.ensure_one()
+        # Providers send the last digits only. If one ever sends more, it is not kept.
+        if len(token.payment_details or '') > 4:
+            token.sudo().payment_details = token.payment_details[-4:]
+        self.sudo().write({'auto_pay': True, 'payment_token_id': token.id, 'auto_pay_by': user.id,
+                           'auto_pay_since': fields.Datetime.now(), 'auto_tries': 0, 'auto_next_date': False})
+
+    def set_auto_pay(self, on):
+        self._check_owner()
+        rec = self.sudo()
+        if on and not rec.payment_token_id.active:
+            raise UserError("There is no saved card. Tick the box for automatic payment the next time you pay.")
+        rec.write({'auto_pay': bool(on), 'auto_tries': 0, 'auto_next_date': False})
+        if on:
+            rec.write({'auto_pay_since': fields.Datetime.now(), 'auto_pay_by': self.env.user.id})
+
+    def forget_card(self):
+        self._check_owner()
+        rec = self.sudo()
+        token = rec.payment_token_id
+        rec.write({'auto_pay': False, 'payment_token_id': False})
+        if token.active:
+            token.active = False   # this also tells the provider, where the provider supports it
+
+    def _auto_pay_commit(self):
+        """Money cannot be rolled back, so what we know about a payment is saved before and after it."""
+        if not modules.module.current_test:
+            self.env.cr.commit()
+
+    def _auto_pay_failed(self, invoice, today, reason):
+        self.ensure_one()
+        tries = self.auto_tries + 1
+        if tries <= len(AUTO_PAY_RETRY_DAYS) and self.payment_token_id.active:
+            again = today + timedelta(days=AUTO_PAY_RETRY_DAYS[tries - 1])
+            self.write({'auto_tries': tries, 'auto_next_date': again})
+            text = 'We could not take the payment of %s for %s. We try again on %s. You can also pay by hand.' % (
+                invoice.currency_id.format(invoice.amount), invoice.name, again)
+        else:
+            self.write({'auto_pay': False, 'auto_tries': 0, 'auto_next_date': False})
+            text = 'We could not take the payment of %s for %s, so automatic payment is now switched off. Please pay by hand.' % (
+                invoice.currency_id.format(invoice.amount), invoice.name)
+        self.message_post(body='Automatic payment of %s failed: %s' % (invoice.name, reason or 'no reason given'))
+        self._tell_owners('Your payment did not go through', text)
+
+    def _auto_pay_run(self, today):
+        """Pay the open invoice with the saved card, from the last paid day on. At most one payment is ever under way."""
+        self.ensure_one()
+        invoice = self._open_invoice()
+        # An upgrade is only paid by hand: the owner may have changed their mind on the payment page.
+        if (not self.auto_pay or self.cancel_at_end or not invoice or invoice.kind != 'renewal' or not invoice._due()
+                or today < max(invoice.due_date, self.auto_next_date or invoice.due_date)):
+            return
+        if invoice.transaction_ids.filtered(lambda t: t.state == 'pending'):
+            return
+        failed = invoice.transaction_ids.filtered(
+            lambda t: t.operation == 'offline' and t.state in ('error', 'cancel') and t.create_date >= self.auto_pay_since)
+        if len(failed) > self.auto_tries:   # refused some time after we asked
+            return self._auto_pay_failed(invoice, today, failed.sorted('id')[-1:].state_message)
+        token = self.payment_token_id
+        provider = token.provider_id
+        if not token.active or provider.state == 'disabled':
+            return self._auto_pay_failed(invoice, today, 'the card or the payment provider is no longer available')
+        Transaction = self.env['payment.transaction'].sudo()
+        tx = Transaction.create({
+            'provider_id': provider.id, 'payment_method_id': token.payment_method_id.id, 'token_id': token.id,
+            'reference': Transaction._compute_reference(provider.code, prefix=invoice.name),
+            'amount': invoice.amount, 'currency_id': invoice.currency_id.id, 'partner_id': token.partner_id.id,
+            'operation': 'offline', 'fleetops_invoice_id': invoice.id})
+        self._auto_pay_commit()
+        try:
+            tx._charge_with_token()
+        except Exception:
+            # The provider may or may not have taken the money. The payment stays open, so nothing is taken twice.
+            _logger.exception('Automatic payment %s has an unknown result', tx.reference)
+            self.message_post(body='The result of the automatic payment %s is not known. Please check it with the payment provider.' % tx.reference)
+            self._auto_pay_commit()
+            return
+        self._auto_pay_commit()
+        if tx.state == 'done':
+            tx._post_process()
+            self._tell_owners('Thank you for your payment', '%s for %s was paid automatically with your saved card.' % (
+                invoice.currency_id.format(invoice.amount), invoice.name))
+        elif tx.state in ('error', 'cancel'):
+            self._auto_pay_failed(invoice, today, tx.state_message)
+        self._auto_pay_commit()
+
     # ---------------- every day ----------------
     @api.model
     def _cron_daily(self, today=None):
         today = today or fields.Date.context_today(self)
+        for rec in self.sudo().search([('auto_pay', '=', True), ('state', '!=', 'cancelled')]):
+            try:
+                rec._auto_pay_run(today)
+            except Exception:
+                _logger.exception('Automatic payment failed for company %s', rec.company_id.id)
+                if not modules.module.current_test:
+                    self.env.cr.rollback()
         for rec in self.sudo().search([('state', '!=', 'cancelled')]):
             try:
                 with self.env.cr.savepoint():
@@ -243,12 +370,19 @@ class FleetopsSubscription(models.Model):
                 self._tell_owners('Your subscription has ended',
                                   'Your data is still there. You can start again at any time.')
             return
+        waiting = self._open_invoice()
+        if (waiting.kind == 'upgrade' and waiting.date < today and left <= RENEWAL_NOTICE_DAYS and waiting._due()
+                and not waiting.transaction_ids.filtered(lambda t: t.state == 'pending')):
+            waiting.state = 'void'   # an upgrade that was never paid must not block the normal monthly invoice
         if left <= RENEWAL_NOTICE_DAYS and self.state in ('trial', 'active') and not self._open_invoice():
             invoice = self._new_invoice(plan)
             if invoice.state == 'paid':
                 return
-            self._tell_owners('Your next invoice is ready', '%s: %s for the %s plan, due on %s.' % (
-                invoice.name, invoice.currency_id.format(invoice.amount), plan.name, invoice.due_date))
+            text = '%s: %s for the %s plan, due on %s.' % (
+                invoice.name, invoice.currency_id.format(invoice.amount), plan.name, invoice.due_date)
+            if self.auto_pay:
+                text += ' It is paid automatically on that day with your saved card, so you do not have to do anything.'
+            self._tell_owners('Your next invoice is ready', text)
         if left >= 0:
             return
         state = 'past_due' if -left <= GRACE_DAYS else 'suspended'
@@ -293,7 +427,9 @@ class FleetopsSubscriptionInvoice(models.Model):
     def _due(self):
         """What can be paid online now. 0 when paid, cancelled, or when money is already on its way."""
         self.ensure_one()
-        on_its_way = self.sudo().transaction_ids.filtered(lambda t: t.state in ('authorized', 'done'))
+        # An automatic payment without a known result also counts: better ask later than take money twice.
+        on_its_way = self.sudo().transaction_ids.filtered(
+            lambda t: t.state in ('authorized', 'done') or (t.operation == 'offline' and t.state in ('draft', 'pending')))
         return 0.0 if self.state != 'open' or on_its_way else self.amount
 
     def _mark_paid(self, transaction=None, note=None):

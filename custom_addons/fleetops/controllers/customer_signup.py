@@ -1,7 +1,7 @@
 from odoo import fields, http
 from odoo.http import request
 
-from .common import account_error, allow_attempt, too_many_attempts
+from .common import account_error, allow_attempt, finish_signup, too_many_attempts
 
 
 class FleetopsCustomerSignup(http.Controller):
@@ -72,4 +72,4 @@ class FleetopsCustomerSignup(http.Controller):
         })
         customer.write({'user_id': user.id})
         invite.write({'state': 'used', 'customer_id': customer.id})
-        return request.redirect('/web/login?redirect=/fleet/my')
+        return finish_signup(user, '/fleet/my')
