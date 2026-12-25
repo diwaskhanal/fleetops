@@ -1,6 +1,6 @@
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
-from odoo.tools import html_escape
+from odoo.tools import format_date, html_escape
 
 REMIND_AT = (30, 7, 0)   # days before the document runs out
 
@@ -69,7 +69,7 @@ class FleetopsDocument(models.Model):
             if step is None or (doc.reminded_at != -1 and step >= doc.reminded_at):
                 continue
             doc.reminded_at = step
-            when = 'ran out on %s' % doc.expiry_date if left < 0 else 'runs out on %s' % doc.expiry_date
+            when = '%s on %s' % ('ran out' if left < 0 else 'runs out', format_date(self.env, doc.expiry_date, date_format='d MMM yyyy'))
             for user in doc.company_id._fleet_managers():
                 doc.activity_schedule('mail.mail_activity_data_todo', date_deadline=max(today, doc.expiry_date),
                                       summary='Document %s' % when, note=html_escape(doc.name), user_id=user.id)

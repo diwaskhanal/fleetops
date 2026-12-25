@@ -30,7 +30,7 @@ class FleetopsTeamBulkInvite(models.TransientModel):
     csv_filename = fields.Char(string='Filename')
     line_ids = fields.One2many('fleetops.team.bulk.invite.line', 'wizard_id', string='Results')
 
-    VALID_ROLES = ('driver', 'manager', 'owner')
+    VALID_ROLES = ('driver', 'marketing', 'manager', 'owner')
 
     def action_import(self):
         self.ensure_one()

@@ -5,10 +5,11 @@ from .common import account_error, allow_attempt, finish_signup, too_many_attemp
 
 ROLE_GROUPS = {
     'driver': 'fleetops.group_fleetops_driver',
+    'marketing': 'fleetops.group_fleetops_marketing',
     'manager': 'fleetops.group_fleetops_manager',
     'owner': 'fleetops.group_fleetops_owner',
 }
-ROLE_LABELS = {'driver': 'Driver', 'manager': 'Fleet Manager', 'owner': 'Company Owner'}
+ROLE_LABELS = {'driver': 'Driver', 'marketing': 'Marketing', 'manager': 'Fleet Manager', 'owner': 'Company Owner'}
 
 
 class FleetopsTeamSignup(http.Controller):

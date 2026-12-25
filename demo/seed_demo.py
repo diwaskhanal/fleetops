@@ -35,6 +35,7 @@ for number, name in enumerate(('Himal Cargo', 'Terai Movers')):
     short = name.split()[0].lower()
     owner = user(company, name.split()[0] + ' Owner', 'owner@%s.test' % short, STAFF, 'fleetops.group_fleetops_owner')
     manager = user(company, name.split()[0] + ' Manager', 'manager@%s.test' % short, STAFF, 'fleetops.group_fleetops_manager')
+    user(company, name.split()[0] + ' Marketing', 'marketing@%s.test' % short, STAFF, 'fleetops.group_fleetops_marketing')
     env['fleetops.subscription']._start_trial(company, env.ref('fleetops.plan_business'))
     env['fleetops.proof.config']._for_company(company).write({'tax_percent': 13, 'online_payment': 'confirmed', 'tracking_mode': 'phone'})
     if provider:
@@ -73,24 +74,31 @@ for number, name in enumerate(('Himal Cargo', 'Terai Movers')):
     env.invalidate_all()
     env['fleetops.vehicle.position'].create({'vehicle_id': vehicles[2].id, 'shipment_id': moving.id, 'lat': 27.81, 'lng': 84.85})
     vehicles[2].write({'last_lat': 27.81, 'last_lng': 84.85, 'last_ping_at': fields.Datetime.now()})
-    for back in (6, 20, 45, 80):
-        done = trip(back, 1, vehicles[back % 2], drivers[0], ('kathmandu', 'pokhara'), 1500)
+    # finished trips of the last months: planned far ahead, then moved back in time
+    routes = (('kathmandu', 'pokhara'), ('birgunj', 'kathmandu'), ('kathmandu', 'butwal'), ('chitwan', 'kathmandu'), ('kathmandu', 'chitwan', 'pokhara'))
+    backs = [6, 20] + [d for d in range(24, 175) if (d * 7) % 11 < 5 - d // 60]
+    for i, back in enumerate(backs):
+        done = trip(400 + 2 * i, 1, vehicles[i % 2], drivers[i % 2], routes[i % 5], (1500, 2600, 900, 3400, 2000)[i % 5])
+        shift = 400 + 2 * i + back
         env.flush_all()
-        env.cr.execute("""UPDATE fleetops_shipment SET status = 'delivered', scheduled_start = scheduled_start - %s * interval '2 day',
-            expected_delivery = expected_delivery - %s * interval '2 day', pod_delivered_at = expected_delivery - %s * interval '2 day' WHERE id = %s""",
-                       [back, back, back, done.id])
+        env.cr.execute("""UPDATE fleetops_shipment SET status = 'delivered', scheduled_start = scheduled_start - %s * interval '1 day',
+            expected_delivery = expected_delivery - %s * interval '1 day', pod_delivered_at = expected_delivery - %s * interval '1 day' WHERE id = %s""",
+                       [shift, shift, shift, done.id])
         env.invalidate_all()
         if back > 6:
             env['fleetops.payment'].create({'shipment_id': done.id, 'amount': done.balance, 'method': 'cash'})
-        env['fleetops.expense'].create({'company_id': company.id, 'vehicle_id': done.vehicle_id.id, 'shipment_id': done.id, 'driver_id': drivers[0].id,
-                                        'category': 'fuel', 'amount': 4200, 'state': 'approved' if back > 6 else 'submitted'})
+        if i % 4 == 0:
+            done._rate((5, 4, 5, 3)[i // 4 % 4], ('On time and friendly.', '', 'Everything arrived in one piece.', 'A bit late, but fine.')[i // 4 % 4])
+        env['fleetops.expense'].create({'company_id': company.id, 'vehicle_id': done.vehicle_id.id, 'shipment_id': done.id, 'driver_id': done.driver_id.id,
+                                        'category': 'fuel', 'amount': 2800 + 350 * (i % 5), 'state': 'approved' if back > 6 else 'submitted'})
     today = fields.Date.context_today(company)
     env['fleetops.document'].create([
         {'company_id': company.id, 'vehicle_id': vehicles[0].id, 'doc_type': 'insurance', 'expiry_date': today + timedelta(days=12)},
         {'company_id': company.id, 'vehicle_id': vehicles[1].id, 'doc_type': 'insurance', 'expiry_date': today + timedelta(days=200)}])
-    env['fleetops.shipment.request'].create({
-        'customer_id': customer.id, 'company_id': company.id, 'vehicle_type': 'van', 'weight': 300, 'distance_km': 146,
-        'origin_id': place['kathmandu'].id, 'destination_id': place['chitwan'].id,
-        'scheduled_start': now + timedelta(days=9), 'expected_delivery': now + timedelta(days=10)})
+    for days, goal, kind, weight, km in ((9, 'chitwan', 'van', 300, 146), (12, 'pokhara', 'truck', 2200, 200), (15, 'butwal', 'truck', 3500, 263)):
+        env['fleetops.shipment.request'].create({
+            'customer_id': customer.id, 'company_id': company.id, 'vehicle_type': kind, 'weight': weight, 'distance_km': km,
+            'origin_id': place['kathmandu'].id, 'destination_id': place[goal].id,
+            'scheduled_start': now + timedelta(days=days), 'expected_delivery': now + timedelta(days=days + 1)})
 env.cr.commit()
 print('Demo data is ready.')

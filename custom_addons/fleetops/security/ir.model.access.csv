@@ -52,3 +52,5 @@ access_fleetops_payment_setup_line_owner,payment.setup.line.owner,model_fleetops
 access_fleetops_message_platform,message.platform,model_fleetops_message,group_fleetops_platform,1,1,0,1
 access_fleetops_loader_manager,loader.manager,model_fleetops_loader,group_fleetops_manager,1,1,1,1
 access_fleetops_loader_driver,loader.driver,model_fleetops_loader,group_fleetops_driver,1,0,0,0
+access_fleetops_customer_marketing,customer.marketing,model_fleetops_customer,group_fleetops_marketing,1,1,1,0
+access_fleetops_customer_invite_marketing,customer.invite.marketing,model_fleetops_customer_invite,group_fleetops_marketing,1,1,1,0

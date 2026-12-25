@@ -26,10 +26,10 @@ $fo-line: #e8e6f0;
 
 .fo-card {
     background: #fff;
-    border-radius: 12px;
+    border-radius: 16px;
     padding: 18px 20px;
-    box-shadow: 0 1px 3px rgba(31, 41, 55, 0.08);
-    border: 1px solid transparent;
+    box-shadow: 0 1px 2px rgba(28, 23, 48, 0.05), 0 6px 20px rgba(28, 23, 48, 0.05);
+    border: 1px solid $fo-line;
     color: inherit;
     text-decoration: none;
     display: block;
@@ -37,9 +37,9 @@ $fo-line: #e8e6f0;
 a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 149, 0.15); color: inherit; }
 .fo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .fo-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 1.5rem; }
-.fo-stat { border-left: 4px solid $fo-primary; }
-.fo-stat .fo-stat-label { color: $fo-muted; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.fo-stat .fo-stat-label { color: $fo-muted; font-size: 0.92rem; }
 .fo-stat .fo-stat-value { font-size: 1.7rem; font-weight: 700; color: $fo-ink; }
+@media (max-width: 576px) { .fo-stats { grid-template-columns: 1fr 1fr; gap: 10px; } .fo-stat { padding: 14px; .fo-stat-value { font-size: 1.25rem; } } }
 .fo-section-title { font-size: 1.1rem; font-weight: 700; margin: 1.8rem 0 0.9rem; color: $fo-ink; }
 
 .fo-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

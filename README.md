@@ -34,7 +34,7 @@ docker compose -p fleetops-demo -f docker-compose.demo.yml run --rm -T web odoo 
 docker compose -p fleetops-demo -f docker-compose.demo.yml up -d
 ```
 
-Accounts: `owner@himal.test`, `manager@himal.test`, `driver@himal.test`, `customer@himal.test` (the same with `terai`),
+Accounts: `owner@himal.test`, `manager@himal.test`, `marketing@himal.test`, `driver@himal.test`, `customer@himal.test` (the same with `terai`),
 and `platform@demo.test`. The password is at the top of `demo/seed_demo.py`.
 Remove the demo and its data with `docker compose -p fleetops-demo -f docker-compose.demo.yml down -v`.
 

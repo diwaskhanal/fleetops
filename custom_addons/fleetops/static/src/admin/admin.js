@@ -21,7 +21,124 @@ function forgetDistance(row) {
     }
 }
 
+/** A small message in the corner. Good news leaves by itself, a problem stays until it is closed. */
+function toast(kind, text) {
+    const box = document.querySelector("[data-foa-toasts]");
+    if (!box) {
+        return;
+    }
+    const el = document.createElement("div");
+    el.className = `foa-toast foa-toast-${kind}`;
+    el.setAttribute("role", kind === "danger" ? "alert" : "status");
+    const span = document.createElement("span");
+    span.textContent = text;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.dataset.foaToastClose = "1";
+    close.setAttribute("aria-label", "Close");
+    close.textContent = "×";
+    el.append(span, close);
+    box.append(el);
+    leaveSoon(el);
+}
+
+function leaveSoon(el) {
+    if (!el.classList.contains("foa-toast-danger")) {
+        setTimeout(() => hideToast(el), 5000);
+    }
+}
+
+function hideToast(el) {
+    el.classList.add("foa-toast-gone");
+    setTimeout(() => el.remove(), 300);
+}
+
+/** Asks one question in the style of the page. The answer button says what will happen. */
+function askFirst(question, answer, danger) {
+    return new Promise((resolve) => {
+        const box = document.createElement("dialog");
+        box.className = "fo-dialog foa-ask foa-ask-small";
+        const text = document.createElement("p");
+        text.textContent = question;
+        const end = document.createElement("div");
+        end.className = "foa-ask-end";
+        const [no, yes] = [document.createElement("button"), document.createElement("button")];
+        no.type = yes.type = "button";
+        no.className = "btn btn-light";
+        no.textContent = "Back";
+        yes.className = danger ? "btn btn-danger" : "btn btn-primary";
+        yes.textContent = answer;
+        no.addEventListener("click", () => box.close("no"));
+        yes.addEventListener("click", () => box.close("yes"));
+        box.addEventListener("close", () => {
+            box.remove();
+            resolve(box.returnValue === "yes");
+        });
+        end.append(no, yes);
+        box.append(text, end);
+        document.body.append(box);
+        box.showModal();
+        no.focus();
+    });
+}
+
+/** Approve and the like, without leaving the page. */
+async function answerInPlace(form, button) {
+    const card = form.closest("[data-foa-decide]");
+    card.classList.add("foa-busy");
+    let result;
+    try {
+        const data = new FormData(form);
+        data.set("inline", "1");
+        const response = await fetch(form.action, { method: "POST", body: data, credentials: "same-origin" });
+        result = response.ok && (response.headers.get("content-type") || "").includes("json") ? await response.json() : null;
+    } catch {
+        result = null;
+    }
+    card.classList.remove("foa-busy");
+    if (!result) {
+        toast("danger", "This did not work. Load the page again and check what was saved.");
+        return;
+    }
+    toast(result.ok ? "success" : "danger", result.text);
+    if (!result.ok) {
+        button.disabled = false;
+        return;
+    }
+    form.closest("dialog")?.close();
+    for (const el of document.querySelectorAll("[data-foa-waiting]")) {
+        el.textContent = result.waiting;
+        el.hidden = !result.waiting;
+    }
+    for (const el of document.querySelectorAll("[data-foa-count]")) {
+        const count = result.counts?.[el.dataset.foaCount] || 0;
+        el.textContent = count;
+        el.hidden = !count;
+    }
+    const list = card.closest("[data-foa-decisions]");
+    card.classList.add("foa-decided");
+    setTimeout(() => {
+        card.remove();
+        if (list && !list.querySelector("[data-foa-decide]")) {
+            list.querySelector(".foa-done").hidden = false;
+        }
+    }, 350);
+}
+
 document.addEventListener("click", async (ev) => {
+    const gone = closest(ev, "toast-close");
+    if (gone) {
+        hideToast(gone.closest(".foa-toast"));
+        return;
+    }
+    // a click next to a dialog closes it
+    if (ev.target.matches?.("dialog.fo-dialog[open]") && ev.detail) {
+        const r = ev.target.getBoundingClientRect();
+        if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) {
+            ev.target.close();
+            return;
+        }
+    }
     const menu = closest(ev, "menu");
     if (menu) {
         const shell = document.querySelector(".foa-shell");
@@ -122,9 +239,25 @@ document.addEventListener("change", (ev) => {
 });
 
 document.addEventListener("submit", (ev) => {
-    const question = ev.target.dataset.foaConfirm;
-    if (question && !window.confirm(question)) {
+    const form = ev.target;
+    const question = form.dataset.foaConfirm;
+    if (question && !form.dataset.foaSure) {
         ev.preventDefault();
+        const sender = ev.submitter;
+        askFirst(question, (sender && sender.textContent.trim()) || "Yes", !sender || /danger/.test(sender.className)).then((sure) => {
+            if (sure) {
+                form.dataset.foaSure = "1";
+                form.requestSubmit(sender);
+                delete form.dataset.foaSure;
+            }
+        });
+        return;
+    }
+    if (form.method === "post" && form.closest("[data-foa-decide]")) {
+        ev.preventDefault();
+        const sender = ev.submitter || form.querySelector("[type=submit]");
+        sender.disabled = true;
+        answerInPlace(form, sender).finally(() => (sender.disabled = false));
         return;
     }
     // A second click must not send the same thing twice.
@@ -178,7 +311,7 @@ function liveMap(el) {
         const v = vehicles.find((x) => x.id === chosen);
         map.setLines(v ? [{ points: v.line }] : []);
         map.setMarkers(vehicles.map((x) => ({ key: x.id, glide: 6000, lat: x.lat, lng: x.lng, title: `${x.name}, ${seen(x)}`, cls: x.minutes <= 10 ? "fo-pin-vehicle" : "fo-pin-old", onClick: () => select(x) })));
-        list.replaceChildren(...vehicles.map((x) => {
+        list?.replaceChildren(...vehicles.map((x) => {
             const button = document.createElement("button");
             button.type = "button";
             const name = document.createElement("strong");
@@ -195,7 +328,7 @@ function liveMap(el) {
             }
             return button;
         }));
-        if (!vehicles.length) {
+        if (list && !vehicles.length) {
             const p = document.createElement("p");
             p.textContent = "No vehicle has sent its position yet.";
             list.append(p);
@@ -219,6 +352,11 @@ function liveMap(el) {
 }
 
 function init() {
+    document.querySelectorAll(".foa-toast").forEach(leaveSoon);
+    const here = document.querySelector(".foa-menu .foa-link.active");
+    if (here && here.offsetTop + 60 > here.closest(".foa-menu").clientHeight) {
+        here.closest(".foa-menu").scrollTop = here.offsetTop - 200;
+    }
     document.querySelectorAll("[data-foa-pick]").forEach(pickPlace);
     document.querySelectorAll("[data-foa-live]").forEach(liveMap);
     showOnly(document);

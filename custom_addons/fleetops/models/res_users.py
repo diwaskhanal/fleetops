@@ -10,6 +10,7 @@ CONFIRM_HOURS = 48
 
 ROLE_GROUPS = {
     'driver': 'fleetops.group_fleetops_driver',
+    'marketing': 'fleetops.group_fleetops_marketing',
     'manager': 'fleetops.group_fleetops_manager',
     'owner': 'fleetops.group_fleetops_owner',
 }
@@ -23,6 +24,7 @@ class ResUsers(models.Model):
 
     fleetops_role = fields.Selection([
         ('driver', 'Driver'),
+        ('marketing', 'Marketing'),
         ('manager', 'Fleet Manager'),
         ('owner', 'Company Owner'),
         ('customer', 'Customer'),
@@ -99,7 +101,7 @@ class ResUsers(models.Model):
     def _get_fleetops_role(self):
         self.ensure_one()
         groups = self.sudo().group_ids
-        for role in ('owner', 'manager', 'driver'):
+        for role in ('owner', 'manager', 'marketing', 'driver'):
             if self.env.ref(ROLE_GROUPS[role]) in groups:
                 return role
         return 'customer' if self.share else False
@@ -127,7 +129,7 @@ class ResUsers(models.Model):
                     continue
                 raise UserError("Customers can't be given a staff role. Staff accounts are created with Invite Member.")
             if role == 'customer':
-                raise UserError("Customer is not a staff role. Pick Driver, Fleet Manager or Company Owner.")
+                raise UserError("Customer is not a staff role. Pick Driver, Marketing, Fleet Manager or Company Owner.")
             commands = [(3, g.id) for g in groups.values()]
             if role:
                 commands.append((4, groups[role].id))

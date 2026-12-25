@@ -13,7 +13,7 @@ class FleetopsLogin(Website):
             user = request.env['res.users'].sudo().browse(uid)
             if user.has_group('fleetops.group_fleetops_driver_only'):
                 redirect = '/fleet/driver'
-            elif has_role(user, 'manager'):
+            elif has_role(user, 'manager') or has_role(user, 'marketing'):
                 redirect = '/fleet/admin'
             elif has_role(user, 'platform'):
                 redirect = '/fleet/platform'

@@ -40,7 +40,7 @@ class FleetopsDriverApp(http.Controller):
             return request.render('fleetops.driver_no_profile')
         env = request.env
         Shipment, Stop = env['fleetops.shipment'].sudo(), env['fleetops.stop'].sudo()
-        today = fields.Date.today()
+        today = fields.Date.context_today(request.env.user)
         month_start = datetime(today.year, today.month, 1)
         mine = [('driver_id', '=', driver.id)]
         active = Shipment.search(mine + [('status', 'in', ('confirmed', 'in_transit'))], order='scheduled_start asc')

@@ -33,6 +33,7 @@ class FleetopsCommon(TransactionCase):
         data.owner = cls._make_user(company, low + '_owner', [staff, 'fleetops.group_fleetops_owner'])
         data.manager = cls._make_user(company, low + '_manager', [staff, 'fleetops.group_fleetops_manager'])
         data.driver_user = cls._make_user(company, low + '_driver', [staff, 'fleetops.group_fleetops_driver'])
+        data.marketing = cls._make_user(company, low + '_marketing', [staff, 'fleetops.group_fleetops_marketing'])
         data.portal = cls._make_user(company, low + '_customer', ['base.group_portal'])
         data.vehicle = env['fleetops.vehicle'].create({
             'name': name + ' Truck', 'license_plate': name + '-1', 'vehicle_type': 'truck', 'max_weight_capacity': 3000,

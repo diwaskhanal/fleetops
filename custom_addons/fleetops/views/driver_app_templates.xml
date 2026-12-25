@@ -36,7 +36,7 @@
                 <div class="fo-head">
                     <div>
                         <h1>Hello, <t t-esc="driver.name"/></h1>
-                        <p class="fo-sub"><t t-esc="today" t-options="{'widget': 'date'}"/></p>
+                        <p class="fo-sub"><t t-esc="today" t-options="{'widget': 'date', 'format': 'EEEE, d MMMM'}"/></p>
                     </div>
                 </div>
 
@@ -51,15 +51,6 @@
                     <a t-foreach="decided" t-as="d" t-attf-href="/fleet/driver/trip/#{d.shipment_id.id}" class="d-block py-1">
                         Your manager replied about <t t-esc="d.display_name"/><t t-if="d.decision_note">: <t t-esc="d.decision_note"/></t>
                     </a>
-                </div>
-
-                <div class="fo-stats">
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Active trips</div><div class="fo-stat-value"><t t-esc="n_active"/></div></div>
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Trips delivered this month</div><div class="fo-stat-value"><t t-esc="n_delivered"/></div></div>
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Stops completed this month</div><div class="fo-stat-value"><t t-esc="n_stops"/></div></div>
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Km driven this month</div><div class="fo-stat-value"><t t-esc="km_month"/></div></div>
-                    <div class="fo-card fo-stat" t-if="results['trips']"><div class="fo-stat-label">On time, last 12 months</div><div class="fo-stat-value"><t t-esc="results['on_time']"/>%</div></div>
-                    <div class="fo-card fo-stat" t-if="results['rating']"><div class="fo-stat-label">Rating from customers</div><div class="fo-stat-value"><t t-esc="results['rating']"/> of 5</div></div>
                 </div>
 
                 <div class="fo-section-title">My trips</div>
@@ -77,6 +68,15 @@
                             <span t-if="trip.scheduled_start"><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </div>
                     </a>
+                </div>
+
+                <div class="fo-section-title">My results</div>
+                <div class="fo-stats">
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Delivered this month</div><div class="fo-stat-value"><t t-esc="n_delivered"/></div></div>
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Stops this month</div><div class="fo-stat-value"><t t-esc="n_stops"/></div></div>
+                    <div class="fo-card fo-stat"><div class="fo-stat-label">Km this month</div><div class="fo-stat-value"><t t-esc="km_month"/></div></div>
+                    <div class="fo-card fo-stat" t-if="results['trips']"><div class="fo-stat-label">On time, last 12 months</div><div class="fo-stat-value"><t t-esc="results['on_time']"/>%</div></div>
+                    <div class="fo-card fo-stat" t-if="results['rating']"><div class="fo-stat-label">Rating from customers</div><div class="fo-stat-value"><t t-esc="results['rating']"/> of 5</div></div>
                 </div>
 
                 <t t-if="reminders">

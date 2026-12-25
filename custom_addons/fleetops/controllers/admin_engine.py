@@ -54,6 +54,7 @@ class Section:
         self.icon = kw.pop('icon', 'fa-circle-o')
         self.menu = kw.pop('menu', '')             # heading in the menu; '' is hidden, 'top' has no heading
         self.role = kw.pop('role', 'manager')
+        self.also = kw.pop('also', ())             # other roles that may use it, each with its own access rules
         self.intro = kw.pop('intro', '')
         self.empty = kw.pop('empty', 'Nothing here yet.')
         self.domain = kw.pop('domain', lambda env: [])
@@ -99,6 +100,12 @@ def user_zone():
     return name if name in pytz.all_timezones_set else 'UTC'
 
 
+# What a one-click answer says when the action has no message of its own
+SAID = {'approve': 'Approved.', 'reject': 'Rejected.', 'reassign': 'The vehicle is out of service.', 'override': 'The trip may go.',
+        'wait': 'The driver is told to wait there.', 'retry': 'The driver is told to come back later.',
+        'skip': 'The driver is told to skip this stop.', 'return': 'The driver is told to bring the cargo back.'}
+
+
 def show(rec, name):
     """A value as text, the same everywhere."""
     field, value = rec._fields[name], rec[name]
@@ -118,7 +125,7 @@ def show(rec, name):
     if field.type in ('many2many', 'one2many'):
         return ', '.join(value.sudo().mapped('display_name'))
     if field.type == 'date':
-        return format_date(rec.env, value)
+        return format_date(rec.env, value, date_format='d MMM yyyy')
     if field.type == 'datetime':
         this_year = value.year == fields.Datetime.now().year
         return format_datetime(rec.env, value, tz=user_zone(), dt_format='d MMM, h:mm a' if this_year else 'd MMM yyyy, h:mm a')
@@ -215,7 +222,11 @@ class Engine:
 
     def _section(self, key):
         section = self.sections.get(key)
-        return section if section and has_role(request.env.user, section.role) else None
+        return section if section and self._for_me(section) else None
+
+    def _for_me(self, section):
+        user = request.env.user
+        return has_role(user, section.role) or any(has_role(user, role) for role in section.also)
 
     def _model(self, section):
         return request.env[section.model].with_context(**section.context)
@@ -243,14 +254,14 @@ class Engine:
         user = request.env.user
         menu = []
         for section in self.sections.values():
-            if not section.menu or not has_role(user, section.role):
+            if not section.menu or not self._for_me(section):
                 continue
             if not menu or menu[-1]['title'] != section.menu:
                 menu.append({'title': section.menu, 'items': []})
             menu[-1]['items'].append({'key': section.key, 'label': section.label, 'icon': section.icon,
                                       'url': '%s/%s' % (self.area, section.key),
                                       'count': section.count(request.env) if section.count else 0})
-        return {'area': self.area, 'menu': menu, 'here': request.httprequest.path, 'user_role': user._get_fleetops_role(),
+        return {'waiting': sum(i['count'] for g in menu for i in g['items']), 'area': self.area, 'menu': menu, 'here': request.httprequest.path, 'user_role': user._get_fleetops_role(),
                 'show': show, 'area_name': self._area_name(), 'pages': self._pages()}
 
     def _area_name(self):
@@ -487,7 +498,7 @@ class Engine:
         for act in section.actions:
             if (act.role and not has_role(request.env.user, act.role)) or (act.when and not act.when(rec)):
                 continue
-            found.append({'key': act.key, 'label': act.label, 'style': act.style, 'confirm': act.confirm,
+            found.append({'uid': '%s_%d_%s' % (section.key, rec.id, act.key), 'key': act.key, 'label': act.label, 'style': act.style, 'confirm': act.confirm,
                           'ask': act.ask(rec) if act.ask else None})
         return found
 
@@ -732,7 +743,14 @@ class Engine:
                 _result, error = self._guard(lambda: rec.message_post(body=text, subtype_xmlid='mail.mt_note'))
                 self._tell(error or 'Note added.', 'danger' if error else 'success')
             return request.redirect('%s/%s/%d' % (self.area, section.key, rec_id))
-        return self._do(section, rec, action, post)
+        done = self._do(section, rec, action, post)
+        if not post.get('inline'):
+            return done
+        # Answered in place: the page stays where it is and only shows the message.
+        kind, text = request.session.pop('fleet_note', None) or ['success', SAID.get(action, 'Done.')]
+        shell = self._shell()
+        return request.make_json_response({'ok': kind == 'success', 'text': text, 'waiting': shell['waiting'],
+                                           'counts': {i['key']: i['count'] for g in shell['menu'] for i in g['items']}})
 
 
 def raw_value(field, value):

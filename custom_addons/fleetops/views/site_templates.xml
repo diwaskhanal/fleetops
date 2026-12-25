@@ -29,7 +29,7 @@
     <!-- the logo is at the top of every page, so it must not wait until the rest is loaded -->
     <template id="site_logo_first" inherit_id="website.option_header_brand_logo" name="Fleet: Logo at once" priority="95">
         <xpath expr="//span[@t-field='website.logo']" position="before">
-            <span t-if="not editable"><img t-att-src="website.image_url(website, 'logo')" width="95" height="40" class="img img-fluid" t-att-alt="website.name"/></span>
+            <span t-if="not editable"><img t-att-src="website.image_url(website, 'logo')" width="95" height="40" loading="eager" class="img img-fluid" t-att-alt="website.name"/></span>
         </xpath>
         <xpath expr="//span[@t-field='website.logo']" position="attributes"><attribute name="t-if">editable</attribute></xpath>
     </template>

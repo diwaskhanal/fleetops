@@ -14,7 +14,7 @@ class FleetopsCustomer(models.Model):
     user_id = fields.Many2one('res.users', string='Linked Login')
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
     shipment_ids = fields.One2many('fleetops.shipment', 'customer_id', string='Shipments')
-    shipment_count = fields.Integer(compute='_compute_shipment_count')
+    shipment_count = fields.Integer(compute='_compute_shipment_count', compute_sudo=True)
 
     def _compute_shipment_count(self):
         for rec in self:

@@ -5,7 +5,7 @@ from .admin_engine import has_role
 
 OFFICE = [
     ('Plan a shipment', 'Open Shipments and choose New shipment. Pick the customer, the times and the stops. Leave vehicle and driver empty and the best free ones are chosen for you. Save, then Confirm.', '/fleet/admin/shipments/new'),
-    ('Approve a booking', 'Customers book online. Open the request and choose Approve. The best vehicle and driver are filled in and you see why. You can choose others.', '/fleet/admin/requests'),
+    ('Approve a booking', 'Customers book online. They wait under Approvals with the best vehicle and driver already chosen. One click on Approve is enough, or choose others.', '/fleet/admin/approvals'),
     ('See where everybody is', 'The live map shows vehicles that share their position. Click one to see its route.', '/fleet/admin/map'),
     ('Solve a delivery problem', 'When a driver cannot deliver, it shows up under Delivery problems. Choose what should happen and the driver sees it at once.', '/fleet/admin/issues'),
     ('Who loaded which boxes', 'Add your loading crew once. Drivers then tick who loaded and count the boxes. You see it on the shipment, and you get a reminder when a count is different.', '/fleet/admin/crew'),
@@ -15,6 +15,11 @@ OFFICE = [
     ('Get paid', 'Every delivered shipment has an invoice. Open it to print it or to record a payment. Customers can also pay online if you switch that on.', '/fleet/admin/invoices'),
     ('See how business is going', 'Reports show money, deliveries, drivers and fuel. Use Print to put a page on paper or save it as a PDF.', '/fleet/admin/reports'),
     ('Change prices', 'Set fuel price, day and hour rates, tax and discounts under Settings.', '/fleet/admin/settings/prices'),
+]
+MARKETING = [
+    ('Invite a customer', 'Open the customer and choose Make an invitation link. Copy the link and send it. The customer can then book online.', '/fleet/admin/customers'),
+    ('See what customers think', 'Ratings shows the stars and words customers gave after a delivery.', '/fleet/admin/reports?view=ratings'),
+    ('See how deliveries go', 'Deliveries shows the busiest routes, the best customers and how many trips were on time.', '/fleet/admin/reports?view=deliveries'),
 ]
 OWNER = [('Invite your team', 'Send an invitation to managers and drivers under Team. They choose their own password.', '/fleet/admin/team')]
 DRIVER = [
@@ -36,7 +41,7 @@ class FleetopsHelp(http.Controller):
     @http.route('/fleet/help', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def help(self, **kw):
         user = request.env.user
-        if has_role(user, 'manager'):
+        if has_role(user, 'manager') or has_role(user, 'marketing'):
             return request.redirect('/fleet/admin/help')
         driver = has_role(user, 'driver')
         return request.render('fleetops.help_page', {'topics': DRIVER if driver else CUSTOMER, 'nav': 'fleetops.driver_nav' if driver else 'fleetops.portal_nav_strip'})

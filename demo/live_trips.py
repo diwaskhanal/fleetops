@@ -143,7 +143,7 @@ class Truck:
             env['fleetops.payment'].create({'shipment_id': trip.id, 'amount': trip.balance, 'method': 'cash'})
         self.names = tuple(self.names[::-1])     # the next trip goes back
         self.trip = None
-        self.wait_until = time.time() + random.randint(30, 90) + 2 * self.trips   # trips become rarer when the demo stays on for days
+        self.wait_until = time.time() + random.randint(30, 90) + 5 * self.trips   # trips become rarer when the demo stays on for days
 
     def tick(self):
         now = time.time()

@@ -14,6 +14,7 @@ class FleetopsTeamInvitation(models.Model):
     email = fields.Char(string='Invitee Email', required=True, help='The invitee must sign up with this email.')
     fleetops_role = fields.Selection([
         ('driver', 'Driver'),
+        ('marketing', 'Marketing'),
         ('manager', 'Fleet Manager'),
         ('owner', 'Company Owner'),
     ], string='Role', required=True, default='driver')

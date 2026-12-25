@@ -81,6 +81,8 @@ class ResUsers(models.Model):
                       ('Book a delivery', '/fleet/my/requests/new', 'fa-plus-circle', 'See the price before you send it.', ())]
         elif role == 'driver':
             links.append(('My trips', '/fleet/driver', 'fa-truck', 'Your next trip and stops.', ()))
+        elif role == 'marketing':
+            links.append(('Marketing pages', '/fleet/admin', 'fa-users', 'Customers, ratings and results.', ()))
         elif role in ('manager', 'owner'):
             links.append(('Fleet pages', '/fleet/admin', 'fa-truck', 'Shipments, vehicles and people.', ()))
         elif role == 'platform' or self.has_group('fleetops.group_fleetops_platform'):

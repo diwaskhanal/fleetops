@@ -37,7 +37,7 @@
         <field name="url">/fleet/admin</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">22</field>
-        <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_manager')])]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_manager'), ref('fleetops.group_fleetops_marketing')])]"/>
     </record>
     <record id="website_menu_platform" model="website.menu">
         <field name="name">Platform</field>

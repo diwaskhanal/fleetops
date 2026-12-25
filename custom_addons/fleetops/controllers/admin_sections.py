@@ -79,7 +79,9 @@ def approve(rec, answers):
     rec.action_approve()   # explains when nothing is free
     wizard = rec.env['fleetops.shipment.request.approve'].create({
         'request_id': rec.id, 'vehicle_id': int(answers['vehicle']), 'driver_id': int(answers['driver'])})
-    return wizard.action_confirm()
+    result = wizard.action_confirm()
+    rec.shipment_id.action_confirm()   # one yes is enough: the driver sees the trip at once
+    return result
 
 
 def ask_approve(rec):
@@ -362,7 +364,7 @@ costs = Section(
 
 # ---------------- people ----------------
 customers = Section(
-    'customers', 'Customers', 'fleetops.customer', ['name', 'phone', 'email', 'shipment_count', 'user_id'], icon='fa-users', menu='People', domain=own,
+    'customers', 'Customers', 'fleetops.customer', ['name', 'phone', 'email', 'shipment_count', 'user_id'], icon='fa-users', menu='People', also=('marketing',), domain=own,
     order='name', search=['name', 'phone', 'email'], form=[('Customer', ['name', 'phone', 'email', 'address', 'user_id'], None)],
     locked=lambda r: {'user_id'}, labels={'user_id': 'Signs in as', 'shipment_count': 'Shipments'}, history=True, extra='fleetops.admin_customer_extra',
     delete=lambda r: not r.shipment_count and not r.user_id, empty='No customers yet.',
@@ -373,19 +375,19 @@ customers = Section(
 INVITE_BADGE = {'state': {'pending': AMBER, 'used': GREEN}}
 customer_invites = Section(
     'customer-invites', 'Customer invitations', 'fleetops.customer.invite', ['name', 'email', 'expires_at', 'state'], one='Invitation', icon='fa-envelope-o',
-    menu='People', domain=own, order='create_date desc', search=['name', 'email'], form=[('Invitation', ['name', 'email', 'expires_at'], None)],
+    menu='People', also=('marketing',), domain=own, order='create_date desc', search=['name', 'email'], form=[('Invitation', ['name', 'email', 'expires_at'], None)],
     locked=lambda r: bool(r.id), extra='fleetops.admin_link_extra', title=lambda r: 'Invitation for %s' % (r.name or r.email or 'a customer'),
     delete=lambda r: r.state == 'pending', badges=INVITE_BADGE, export=False, empty='No invitations yet.',
     intro='A customer opens the link, chooses a password and can then book online.')
 
 team = Section(
     'team', 'Team', 'res.users', ['name', 'login', 'fleetops_role', 'active'], one='Team member', icon='fa-user-circle-o', menu='People', role='owner', create=False,
-    domain=lambda env: [('share', '=', False), ('company_ids', 'in', env.company.id), ('fleetops_role', 'in', ('owner', 'manager', 'driver')),
+    domain=lambda env: [('share', '=', False), ('company_ids', 'in', env.company.id), ('fleetops_role', 'in', ('owner', 'manager', 'marketing', 'driver')),
                         ('id', 'not in', [env.ref('base.user_root').id, env.ref('base.user_admin').id])],
     context={'active_test': False}, order='name', search=['name', 'login'], export=False,
     form=[('Person', ['name', 'login', 'fleetops_role', 'active'], None)], locked=lambda r: {'name', 'login'},
     labels={'login': 'Email', 'fleetops_role': 'Role', 'active': 'Can sign in'}, hidden_options={'fleetops_role': {'customer'}},
-    intro='Managers run the daily work. Only owners see this page, the subscription and the payment settings.', empty='No team members yet.')
+    intro='Managers run the daily work. Marketing sees customers, ratings and delivery results, but no money. Drivers see only their own trips. Only owners see this page, the subscription and the payment settings.', empty='No team members yet.')
 
 team_invites = Section(
     'team-invites', 'Team invitations', 'fleetops.team.invitation', ['name', 'email', 'fleetops_role', 'expires_at', 'state'], one='Invitation',
