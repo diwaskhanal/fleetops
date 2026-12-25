@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_plan_form" model="ir.ui.view">
+        <field name="name">fleetops.plan.form</field>
+        <field name="model">fleetops.plan</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="e.g. Business"/></h1>
+                        <field name="tagline" placeholder="One line for the price page"/>
+                    </div>
+                    <group>
+                        <group string="Price">
+                            <field name="monthly_price"/>
+                            <field name="currency_id"/>
+                            <field name="trial_days"/>
+                            <field name="public"/>
+                            <field name="highlight"/>
+                        </group>
+                        <group string="Limits (0 = no limit)">
+                            <field name="max_vehicles"/>
+                            <field name="max_drivers"/>
+                            <field name="max_shipments"/>
+                        </group>
+                        <group string="Included">
+                            <field name="has_online_payments"/>
+                            <field name="has_tracking"/>
+                            <field name="has_sms"/>
+                            <field name="has_route_planning"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">A new price counts from the next invoice of each company. Invoices that already exist do not change.</p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_fleetops_plan_list" model="ir.ui.view">
+        <field name="name">fleetops.plan.list</field>
+        <field name="model">fleetops.plan</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="monthly_price"/>
+                <field name="max_vehicles"/>
+                <field name="max_drivers"/>
+                <field name="max_shipments"/>
+                <field name="public"/>
+                <field name="subscription_count"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_fleetops_plan" model="ir.actions.act_window">
+        <field name="name">Plans</field>
+        <field name="res_model">fleetops.plan</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_fleetops_subscription_form" model="ir.ui.view">
+        <field name="name">fleetops.subscription.form</field>
+        <field name="model">fleetops.subscription</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="subscribe_now" type="object" string="Make next invoice" invisible="state == 'cancelled' or not id"/>
+                    <field name="state" widget="statusbar" statusbar_visible="trial,active,past_due,suspended"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="company_id" readonly="id" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="plan_id" options="{'no_create': True}"/>
+                            <field name="next_plan_id" invisible="not next_plan_id" readonly="1"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="cancel_at_end"/>
+                        </group>
+                        <group string="Used" invisible="not id">
+                            <field name="vehicle_count"/>
+                            <field name="driver_count"/>
+                            <field name="shipment_count"/>
+                        </group>
+                    </group>
+                    <field name="invoice_ids" readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="plan_id"/>
+                            <field name="kind"/>
+                            <field name="due_date"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="amount"/>
+                            <field name="state" widget="badge" decoration-warning="state == 'open'" decoration-success="state == 'paid'"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_fleetops_subscription_list" model="ir.ui.view">
+        <field name="name">fleetops.subscription.list</field>
+        <field name="model">fleetops.subscription</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="company_id"/>
+                <field name="plan_id"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="monthly_price" sum="Per month"/>
+                <field name="date_end"/>
+                <field name="vehicle_count"/>
+                <field name="shipment_count"/>
+                <field name="state" widget="badge" decoration-info="state == 'trial'" decoration-success="state == 'active'" decoration-warning="state == 'past_due'" decoration-danger="state == 'suspended'"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_fleetops_subscription_search" model="ir.ui.view">
+        <field name="name">fleetops.subscription.search</field>
+        <field name="model">fleetops.subscription</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="company_id"/>
+                <field name="plan_id"/>
+                <filter name="trial" string="Free trial" domain="[('state', '=', 'trial')]"/>
+                <filter name="active" string="Active" domain="[('state', '=', 'active')]"/>
+                <filter name="due" string="Payment due or paused" domain="[('state', 'in', ('past_due', 'suspended'))]"/>
+                <filter name="group_plan" string="Plan" context="{'group_by': 'plan_id'}"/>
+                <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_fleetops_subscription" model="ir.actions.act_window">
+        <field name="name">Companies</field>
+        <field name="res_model">fleetops.subscription</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No companies yet</p>
+            <p>Companies appear here when they sign up on the price page.</p>
+        </field>
+    </record>
+
+    <record id="view_fleetops_subscription_invoice_form" model="ir.ui.view">
+        <field name="name">fleetops.subscription.invoice.form</field>
+        <field name="model">fleetops.subscription.invoice</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_mark_paid" type="object" string="Mark as paid" class="oe_highlight" invisible="state != 'open'"
+                            confirm="Has the money arrived? The subscription is extended by one month."/>
+                    <field name="state" widget="statusbar" statusbar_visible="open,paid"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" options="{'no_open': True}"/>
+                            <field name="subscription_id" readonly="1" invisible="1"/>
+                            <field name="plan_id" readonly="1"/>
+                            <field name="kind" readonly="1"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="amount" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="date" readonly="1"/>
+                            <field name="due_date" readonly="1"/>
+                            <field name="period_start"/>
+                            <field name="period_end"/>
+                            <field name="paid_date"/>
+                            <field name="payment_note" readonly="state != 'open'" placeholder="e.g. Bank transfer, reference 123"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_fleetops_subscription_invoice_list" model="ir.ui.view">
+        <field name="name">fleetops.subscription.invoice.list</field>
+        <field name="model">fleetops.subscription.invoice</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="plan_id"/>
+                <field name="date"/>
+                <field name="due_date"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount" sum="Total"/>
+                <field name="state" widget="badge" decoration-warning="state == 'open'" decoration-success="state == 'paid'"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_fleetops_subscription_invoice_search" model="ir.ui.view">
+        <field name="name">fleetops.subscription.invoice.search</field>
+        <field name="model">fleetops.subscription.invoice</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="company_id"/>
+                <filter name="open" string="To pay" domain="[('state', '=', 'open')]"/>
+                <filter name="paid" string="Paid" domain="[('state', '=', 'paid')]"/>
+                <filter name="group_month" string="Month" context="{'group_by': 'date:month'}"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_fleetops_subscription_invoice" model="ir.actions.act_window">
+        <field name="name">Subscription invoices</field>
+        <field name="res_model">fleetops.subscription.invoice</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="action_fleetops_billing_page" model="ir.actions.act_url">
+        <field name="name">Subscription</field>
+        <field name="url">/fleet/billing</field>
+        <field name="target">self</field>
+    </record>
+</odoo>

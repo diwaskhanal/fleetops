@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="website_menu_signup" model="website.menu">
-        <field name="name">Register Your Company</field>
-        <field name="url">/fleet/signup</field>
+        <field name="name">Plans</field>
+        <field name="url">/fleet/pricing</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">15</field>
     </record>

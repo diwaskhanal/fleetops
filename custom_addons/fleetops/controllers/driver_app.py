@@ -8,6 +8,8 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tools import html_escape
 from odoo.http import request
 
+from .common import allow_attempt
+
 _logger = logging.getLogger(__name__)
 MAX_PHOTO = 8 * 1024 * 1024
 
@@ -64,6 +66,70 @@ class FleetopsDriverApp(http.Controller):
             'n_active': len(active), 'n_delivered': len(delivered), 'n_stops': stops_done,
             'km_month': round(sum(delivered.mapped('distance_km')), 1),
         })
+
+    @http.route('/fleet/driver/trip/<int:trip_id>/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def trip_map(self, trip_id, **kw):
+        driver = self._driver()
+        trip = self._trip(driver, trip_id) if driver else None
+        if not trip:
+            return request.not_found()
+        return request.make_json_response(trip._map_data(), headers=[('Cache-Control', 'no-store')])
+
+    @http.route('/fleet/driver/costs', type='http', auth='user', website=True, methods=['GET', 'POST'], csrf=True, sitemap=False)
+    def costs(self, **post):
+        driver = self._driver()
+        if not driver:
+            return request.render('fleetops.driver_no_profile')
+        env = request.env
+        Expense = env['fleetops.expense'].sudo()
+        trips = env['fleetops.shipment'].sudo().search(
+            [('driver_id', '=', driver.id), ('status', 'in', ('confirmed', 'in_transit', 'delivered'))], order='scheduled_start desc', limit=20)
+        vehicles = trips.vehicle_id | driver.vehicle_ids
+        currency = env['fleetops.proof.config']._for_company(driver.company_id).currency_id
+        errors, values = [], {'trip': post.get('trip') or ''}
+        if request.httprequest.method == 'POST':
+            values = post
+            errors = self._save_cost(driver, trips, vehicles, currency, post)
+            if not errors:
+                return request.redirect('/fleet/driver/costs?saved=1')
+        return request.render('fleetops.driver_costs', {
+            'driver': driver, 'trips': trips, 'vehicles': vehicles, 'errors': errors, 'values': values, 'currency': currency,
+            'saved': post.get('saved'), 'categories': Expense._fields['category'].selection,
+            'costs': Expense.search([('driver_id', '=', driver.id)], limit=20)})
+
+    def _save_cost(self, driver, trips, vehicles, currency, post):
+        def number(key):
+            try:
+                value = float(post.get(key) or 0)
+                return value if 0 <= value < 1e9 else -1
+            except ValueError:
+                return -1
+        Expense = request.env['fleetops.expense'].sudo()
+        trip = trips.filtered(lambda t: str(t.id) == post.get('trip'))
+        vehicle = trip.vehicle_id or vehicles.filtered(lambda v: str(v.id) == post.get('vehicle')) or (vehicles if len(vehicles) == 1 else vehicles[:0])
+        amount, litres, odometer = number('amount'), number('litres'), number('odometer')
+        errors = []
+        if not vehicle:
+            errors.append('Choose a trip or a vehicle.')
+        if post.get('category') not in dict(Expense._fields['category'].selection):
+            errors.append('Choose what the cost was for.')
+        if amount <= 0:
+            errors.append('Enter the amount.')
+        if litres < 0 or odometer < 0:
+            errors.append('Please check the numbers.')
+        receipt, upload = False, post.get('receipt')
+        if upload is not None and getattr(upload, 'filename', ''):
+            data = upload.read(MAX_PHOTO + 1)
+            if len(data) > MAX_PHOTO:
+                errors.append('The photo is too large (8 MB maximum).')
+            receipt = base64.b64encode(data)
+        if not errors:
+            Expense.create({
+                'company_id': driver.company_id.id, 'driver_id': driver.id, 'vehicle_id': vehicle.id, 'shipment_id': trip.id,
+                'category': post['category'], 'amount': amount, 'currency_id': currency.id, 'litres': litres,
+                'odometer_km': odometer, 'note': (post.get('note') or '').strip()[:200], 'receipt': receipt,
+                'receipt_filename': 'receipt.jpg' if receipt else False, 'state': 'submitted'})
+        return errors
 
     @http.route('/fleet/driver/history', type='http', auth='user', website=True)
     def history(self, **kw):
@@ -373,6 +439,8 @@ class FleetopsDriverApp(http.Controller):
         if not token or not coords:
             return request.make_json_response({'ok': False}, status=400)
         cfg = request.env['fleetops.proof.config'].sudo().search([('tracker_token', '=', token)], limit=1)
+        if not cfg and not allow_attempt('tracker_key', 30, 60):
+            return request.make_json_response({'ok': False}, status=429)
         if not cfg or cfg.tracking_mode != 'tracker':
             return request.make_json_response({'ok': False}, status=403)
         vehicle = request.env['fleetops.vehicle'].sudo().search(

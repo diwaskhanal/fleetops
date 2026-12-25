@@ -1,25 +1,16 @@
 from odoo import models, fields, api
 from odoo.exceptions import ValidationError
 
-FUEL_PRICE_PER_LITRE = 170.0
-HANDLING_RATE_PER_KG = 1.0
-DISCOUNT_TIERS = [(30, 0.20), (15, 0.15), (7, 0.10), (3, 0.05)]
-
-VEHICLE_TYPE_RATES = {
-    'bike': {'fuel_efficiency': 35.0, 'daily_rate': 1500.0, 'hourly_rate': 150.0},
-    'van': {'fuel_efficiency': 12.0, 'daily_rate': 5000.0, 'hourly_rate': 500.0},
-    'truck': {'fuel_efficiency': 8.0, 'daily_rate': 10000.0, 'hourly_rate': 1000.0},
-}
-
 
 class FleetopsShipmentRequest(models.Model):
     _name = 'fleetops.shipment.request'
     _description = 'Shipment Request'
     _inherit = ['mail.thread', 'fleetops.stop.mixin']
+    _check_company_auto = True
 
     name = fields.Char(string='Reference', required=True, copy=False, readonly=True, default='New')
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
-    customer_id = fields.Many2one('fleetops.customer', string='Customer', required=True, tracking=True)
+    customer_id = fields.Many2one('fleetops.customer', string='Customer', required=True, tracking=True, check_company=True)
     vehicle_type = fields.Selection([
         ('bike', 'Motorcycle'),
         ('van', 'Van'),
@@ -28,12 +19,12 @@ class FleetopsShipmentRequest(models.Model):
     busy_windows_notice = fields.Text(compute='_compute_busy_windows',
         help="Every currently confirmed/in-transit shipment and planned/in-progress maintenance "
              "job for this vehicle type, so you can pick a window that avoids them.")
-    origin_id = fields.Many2one('fleetops.location', string='Origin')
-    destination_id = fields.Many2one('fleetops.location', string='Destination')
+    origin_id = fields.Many2one('fleetops.location', string='Origin', check_company=True)
+    destination_id = fields.Many2one('fleetops.location', string='Destination', check_company=True)
     available_vehicle_ids = fields.Many2many('fleetops.vehicle', compute='_compute_availability',
         string='Available Vehicles')
     preferred_vehicle_id = fields.Many2one(
-        'fleetops.vehicle', string='Preferred Vehicle',
+        'fleetops.vehicle', string='Preferred Vehicle', check_company=True,
         domain="[('id', 'in', available_vehicle_ids)]",
         help="Only vehicles actually free for your chosen window are listed here.")
     min_cargo_capacity = fields.Float(
@@ -47,7 +38,7 @@ class FleetopsShipmentRequest(models.Model):
     scheduled_start = fields.Datetime(string='Book From', default=fields.Datetime.now, required=True, tracking=True)
     expected_delivery = fields.Datetime(string='Book Until', required=True, tracking=True)
     notes = fields.Text()
-    currency_id = fields.Many2one('res.currency', default=lambda self: self.env.ref('base.NPR', raise_if_not_found=False) or self.env.company.currency_id)
+    currency_id = fields.Many2one('res.currency')
     estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id')
     availability_notice = fields.Char(compute='_compute_availability')
     is_available_ok = fields.Boolean(compute='_compute_availability')
@@ -57,6 +48,7 @@ class FleetopsShipmentRequest(models.Model):
         ('rejected', 'Rejected'),
         ('cancelled', 'Cancelled'),
     ], default='submitted', tracking=True)
+    approve_count = fields.Integer(copy=False)  # see fleetops.shipment.request.approve
     shipment_id = fields.Many2one('fleetops.shipment', string='Shipment', readonly=True, copy=False)
 
     @api.depends('scheduled_start', 'expected_delivery')
@@ -83,18 +75,9 @@ class FleetopsShipmentRequest(models.Model):
     @api.depends('vehicle_type', 'weight', 'distance_km', 'booked_days', 'extra_hours')
     def _compute_estimated_cost(self):
         for rec in self:
-            rates = VEHICLE_TYPE_RATES.get(rec.vehicle_type, VEHICLE_TYPE_RATES['truck'])
-            fuel_cost = 0.0
-            if rates['fuel_efficiency'] > 0:
-                fuel_cost = rec.distance_km / rates['fuel_efficiency'] * FUEL_PRICE_PER_LITRE
-            time_charge = rec.booked_days * rates['daily_rate'] + rec.extra_hours * rates['hourly_rate']
-            discount_pct = 0.0
-            for min_days, pct in DISCOUNT_TIERS:
-                if rec.booked_days >= min_days:
-                    discount_pct = pct
-                    break
-            handling = rec.weight * HANDLING_RATE_PER_KG
-            rec.estimated_cost = fuel_cost + time_charge * (1 - discount_pct) + handling
+            cfg = self.env['fleetops.proof.config']._for_company(rec.company_id or self.env.company)
+            rec.estimated_cost = cfg._price_parts(cfg._rates().get(rec.vehicle_type, {}), rec.weight, rec.distance_km,
+                                                  rec.booked_days, rec.extra_hours)['total']
 
     @api.depends('vehicle_type')
     def _compute_busy_windows(self):
@@ -171,6 +154,9 @@ class FleetopsShipmentRequest(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
+            company._fleet_check_active()
+            vals.setdefault('currency_id', self.env['fleetops.proof.config']._for_company(company).currency_id.id)
             if vals.get('name', 'New') == 'New':
                 vals['name'] = self.env['ir.sequence'].next_by_code('fleetops.shipment.request') or 'New'
         return super().create(vals_list)
@@ -185,12 +171,7 @@ class FleetopsShipmentRequest(models.Model):
         ])
         busy_ids = set()
         for v in candidates:
-            if Shipment.search_count([
-                ('vehicle_id', '=', v.id),
-                ('status', 'in', ('confirmed', 'in_transit')),
-                ('scheduled_start', '<', end),
-                '|', ('expected_delivery', '>', start), ('expected_delivery', '=', False),
-            ]):
+            if Shipment.search_count([('vehicle_id', '=', v.id)] + Shipment._busy_domain(start, end)):
                 busy_ids.add(v.id)
                 continue
             if Maintenance.search_count([
@@ -212,12 +193,7 @@ class FleetopsShipmentRequest(models.Model):
         ])
         busy_ids = set()
         for d in candidates:
-            if Shipment.search_count([
-                ('driver_id', '=', d.id),
-                ('status', 'in', ('confirmed', 'in_transit')),
-                ('scheduled_start', '<', end),
-                '|', ('expected_delivery', '>', start), ('expected_delivery', '=', False),
-            ]):
+            if Shipment.search_count([('driver_id', '=', d.id)] + Shipment._busy_domain(start, end)):
                 busy_ids.add(d.id)
         return candidates.filtered(lambda d: d.id not in busy_ids)
 

@@ -1,10 +1,9 @@
+from markupsafe import Markup
+
 from odoo import models, fields, api
 from odoo.exceptions import ValidationError, UserError
 
-FUEL_PRICE_PER_LITRE = 170.0   # NPR
-HANDLING_RATE_PER_KG = 1.0     # NPR
-# (minimum booked days, discount on the time charge), highest tier first
-DISCOUNT_TIERS = [(30, 0.20), (15, 0.15), (7, 0.10), (3, 0.05)]
+MANAGER = 'fleetops.group_fleetops_manager'   # prices and payments are not shown to drivers
 
 CANCEL_REASONS = [
     ('customer_cancelled', 'Customer cancelled the booking'),
@@ -24,7 +23,8 @@ ALLOWED_TRANSITIONS = {
     'cancelled': {'draft'},
 }
 IN_TRANSIT_LOCKED = {'vehicle_id', 'driver_id', 'customer_id', 'origin_id', 'destination_id',
-                     'weight', 'distance_km', 'booked_days', 'extra_hours', 'scheduled_start', 'stop_ids'}
+                     'weight', 'distance_km', 'booked_days', 'extra_hours', 'scheduled_start', 'stop_ids', 'company_id',
+                     'currency_id', 'tax_percent'}
 POD_FIELDS = {'pod_photo', 'pod_photo_filename', 'pod_received_by'}
 CANCEL_FIELDS = {'cancel_reason', 'cancel_note', 'cancelled_by', 'cancelled_at'}
 TECHNICAL_FIELDS = {'message_main_attachment_id', 'message_follower_ids', 'activity_ids', 'message_ids'}
@@ -35,22 +35,28 @@ class FleetopsShipment(models.Model):
     _name = 'fleetops.shipment'
     _description = 'Shipment'
     _inherit = ['mail.thread', 'mail.activity.mixin', 'fleetops.stop.mixin']
+    _check_company_auto = True
 
     name = fields.Char(string='Reference', required=True, copy=False, readonly=True, default='New', tracking=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
     vehicle_id = fields.Many2one(
-        'fleetops.vehicle', string='Vehicle', required=True, tracking=True,
+        'fleetops.vehicle', string='Vehicle', required=True, tracking=True, check_company=True,
         domain="[('status', '=', 'available')]")
     driver_id = fields.Many2one(
-        'fleetops.driver', string='Driver', required=True, tracking=True,
-        domain="[('is_available', '=', True)]")
-    customer_id = fields.Many2one('fleetops.customer', string='Customer', tracking=True)
-    origin_id = fields.Many2one('fleetops.location', string='Origin')
-    destination_id = fields.Many2one('fleetops.location', string='Destination')
+        'fleetops.driver', string='Driver', required=True, tracking=True, check_company=True)
+    customer_id = fields.Many2one('fleetops.customer', string='Customer', tracking=True, check_company=True)
+    origin_id = fields.Many2one('fleetops.location', string='Origin', check_company=True)
+    destination_id = fields.Many2one('fleetops.location', string='Destination', check_company=True)
     weight = fields.Float(string='Cargo Weight (kg)', tracking=True)
     stop_ids = fields.One2many('fleetops.stop', 'shipment_id', string='Stops')
     started_at = fields.Datetime(string='Trip Started', readonly=True, copy=False)
-    currency_id = fields.Many2one('res.currency', default=lambda self: self.env.ref('base.NPR', raise_if_not_found=False) or self.env.company.currency_id)
+    currency_id = fields.Many2one('res.currency')
+    tax_percent = fields.Float(string='Tax (%)', copy=False, groups=MANAGER)
+    tax_amount = fields.Monetary(string='Tax', compute='_compute_final_cost', store=True, currency_field='currency_id', groups=MANAGER)
+    cost_fuel = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id', groups=MANAGER)
+    cost_time = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id', groups=MANAGER)
+    cost_handling = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id', groups=MANAGER)
+    cost_discount = fields.Float(compute='_compute_estimated_cost', store=True, groups=MANAGER)
     distance_km = fields.Float(string='Distance (km)', tracking=True)
     booked_days = fields.Integer(string='Booked Days', compute='_compute_duration', store=True)
     extra_hours = fields.Float(string='Extra Hours', compute='_compute_duration', store=True)
@@ -59,19 +65,18 @@ class FleetopsShipment(models.Model):
     overrun_waived = fields.Boolean(string='Waive late charge', copy=False, tracking=True)
     overrun_waive_reason = fields.Char(string='Reason for waiving', copy=False)
     overrun_charge = fields.Monetary(string='Late Charge', compute='_compute_overrun_charge', store=True,
-                                     currency_field='currency_id')
+                                     currency_field='currency_id', groups=MANAGER)
     final_cost = fields.Monetary(string='Final Cost', compute='_compute_final_cost', store=True,
-                                 currency_field='currency_id')
-    cost_breakdown = fields.Char(compute='_compute_cost_breakdown')
+                                 currency_field='currency_id', groups=MANAGER)
+    cost_breakdown = fields.Char(compute='_compute_cost_breakdown', groups=MANAGER)
     live_seen = fields.Char(compute='_compute_live')
     live_map_url = fields.Char(compute='_compute_live')
-    live_embed_url = fields.Char(compute='_compute_live')
     available_vehicle_ids = fields.Many2many('fleetops.vehicle', compute='_compute_available', string='Free vehicles')
     available_driver_ids = fields.Many2many('fleetops.driver', compute='_compute_available', string='Free drivers')
     availability_notice = fields.Char(compute='_compute_available')
     scheduled_start = fields.Datetime(string='Scheduled Start', default=fields.Datetime.now, tracking=True)
     expected_delivery = fields.Datetime(string='Expected Delivery', tracking=True)
-    estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id')
+    estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id', groups=MANAGER)
     pod_photo = fields.Binary(string='Proof of Delivery Photo', attachment=True)
     pod_photo_filename = fields.Char()
     pod_received_by = fields.Char(string='Received By')
@@ -130,37 +135,35 @@ class FleetopsShipment(models.Model):
             rec.duration_label = ' '.join(parts) or 'Set the schedule'
 
     def _cost_parts(self):
+        """Price of this trip with the vehicle's own rates and the company's current settings."""
         self.ensure_one()
+        cfg = self.env['fleetops.proof.config']._for_company(self.company_id or self.env.company)
         vehicle = self.vehicle_id
-        fuel = 0.0
-        if vehicle.fuel_efficiency > 0:
-            fuel = self.distance_km / vehicle.fuel_efficiency * FUEL_PRICE_PER_LITRE
-        time_charge = self.booked_days * vehicle.daily_rate + self.extra_hours * vehicle.hourly_rate
-        discount = 0.0
-        for min_days, pct in DISCOUNT_TIERS:
-            if self.booked_days >= min_days:
-                discount = pct
-                break
-        handling = self.weight * HANDLING_RATE_PER_KG
-        return {'fuel': fuel, 'time': time_charge, 'discount': discount, 'handling': handling,
-                'total': fuel + time_charge * (1 - discount) + handling}
+        return cfg._price_parts(
+            {'fuel_efficiency': vehicle.fuel_efficiency, 'daily_rate': vehicle.daily_rate, 'hourly_rate': vehicle.hourly_rate},
+            self.weight, self.distance_km, self.booked_days, self.extra_hours)
 
     @api.depends('weight', 'distance_km', 'booked_days', 'extra_hours', 'vehicle_id')
     def _compute_estimated_cost(self):
+        # Every part is stored, so an invoice still adds up after the company changes its prices.
         for rec in self:
-            rec.estimated_cost = rec._cost_parts()['total']
+            p = rec._cost_parts()
+            rec.cost_fuel, rec.cost_time = p['fuel'], p['time']
+            rec.cost_handling, rec.cost_discount = p['handling'], p['discount']
+            rec.estimated_cost = p['total']
 
-    @api.depends('weight', 'distance_km', 'booked_days', 'extra_hours', 'vehicle_id')
+    @api.depends('estimated_cost', 'cost_fuel', 'cost_time', 'cost_handling', 'cost_discount', 'vehicle_id', 'tax_percent')
     def _compute_cost_breakdown(self):
         for rec in self:
             if not rec.vehicle_id:
                 rec.cost_breakdown = 'Pick a vehicle to see the price.'
                 continue
-            p = rec._cost_parts()
-            text = 'Fuel %s + Rental %s' % ('{:,.0f}'.format(p['fuel']), '{:,.0f}'.format(p['time']))
-            if p['discount']:
-                text += ' - %d%% long-booking discount' % round(p['discount'] * 100)
-            text += ' + Handling %s' % '{:,.0f}'.format(p['handling'])
+            text = 'Fuel %s + Rental %s' % ('{:,.0f}'.format(rec.cost_fuel), '{:,.0f}'.format(rec.cost_time))
+            if rec.cost_discount:
+                text += ' - %d%% long-booking discount' % round(rec.cost_discount * 100)
+            text += ' + Handling %s' % '{:,.0f}'.format(rec.cost_handling)
+            if rec.tax_percent:
+                text += '. Tax of %g%% is added on the invoice.' % rec.tax_percent
             rec.cost_breakdown = text
 
     @api.depends('overrun_hours', 'overrun_waived', 'estimated_cost', 'vehicle_id.hourly_rate', 'company_id')
@@ -175,10 +178,12 @@ class FleetopsShipment(models.Model):
             cap = rec.estimated_cost * (cfg.overrun_cap_pct or 0.0) / 100.0
             rec.overrun_charge = min(raw, cap)
 
-    @api.depends('estimated_cost', 'overrun_charge')
+    @api.depends('estimated_cost', 'overrun_charge', 'tax_percent')
     def _compute_final_cost(self):
         for rec in self:
-            rec.final_cost = rec.estimated_cost + rec.overrun_charge
+            net = rec.estimated_cost + rec.overrun_charge
+            rec.tax_amount = net * (rec.tax_percent or 0.0) / 100.0
+            rec.final_cost = net + rec.tax_amount
 
     def _set_overrun(self):
         Config = self.env['fleetops.proof.config']
@@ -268,17 +273,42 @@ class FleetopsShipment(models.Model):
             if rec.status in ('draft', 'confirmed', 'in_transit') and rec.vehicle_id.status == 'maintenance':
                 raise ValidationError(f"{rec.vehicle_id.name} is in maintenance and can't be used for a shipment.")
 
-    @api.constrains('driver_id', 'status')
-    def _check_driver_availability(self):
-        for rec in self:
-            if rec.status in ('confirmed', 'in_transit'):
-                clashing = self.search([
-                    ('driver_id', '=', rec.driver_id.id),
-                    ('status', 'in', ('confirmed', 'in_transit')),
-                    ('id', '!=', rec.id),
-                ])
-                if clashing:
-                    raise ValidationError(f"{rec.driver_id.name} is already assigned to {clashing[0].name}.")
+    @api.model
+    def _busy_domain(self, start, end):
+        """Trips that keep a vehicle or driver busy during this window."""
+        start, end = fields.Datetime.to_datetime(start), fields.Datetime.to_datetime(end)
+        now = fields.Datetime.now()
+        still_going = [('expected_delivery', '>', start)]
+        if start <= now:
+            # A trip that runs late still has the vehicle, even after its planned end.
+            still_going = ['|', ('status', '=', 'in_transit')] + still_going
+        return [('status', 'in', ('confirmed', 'in_transit')), ('scheduled_start', '<', end),
+                '|', ('expected_delivery', '=', False)] + still_going
+
+    def _lock_for_booking(self):
+        """Make simultaneous bookings of one vehicle or driver wait for each other. The second
+        one then fails to update this counter, is retried by Odoo and sees the first booking."""
+        for table, ids in (('fleetops_vehicle', self.vehicle_id.ids), ('fleetops_driver', self.driver_id.ids)):
+            if ids:
+                self.env.cr.execute(
+                    'UPDATE %s SET booking_count = COALESCE(booking_count, 0) + 1 WHERE id IN %%s' % table, [tuple(sorted(ids))])
+
+    @api.constrains('vehicle_id', 'driver_id', 'status', 'scheduled_start', 'expected_delivery')
+    def _check_double_booking(self):
+        active = self.filtered(lambda r: r.status in ('confirmed', 'in_transit'))
+        if not active:
+            return
+        active._lock_for_booking()
+        for rec in active.sudo():
+            start = rec.scheduled_start or fields.Datetime.now()
+            end = rec.expected_delivery or fields.Datetime.add(start, years=10)
+            for field, who in (('vehicle_id', rec.vehicle_id), ('driver_id', rec.driver_id)):
+                mine = [(field, '=', who.id), ('id', '!=', rec.id)]
+                clash = self.sudo().search(mine + self._busy_domain(start, end), limit=1)
+                if not clash and rec.status == 'in_transit':
+                    clash = self.sudo().search(mine + [('status', '=', 'in_transit')], limit=1)
+                if clash:
+                    raise ValidationError("%s is already booked for %s in this time window." % (who.name, clash.name))
 
     @api.constrains('stop_ids')
     def _check_stops(self):
@@ -292,9 +322,18 @@ class FleetopsShipment(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        companies = self.env['res.company'].browse(
+            {vals.get('company_id') or self.env.company.id for vals in vals_list})
+        for company in companies:
+            company._fleet_check_can_add('shipments', sum(
+                1 for v in vals_list if (v.get('company_id') or self.env.company.id) == company.id))
         for vals in vals_list:
             if vals.get('name', 'New') == 'New':
                 vals['name'] = self.env['ir.sequence'].next_by_code('fleetops.shipment') or 'New'
+            cfg = self.env['fleetops.proof.config']._for_company(
+                self.env['res.company'].browse(vals.get('company_id') or self.env.company.id))
+            vals.setdefault('currency_id', cfg.currency_id.id)
+            vals.setdefault('tax_percent', cfg.tax_percent)
         recs = super().create(vals_list)
         recs.filtered(lambda r: r.status == 'confirmed')._ensure_stops()
         return recs
@@ -362,6 +401,8 @@ class FleetopsShipment(models.Model):
                         raise UserError("Drivers may only start transit or mark delivery for their own shipments.")
 
         vals = dict(vals)
+        if {'origin_id', 'destination_id'} & set(vals) and 'route_line' not in vals:
+            vals['route_line'] = False
         if vals.get('status') == 'in_transit' and 'started_at' not in vals:
             vals['started_at'] = fields.Datetime.now()
         if vals.get('status') == 'delivered' and 'pod_delivered_at' not in vals:
@@ -459,14 +500,16 @@ class FleetopsShipment(models.Model):
 
     def get_invoice_data(self):
         self.ensure_one()
-        p = self._cost_parts()
+        late = self.overrun_charge if self.status == 'delivered' else 0.0
+        discount = self.cost_time * self.cost_discount
         return {
             'number': 'INV-' + (self.name or '').replace('SHP-', ''),
             'date': self.pod_delivered_at or self.scheduled_start,
-            'fuel': p['fuel'], 'rental': p['time'], 'discount_pct': round(p['discount'] * 100),
-            'discount_amt': p['time'] * p['discount'], 'handling': p['handling'], 'subtotal': p['total'],
-            'late': self.overrun_charge, 'late_hours': self.overrun_hours,
-            'total': p['total'] + (self.overrun_charge if self.status == 'delivered' else 0.0),
+            'fuel': self.cost_fuel, 'rental': self.cost_time, 'discount_pct': round(self.cost_discount * 100, 2),
+            'discount_amt': discount, 'handling': self.cost_handling, 'subtotal': self.estimated_cost,
+            'late': late, 'late_hours': self.overrun_hours, 'tax_pct': self.tax_percent, 'tax': self.tax_amount,
+            'tax_name': self.env['fleetops.proof.config']._for_company(self.company_id).tax_name or 'Tax',
+            'total': self.final_cost,
         }
 
     @api.depends('vehicle_id.last_lat', 'vehicle_id.last_lng', 'vehicle_id.last_ping_at', 'status', 'company_id')
@@ -474,21 +517,30 @@ class FleetopsShipment(models.Model):
         now = fields.Datetime.now()
         Config = self.env['fleetops.proof.config']
         for rec in self:
-            rec.live_seen = rec.live_map_url = rec.live_embed_url = False
+            rec.live_seen = rec.live_map_url = False
             v = rec.vehicle_id
             if rec.status != 'in_transit' or not v.last_ping_at or not (v.last_lat or v.last_lng):
                 continue
-            if Config._for_company(rec.company_id).tracking_mode == 'off':
+            if Config._for_company(rec.company_id).tracking_mode == 'off' or not rec.company_id._fleet_has_feature('tracking'):
                 continue
             age = (now - v.last_ping_at).total_seconds() / 60.0
             if age > 120:
                 rec.live_seen = 'Location not shared recently'
                 continue
             rec.live_seen = 'Live now' if age < 1 else 'Last seen %d min ago' % age
-            lat, lng, d = v.last_lat, v.last_lng, 0.01
-            rec.live_map_url = 'https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=15/%.6f/%.6f' % (lat, lng, lat, lng)
-            rec.live_embed_url = ('https://www.openstreetmap.org/export/embed.html?bbox=%.6f%%2C%.6f%%2C%.6f%%2C%.6f'
-                                  '&layer=mapnik&marker=%.6f%%2C%.6f' % (lng - d, lat - d, lng + d, lat + d, lat, lng))
+            rec.live_map_url = 'https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=15/%.6f/%.6f' % (
+                v.last_lat, v.last_lng, v.last_lat, v.last_lng)
+
+    def _map_data(self, with_trail=False):
+        data = super()._map_data(with_trail=with_trail)
+        if self.live_map_url:
+            v = self.vehicle_id
+            data['vehicle'] = {'lat': v.last_lat, 'lng': v.last_lng, 'name': v.name, 'seen': self.live_seen}
+        if with_trail:
+            points = self.env['fleetops.vehicle.position'].search_read(
+                [('shipment_id', '=', self.id)], ['lat', 'lng'], order='recorded_at asc, id asc', limit=2000)
+            data['trail'] = [[p['lat'], p['lng']] for p in points]
+        return data
 
     def _notify_customer(self, kind):
         import logging
@@ -511,16 +563,16 @@ class FleetopsShipment(models.Model):
                     sms = '%s: shipment %s is on its way. Track it: %s' % (rec.company_id.name, rec.name, link)
                 else:
                     subject = 'Your shipment %s was delivered' % rec.name
-                    text = 'Your shipment was delivered. The final amount is %s %s. You can download the invoice from the link below.' % (
-                        '{:,.2f}'.format(rec.final_cost), rec.currency_id.name)
-                    sms = '%s: shipment %s was delivered. Final amount %s %s. %s' % (
-                        rec.company_id.name, rec.name, '{:,.2f}'.format(rec.final_cost), rec.currency_id.name, link)
+                    text = 'Your shipment was delivered. The final amount is %s. You can download the invoice from the link below.' % (
+                        rec.currency_id.format(rec.final_cost))
+                    sms = '%s: shipment %s was delivered. Final amount %s. %s' % (
+                        rec.company_id.name, rec.name, rec.currency_id.format(rec.final_cost), link)
                 if cfg.notify_customers and cust.email:
-                    body = ('<p>Hello %s,</p><p>%s</p><p><a href="%s">View your shipment</a></p><p>%s</p>'
+                    body = (Markup('<p>Hello %s,</p><p>%s</p><p><a href="%s">View your shipment</a></p><p>%s</p>')
                             % (cust.name, text, link, rec.company_id.name))
                     self.env['mail.mail'].sudo().create({'subject': subject, 'body_html': body,
                                                          'email_to': cust.email, 'auto_delete': True})
-                if cfg.sms_enabled and cust.phone:
+                if cfg.sms_enabled and cust.phone and rec.company_id._fleet_has_feature('sms'):
                     self.env['fleetops.sms']._queue(rec.company_id, cust.phone, sms, rec)
             except Exception:
                 logging.getLogger(__name__).exception('Customer notification failed for %s', rec.name)
@@ -530,11 +582,13 @@ class FleetopsShipment(models.Model):
     eta_final = fields.Datetime(compute='_compute_eta')
     eta_next_name = fields.Char(compute='_compute_eta')
     eta_delayed = fields.Boolean(compute='_compute_eta')
-    payment_ids = fields.One2many('fleetops.payment', 'shipment_id', string='Payments')
-    amount_paid = fields.Monetary(compute='_compute_payment', store=True, currency_field='currency_id')
-    balance = fields.Monetary(compute='_compute_payment', store=True, currency_field='currency_id')
+    payment_ids = fields.One2many('fleetops.payment', 'shipment_id', string='Payments', groups=MANAGER)
+    transaction_ids = fields.One2many('payment.transaction', 'fleetops_shipment_id', groups=MANAGER)
+    expense_ids = fields.One2many('fleetops.expense', 'shipment_id', string='Trip costs', groups=MANAGER)
+    amount_paid = fields.Monetary(compute='_compute_payment', store=True, currency_field='currency_id', groups=MANAGER)
+    balance = fields.Monetary(compute='_compute_payment', store=True, currency_field='currency_id', groups=MANAGER)
     payment_state = fields.Selection([('unpaid', 'Unpaid'), ('partial', 'Partly paid'), ('paid', 'Paid')],
-                                     compute='_compute_payment', store=True)
+                                     compute='_compute_payment', store=True, groups=MANAGER)
 
     @api.depends('status', 'stop_ids.state', 'stop_ids.leg_km', 'stop_ids.sequence', 'expected_delivery', 'company_id')
     def _compute_eta(self):
@@ -570,10 +624,10 @@ class FleetopsShipment(models.Model):
                 grace = timedelta(minutes=cfg.overrun_grace_minutes or 0)
                 rec.eta_delayed = final > rec.expected_delivery + grace
 
-    @api.depends('payment_ids.amount', 'final_cost')
+    @api.depends('payment_ids.amount', 'payment_ids.state', 'final_cost')
     def _compute_payment(self):
         for rec in self:
-            paid = sum(rec.payment_ids.mapped('amount'))
+            paid = sum(rec.payment_ids.filtered(lambda p: p.state != 'void').mapped('amount'))
             rec.amount_paid = paid
             rec.balance = rec.final_cost - paid
             if rec.final_cost > 0 and paid >= rec.final_cost - 0.005:
@@ -587,3 +641,17 @@ class FleetopsShipment(models.Model):
         self.ensure_one()
         return {'type': 'ir.actions.act_window', 'name': 'Route history', 'res_model': 'fleetops.vehicle.position',
                 'views': [(False, 'list')], 'view_mode': 'list', 'domain': [('shipment_id', '=', self.id)], 'target': 'current'}
+
+    # ---------------- online payment ----------------
+    def _online_payment_due(self):
+        """What the customer can pay online right now; 0 when online payment is not possible."""
+        self.ensure_one()
+        cfg = self.env['fleetops.proof.config']._for_company(self.company_id)
+        allowed = {'delivered': ('delivered',), 'confirmed': ('confirmed', 'in_transit', 'delivered')}
+        if self.status not in allowed.get(cfg.online_payment, ()) or not self.company_id._fleet_has_feature('online_payments'):
+            return 0.0
+        # Money that has arrived but is not recorded on the shipment yet must not be asked for twice.
+        waiting = self.sudo().transaction_ids.filtered(
+            lambda t: t.operation not in ('refund', 'validation')
+            and (t.state == 'authorized' or (t.state == 'done' and not t.is_post_processed)))
+        return max(0.0, self.currency_id.round(self.balance - sum(waiting.mapped('amount'))))

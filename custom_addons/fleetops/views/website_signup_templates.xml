@@ -1,30 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <template id="pricing_page" name="Fleet: Plans">
+        <t t-call="website.layout">
+            <t t-set="title">Plans</t>
+            <div class="fo-wrap"><div class="container fo-page">
+                <div class="text-center mb-4 mx-auto" style="max-width:640px;">
+                    <h1>Run your fleet from one place</h1>
+                    <p class="fo-sub">Bookings, routes, drivers, proof of delivery, invoices and payments. Try it free, no payment details needed.</p>
+                </div>
+                <div class="fo-plans">
+                    <div t-foreach="plans" t-as="plan" t-attf-class="fo-card fo-plan #{'fo-plan-top' if plan.highlight else ''}">
+                        <div class="fo-plan-flag" t-if="plan.highlight">Most popular</div>
+                        <h2 t-esc="plan.name"/>
+                        <p class="fo-sub" t-esc="plan.tagline"/>
+                        <div class="fo-plan-price"><t t-esc="plan.currency_id.format(plan.monthly_price)"/> <small>per month</small></div>
+                        <ul class="fo-ticks"><li t-foreach="plan._bullets()" t-as="line" t-esc="line"/></ul>
+                        <a t-attf-href="/fleet/signup?plan=#{plan.id}" t-attf-class="btn w-100 #{'btn-primary' if plan.highlight else 'btn-outline-primary'}">
+                            <t t-if="plan.trial_days">Try <t t-esc="plan.trial_days"/> days free</t><t t-else="">Start</t>
+                        </a>
+                    </div>
+                </div>
+                <div class="fo-empty" t-if="not plans">No plans are offered at the moment.</div>
+                <p class="text-center text-muted small mt-4">Every plan includes bookings by customers, the driver page, inspections, maintenance, costs, document reminders and invoices. Change or stop at any time.</p>
+            </div></div>
+        </t>
+    </template>
+
     <template id="signup_template" name="Register Your Company">
         <t t-call="website.layout">
-            <div class="container py-5 fo-auth" style="max-width:480px;">
-                <h1 class="mb-4">Register Your Company</h1>
-                <t t-if="error == 'missing'"><div class="alert alert-danger">Please fill in every field.</div></t>
-                <t t-if="error == 'exists'"><div class="alert alert-danger">That email is already registered.</div></t>
+            <t t-set="title">Register your company</t>
+            <div class="container py-5 fo-auth" style="max-width:520px;">
+                <h1 class="mb-1">Register your company</h1>
+                <p class="text-muted mb-4" t-if="chosen.trial_days">Free for <t t-esc="chosen.trial_days"/> days. No payment details needed.</p>
+                <t t-call="fleetops.account_errors"/>
                 <form action="/fleet/signup/submit" method="post">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                    <div class="mb-3">
-                        <label>Company Name</label>
-                        <input type="text" name="company_name" class="form-control" required="required"/>
+                    <div class="mb-3" t-if="plans">
+                        <label class="form-label fw-semibold" for="fo_plan">Plan</label>
+                        <select id="fo_plan" name="plan" class="form-select">
+                            <option t-foreach="plans" t-as="plan" t-att-value="plan.id" t-att-selected="'selected' if plan == chosen else None">
+                                <t t-esc="plan.name"/>, <t t-esc="plan.currency_id.format(plan.monthly_price)"/> per month</option>
+                        </select>
+                        <div class="form-text"><a href="/fleet/pricing">Compare plans</a></div>
                     </div>
                     <div class="mb-3">
-                        <label>Your Name</label>
-                        <input type="text" name="owner_name" class="form-control" required="required"/>
+                        <label class="form-label fw-semibold" for="fo_company">Company name</label>
+                        <input type="text" id="fo_company" name="company_name" class="form-control" required="required" maxlength="120" t-att-value="values['company_name']" autocomplete="organization"/>
                     </div>
                     <div class="mb-3">
-                        <label>Email</label>
-                        <input type="email" name="email" class="form-control" required="required"/>
+                        <label class="form-label fw-semibold" for="fo_name">Your name</label>
+                        <input type="text" id="fo_name" name="owner_name" class="form-control" required="required" maxlength="120" t-att-value="values['owner_name']" autocomplete="name"/>
                     </div>
                     <div class="mb-3">
-                        <label>Password</label>
-                        <input type="password" name="password" class="form-control" required="required"/>
+                        <label class="form-label fw-semibold" for="fo_email">Email (your login)</label>
+                        <input type="email" id="fo_email" name="email" class="form-control" required="required" t-att-value="values['email']" autocomplete="email"/>
                     </div>
-                    <button type="submit" class="btn btn-primary w-100">Create Account</button>
+                    <t t-call="fleetops.account_password"/>
+                    <button type="submit" class="btn btn-primary w-100">Create account</button>
                 </form>
             </div>
         </t>

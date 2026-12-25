@@ -1,6 +1,8 @@
 from odoo import fields, http
 from odoo.http import request
 
+from .common import account_error, allow_attempt, too_many_attempts
+
 ROLE_GROUPS = {
     'driver': 'fleetops.group_fleetops_driver',
     'manager': 'fleetops.group_fleetops_manager',
@@ -35,22 +37,19 @@ class FleetopsTeamSignup(http.Controller):
     @http.route('/fleet/team/join/<string:token>/submit', type='http', auth='public', website=True,
                 methods=['POST'], csrf=True)
     def team_join_submit(self, token, **post):
+        if not allow_attempt('join', 30, 60):
+            return too_many_attempts()
         invite = self._get_valid_invite(token)
         if not invite:
             return request.render('fleetops.team_invite_invalid_template')
         back = '/fleet/team/join/%s?error=' % token
         name = (post.get('name') or invite.name or '').strip()
-        email = (invite.email or '').strip()
+        email = (invite.email or '').strip().lower()
         password = post.get('password') or ''
-        if not name or not email or not password:
-            return request.redirect(back + 'missing')
-        if len(password) < 8:
-            return request.redirect(back + 'short')
-        if password != post.get('password_confirm'):
-            return request.redirect(back + 'mismatch')
+        error = account_error(name, email, password, post.get('password_confirm'), post.get('terms'))
+        if error:
+            return request.redirect(back + error)
         Users = request.env['res.users'].sudo()
-        if Users.with_context(active_test=False).search([('login', '=', email)], limit=1):
-            return request.redirect(back + 'exists')
 
         company = invite.company_id
         role_group = request.env.ref(ROLE_GROUPS[invite.fleetops_role])
@@ -63,6 +62,7 @@ class FleetopsTeamSignup(http.Controller):
             'password': password,
             'company_id': company.id,
             'company_ids': [(6, 0, [company.id])],
+            'fleetops_terms_accepted_at': fields.Datetime.now(),
             'group_ids': [(4, internal_group.id), (4, role_group.id)],
             'action_id': home_action.id,
         })

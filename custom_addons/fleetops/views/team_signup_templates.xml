@@ -6,10 +6,7 @@
                 <div class="container py-5 fo-auth" style="max-width:520px;">
                     <h1 class="mb-1">Join <t t-esc="company.name"/></h1>
                     <p class="text-muted mb-4">You have been invited as <strong><t t-esc="role_label"/></strong>. Choose a password to create your account.</p>
-                    <div t-if="error == 'missing'" class="alert alert-danger">Please fill in every field.</div>
-                    <div t-if="error == 'short'" class="alert alert-danger">Your password must be at least 8 characters.</div>
-                    <div t-if="error == 'mismatch'" class="alert alert-danger">The two passwords do not match.</div>
-                    <div t-if="error == 'exists'" class="alert alert-danger">An account with this email already exists.</div>
+                    <t t-call="fleetops.account_errors"/>
                     <form t-attf-action="/fleet/team/join/#{invite.token}/submit" method="post">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                         <div class="mb-3">
@@ -20,14 +17,7 @@
                             <label class="form-label fw-semibold">Email (your login)</label>
                             <input type="email" class="form-control" readonly="readonly" t-att-value="invite.email"/>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold">Password</label>
-                            <input type="password" name="password" class="form-control" required="required" minlength="8"/>
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label fw-semibold">Confirm password</label>
-                            <input type="password" name="password_confirm" class="form-control" required="required" minlength="8"/>
-                        </div>
+                        <t t-call="fleetops.account_password"/>
                         <button type="submit" class="btn btn-primary w-100 py-2">Create my account</button>
                     </form>
                 </div>

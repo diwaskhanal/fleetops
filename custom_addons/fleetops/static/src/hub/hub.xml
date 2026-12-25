@@ -25,7 +25,7 @@
                         <span class="o_fleetops_count"><t t-esc="tabCount(tab)"/></span>
                     </button>
                 </div>
-                <input type="text" class="form-control o_fleetops_search" placeholder="Search..." t-model="state.search"/>
+                <input type="text" class="form-control o_fleetops_search" placeholder="Search..." aria-label="Search" t-model="state.search"/>
             </div>
 
             <div t-if="!cards.length" class="o_fleetops_empty">
@@ -34,7 +34,8 @@
             </div>
 
             <div class="o_fleetops_grid">
-                <div t-foreach="cards" t-as="card" t-key="card.id" class="o_fleetops_card" t-on-click="() => this.openRecord(card)">
+                <div t-foreach="cards" t-as="card" t-key="card.id" class="o_fleetops_card" role="button" tabindex="0"
+                     t-on-click="() => this.openRecord(card)" t-on-keydown.self="(ev) => ev.key === 'Enter' and this.openRecord(card)">
                     <div class="d-flex justify-content-between align-items-start gap-2">
                         <div class="o_fleetops_card_title"><t t-esc="card.title"/></div>
                         <span t-att-class="'badge text-bg-' + card.badgeClass"><t t-esc="card.badge"/></span>

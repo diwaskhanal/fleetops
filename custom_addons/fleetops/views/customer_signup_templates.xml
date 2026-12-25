@@ -5,27 +5,23 @@
             <div class="container py-5 fo-auth" style="max-width:480px;">
                 <h1 class="mb-1">Join <t t-esc="company.name"/></h1>
                 <p class="text-muted mb-4">Create your account to request shipments and track them.</p>
-                <t t-if="error == 'missing'"><div class="alert alert-danger">Please fill in every required field.</div></t>
-                <t t-if="error == 'exists'"><div class="alert alert-danger">That email is already registered. Try signing in instead.</div></t>
+                <t t-call="fleetops.account_errors"/>
                 <form t-attf-action="/fleet/customer/join/#{invite.token}/submit" method="post">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                     <div class="mb-3">
-                        <label>Full Name</label>
-                        <input type="text" name="name" class="form-control" required="required" t-att-value="invite.name or ''"/>
+                        <label class="form-label fw-semibold" for="fo_name">Full name</label>
+                        <input type="text" id="fo_name" name="name" class="form-control" required="required" t-att-value="values['name']"/>
                     </div>
                     <div class="mb-3">
-                        <label>Email</label>
-                        <input type="email" name="email" class="form-control" required="required" t-att-value="invite.email or ''" t-att-readonly="'readonly' if invite.email else None"/>
+                        <label class="form-label fw-semibold" for="fo_email">Email (your login)</label>
+                        <input type="email" id="fo_email" name="email" class="form-control" required="required" t-att-value="values['email']" t-att-readonly="'readonly' if invite.email else None"/>
                     </div>
                     <div class="mb-3">
-                        <label>Phone</label>
-                        <input type="text" name="phone" class="form-control"/>
+                        <label class="form-label fw-semibold" for="fo_phone">Phone</label>
+                        <input type="tel" id="fo_phone" name="phone" class="form-control" t-att-value="values['phone']" autocomplete="tel"/>
                     </div>
-                    <div class="mb-3">
-                        <label>Password</label>
-                        <input type="password" name="password" class="form-control" required="required"/>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">Create Account</button>
+                    <t t-call="fleetops.account_password"/>
+                    <button type="submit" class="btn btn-primary w-100">Create account</button>
                 </form>
             </div>
         </t>

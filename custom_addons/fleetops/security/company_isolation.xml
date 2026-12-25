@@ -1,42 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Every company only works with its own records. "company_ids" are the companies
+         that are switched on in the company menu of the current user. -->
     <record id="rule_customer_company" model="ir.rule">
         <field name="name">Customer: multi-company isolation</field>
         <field name="model_id" ref="model_fleetops_customer"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
-
     <record id="rule_vehicle_company" model="ir.rule">
         <field name="name">Vehicle: multi-company isolation</field>
         <field name="model_id" ref="model_fleetops_vehicle"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
-
+    <record id="rule_vehicle_part_company" model="ir.rule">
+        <field name="name">Vehicle part: multi-company isolation</field>
+        <field name="model_id" ref="model_fleetops_vehicle_part"/>
+        <field name="domain_force">[('vehicle_id.company_id', 'in', company_ids)]</field>
+    </record>
     <record id="rule_driver_company" model="ir.rule">
         <field name="name">Driver: multi-company isolation</field>
         <field name="model_id" ref="model_fleetops_driver"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
-
     <record id="rule_shipment_company" model="ir.rule">
         <field name="name">Shipment: multi-company isolation</field>
         <field name="model_id" ref="model_fleetops_shipment"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
-
     <record id="rule_maintenance_company" model="ir.rule">
         <field name="name">Maintenance: multi-company isolation</field>
         <field name="model_id" ref="model_fleetops_maintenance"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_shipment_request_company" model="ir.rule">
+        <field name="name">Shipment Request: multi-company isolation</field>
+        <field name="model_id" ref="model_fleetops_shipment_request"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_customer_invite_company" model="ir.rule">
+        <field name="name">Customer Invite: multi-company isolation</field>
+        <field name="model_id" ref="model_fleetops_customer_invite"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
 
+    <!-- Places without a company are shared: everybody may use them, nobody may change them. -->
+    <record id="rule_location_read" model="ir.rule">
+        <field name="name">Place: own and shared</field>
+        <field name="model_id" ref="model_fleetops_location"/>
+        <field name="domain_force">[('company_id', 'in', company_ids + [False])]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_location_change" model="ir.rule">
+        <field name="name">Place: change own only</field>
+        <field name="model_id" ref="model_fleetops_location"/>
+        <field name="domain_force">[(1, '=', 1)] if user.has_group('base.group_system') else [('company_id', 'in', company_ids)]</field>
+        <field name="perm_read" eval="False"/>
+    </record>
+
+    <!-- Drivers: own work only. Managers and owners: everything of their company. -->
     <record id="rule_shipment_driver_own" model="ir.rule">
         <field name="name">Shipment: drivers see only their own non-draft shipments</field>
         <field name="model_id" ref="model_fleetops_shipment"/>
         <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
         <field name="domain_force">[('driver_id.user_id', '=', user.id), ('status', '!=', 'draft')]</field>
     </record>
-
     <record id="rule_shipment_manager_all" model="ir.rule">
         <field name="name">Shipment: managers and owners see all shipments of their company</field>
         <field name="model_id" ref="model_fleetops_shipment"/>
@@ -49,35 +78,82 @@
         <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
         <field name="domain_force">[('user_id', '=', user.id)]</field>
     </record>
-
     <record id="rule_driver_manager_all" model="ir.rule">
         <field name="name">Driver: managers and owners see all drivers of their company</field>
         <field name="model_id" ref="model_fleetops_driver"/>
         <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
         <field name="domain_force">[(1, '=', 1)]</field>
     </record>
-
     <record id="rule_customer_driver_own" model="ir.rule">
         <field name="name">Customer: drivers see only customers on their own shipments</field>
         <field name="model_id" ref="model_fleetops_customer"/>
         <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
         <field name="domain_force">[('shipment_ids.driver_id.user_id', '=', user.id)]</field>
     </record>
-
     <record id="rule_customer_manager_all" model="ir.rule">
         <field name="name">Customer: managers and owners see all customers of their company</field>
         <field name="model_id" ref="model_fleetops_customer"/>
         <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
         <field name="domain_force">[(1, '=', 1)]</field>
     </record>
-    <record id="rule_shipment_request_company" model="ir.rule">
-        <field name="name">Shipment Request: multi-company isolation</field>
-        <field name="model_id" ref="model_fleetops_shipment_request"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+    <record id="rule_vehicle_driver_own" model="ir.rule">
+        <field name="name">Vehicle: drivers see only vehicles they drive</field>
+        <field name="model_id" ref="model_fleetops_vehicle"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">['|', ('driver_id.user_id', '=', user.id), ('shipment_ids.driver_id.user_id', '=', user.id)]</field>
     </record>
-    <record id="rule_customer_invite_company" model="ir.rule">
-        <field name="name">Customer Invite: multi-company isolation</field>
-        <field name="model_id" ref="model_fleetops_customer_invite"/>
-        <field name="domain_force">[('company_id','=', user.company_id.id)]</field>
+    <record id="rule_vehicle_manager_all" model="ir.rule">
+        <field name="name">Vehicle: managers and owners see all vehicles of their company</field>
+        <field name="model_id" ref="model_fleetops_vehicle"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_maintenance_driver_own" model="ir.rule">
+        <field name="name">Maintenance: drivers see only jobs on their own vehicle</field>
+        <field name="model_id" ref="model_fleetops_maintenance"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('vehicle_id.driver_id.user_id', '=', user.id)]</field>
+    </record>
+    <record id="rule_maintenance_manager_all" model="ir.rule">
+        <field name="name">Maintenance: managers and owners see all jobs of their company</field>
+        <field name="model_id" ref="model_fleetops_maintenance"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_stop_driver_own" model="ir.rule">
+        <field name="name">Stop: drivers see only stops of their own trips</field>
+        <field name="model_id" ref="model_fleetops_stop"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('shipment_id.driver_id.user_id', '=', user.id), ('shipment_id.status', '!=', 'draft')]</field>
+    </record>
+    <record id="rule_stop_manager_all" model="ir.rule">
+        <field name="name">Stop: managers and owners see all stops of their company</field>
+        <field name="model_id" ref="model_fleetops_stop"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_inspection_driver_own" model="ir.rule">
+        <field name="name">Inspection: drivers see only their own</field>
+        <field name="model_id" ref="model_fleetops_inspection"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('driver_id.user_id', '=', user.id)]</field>
+    </record>
+    <record id="rule_inspection_manager_all" model="ir.rule">
+        <field name="name">Inspection: managers and owners see all of their company</field>
+        <field name="model_id" ref="model_fleetops_inspection"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_inspection_line_driver_own" model="ir.rule">
+        <field name="name">Inspection line: drivers see only their own</field>
+        <field name="model_id" ref="model_fleetops_inspection_line"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_driver'))]"/>
+        <field name="domain_force">[('inspection_id.driver_id.user_id', '=', user.id)]</field>
+    </record>
+    <record id="rule_inspection_line_manager_all" model="ir.rule">
+        <field name="name">Inspection line: managers and owners see all of their company</field>
+        <field name="model_id" ref="model_fleetops_inspection_line"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
     </record>
 </odoo>

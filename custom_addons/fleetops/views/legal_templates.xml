@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="too_many_attempts" name="Fleet: Too Many Attempts">
+        <t t-call="website.layout">
+            <div class="container py-5 fo-auth" style="max-width:480px;">
+                <h1 class="mb-3">Too many attempts</h1>
+                <p class="text-muted mb-0">Please wait an hour and try again.</p>
+            </div>
+        </t>
+    </template>
+
+    <!-- One place for the messages of all sign-up forms -->
+    <template id="account_errors" name="Fleet: Account Form Errors">
+        <div t-if="error" class="alert alert-danger" role="alert">
+            <t t-esc="{'missing': 'Please fill in every field.', 'email': 'Please check the email address.',
+                       'short': 'Your password must be at least 8 characters.', 'mismatch': 'The two passwords do not match.',
+                       'terms': 'Please accept the terms and the privacy notice.', 'company': 'A company with this name is already registered.',
+                       'exists': 'An account with this email already exists. Try signing in instead.'}.get(error, 'Please check your entries.')"/>
+        </div>
+    </template>
+
+    <template id="account_password" name="Fleet: Password and Consent">
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="fo_pw">Password</label>
+            <input type="password" id="fo_pw" name="password" class="form-control" required="required" minlength="8" autocomplete="new-password"/>
+            <div class="form-text">At least 8 characters.</div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="fo_pw2">Repeat password</label>
+            <input type="password" id="fo_pw2" name="password_confirm" class="form-control" required="required" minlength="8" autocomplete="new-password"/>
+        </div>
+        <div class="form-check mb-4">
+            <input type="checkbox" class="form-check-input" id="fo_terms" name="terms" value="1" required="required"/>
+            <label class="form-check-label" for="fo_terms">I accept the <a href="/fleet/terms" target="_blank">terms</a> and have read the <a href="/fleet/privacy" target="_blank">privacy notice</a>.</label>
+        </div>
+    </template>
+
+    <!-- Starting texts. Have them checked by someone who knows the law before real customers use the service. -->
+    <template id="privacy_page" name="Fleet: Privacy Notice">
+        <t t-call="website.layout">
+            <div class="fo-wrap"><div class="container fo-page fo-narrow fo-legal">
+                <h1>Privacy notice</h1>
+                <p>This page explains which personal data this service uses, why, and what you can do about it.</p>
+                <h2>Who is responsible</h2>
+                <p>
+                    <t t-if="fleet"><strong t-esc="fleet.name"/> decides how the data of its customers, drivers and staff is used<t t-if="fleet.email"> (<t t-esc="fleet.email"/>)</t>.</t>
+                    <t t-else="">The transport company you book with decides how the data of its customers, drivers and staff is used.</t>
+                    <strong t-esc="platform.name"/> runs the service for that company<t t-if="platform.email"> (<t t-esc="platform.email"/>)</t>.
+                </p>
+                <h2>What is stored</h2>
+                <ul>
+                    <li><strong>Customers:</strong> name, email, phone, address, saved places, shipments and payments.</li>
+                    <li><strong>People who receive a delivery:</strong> the name, phone, signature or photo that the driver records as proof, if the company asks for it.</li>
+                    <li><strong>Drivers and staff:</strong> name, login, licence, trips, inspections and submitted costs.</li>
+                    <li><strong>Vehicle position:</strong> only if the company switches it on, and only during a trip. The route is deleted after <t t-esc="history_days"/> days.</li>
+                </ul>
+                <h2>Who can see it</h2>
+                <p>Only the staff of your transport company, and drivers for their own trips. Companies on this service cannot see each other's data. Card details are typed in at the payment provider and never stored here.</p>
+                <h2>Other services</h2>
+                <ul>
+                    <li>Map pictures come from a map service (OpenStreetMap unless the operator chose another). It receives your internet address and the part of the map you look at.</li>
+                    <li>Online payments go through the payment provider shown on the payment page.</li>
+                    <li>Text messages go through the SMS provider of the company, if it uses one.</li>
+                </ul>
+                <h2>Your choices</h2>
+                <p>On your <a href="/fleet/my/account">account page</a> you can see and correct your data, download it, and ask to have it erased. Amounts and dates of past shipments stay in the books of the company.</p>
+                <h2>Cookies</h2>
+                <p>The service uses a cookie to keep you signed in. It does not use advertising cookies.</p>
+            </div></div>
+        </t>
+    </template>
+
+    <template id="terms_page" name="Fleet: Terms">
+        <t t-call="website.layout">
+            <div class="fo-wrap"><div class="container fo-page fo-narrow fo-legal">
+                <h1>Terms of use</h1>
+                <h2>The service</h2>
+                <p><strong t-esc="platform.name"/> provides software to plan and follow deliveries. The transport itself is an agreement between the customer and the transport company.</p>
+                <h2>Your account</h2>
+                <p>Keep your password to yourself and give correct details. Everybody uses their own login.</p>
+                <h2>Prices for customers</h2>
+                <p>A price shown while booking is an estimate. It becomes final when the transport company approves the request. A late charge can be added if a trip runs over the booked time because of the customer; the maximum is shown before you book.</p>
+                <h2>Subscription for companies</h2>
+                <ul>
+                    <li>A free trial starts without a payment and ends by itself.</li>
+                    <li>After that, the plan is paid per month in advance. A payment is never taken automatically: you get an invoice and pay it yourself.</li>
+                    <li>If an invoice is not paid within 7 days after the due date, nothing new can be added. Your data stays readable and running trips can be finished.</li>
+                    <li>You can stop at any time. The subscription then ends with the period that is already paid.</li>
+                </ul>
+                <h2>Your data</h2>
+                <p>Your data stays yours. See the <a href="/fleet/privacy">privacy notice</a>.</p>
+            </div></div>
+        </t>
+    </template>
+</odoo>

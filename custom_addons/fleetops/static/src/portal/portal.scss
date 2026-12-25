@@ -107,3 +107,29 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
     .form-control { border-radius: 10px; padding: 9px 12px; }
     .btn-primary { border-radius: 10px; padding: 10px; }
 }
+
+.fo-line { padding: 10px 0; border-bottom: 1px solid $fo-line; &:last-child { border-bottom: 0; } }
+.fo-nav .container { overflow-x: auto; .fo-nav-link { white-space: nowrap; } }
+
+.fo-stopcard {
+    border: 1px solid $fo-line; border-left: 4px solid $fo-primary; border-radius: 10px; background: #fff; padding: 12px; margin-bottom: 10px;
+    &.fo-stopcard-dropoff { border-left-color: #15803d; }
+}
+.fo-dialog {
+    border: 0; border-radius: 14px; padding: 20px; width: calc(100vw - 24px); max-width: 560px; max-height: calc(100vh - 24px);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    &::backdrop { background: rgba(31, 41, 55, 0.55); }
+}
+
+.fo-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
+.fo-plan {
+    display: flex; flex-direction: column; position: relative; padding: 24px;
+    h2 { font-size: 1.25rem; margin: 0 0 4px; }
+    .fo-ticks { flex: 1; }
+    &.fo-plan-top { border: 2px solid $fo-primary; }
+}
+.fo-plan-flag { position: absolute; top: -12px; left: 20px; background: $fo-primary; color: #fff; border-radius: 999px; font-size: 0.75rem; font-weight: 700; padding: 2px 12px; }
+.fo-plan-price { font-size: 1.6rem; font-weight: 800; color: $fo-ink; margin: 10px 0; small { font-size: 0.85rem; font-weight: 500; color: $fo-muted; } }
+.fo-ticks { list-style: none; padding: 0; margin: 0 0 18px; li { padding: 4px 0 4px 24px; position: relative; } li::before { content: "✓"; position: absolute; left: 0; color: #15803d; font-weight: 700; } }
+.fo-meter { height: 8px; background: $fo-line; border-radius: 4px; margin-top: 10px; overflow: hidden; div { height: 100%; background: $fo-primary; } .full { background: #dc2626; } }
+.fo-legal { h1 { font-size: 1.8rem; } h2 { font-size: 1.15rem; margin-top: 1.6rem; } li { margin-bottom: 6px; } }

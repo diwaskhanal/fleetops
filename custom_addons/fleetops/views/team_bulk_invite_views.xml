@@ -11,12 +11,12 @@
                     <field name="csv_file" filename="csv_filename"/>
                 </group>
                 <group invisible="state != 'done'">
-                    <p><strong>Save these passwords now - they will not be shown again.</strong></p>
+                    <p><strong>Send each person their own link. They choose their own password. A link works once, for 7 days.</strong></p>
                     <field name="line_ids" nolabel="1">
                         <list create="0" delete="0">
                             <field name="name"/>
                             <field name="email"/>
-                            <field name="password"/>
+                            <field name="link" widget="CopyClipboardChar"/>
                             <field name="fleetops_role"/>
                             <field name="status"/>
                         </list>

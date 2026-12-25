@@ -1,9 +1,21 @@
+import ipaddress
 import logging
+import socket
 import urllib.parse
 
 from odoo import api, fields, models
 
 _logger = logging.getLogger(__name__)
+
+
+def check_public_url(url):
+    """The SMS address is typed in by a company, so it must never reach our own servers."""
+    parts = urllib.parse.urlsplit(url or '')
+    if parts.scheme != 'https' or not parts.hostname:
+        raise ValueError('The SMS provider address must start with https://')
+    for info in socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP):
+        if not ipaddress.ip_address(info[4][0]).is_global:
+            raise ValueError('The SMS provider address is not a public internet address')
 
 
 class FleetopsSms(models.Model):
@@ -39,11 +51,12 @@ class FleetopsSms(models.Model):
                               auth=(cfg.twilio_sid, cfg.twilio_token), timeout=15)
         else:
             url = (cfg.sms_url or '').replace('{to}', urllib.parse.quote(self.phone)).replace('{text}', urllib.parse.quote(self.body))
+            check_public_url(url)
             headers = {'Authorization': 'Bearer %s' % cfg.sms_token} if cfg.sms_token else {}
             if cfg.sms_http_method == 'POST':
-                r = requests.post(url, data={'to': self.phone, 'text': self.body}, headers=headers, timeout=15)
+                r = requests.post(url, data={'to': self.phone, 'text': self.body}, headers=headers, timeout=15, allow_redirects=False)
             else:
-                r = requests.get(url, headers=headers, timeout=15)
+                r = requests.get(url, headers=headers, timeout=15, allow_redirects=False)
         r.raise_for_status()
 
     @api.model

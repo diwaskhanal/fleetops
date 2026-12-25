@@ -2,11 +2,12 @@ import logging
 import json
 from datetime import datetime, timedelta
 
-from markupsafe import Markup
 
 from odoo import fields, http
 from odoo.exceptions import AccessError
 from odoo.http import request
+
+from .common import allow_attempt
 
 
 _logger = logging.getLogger(__name__)
@@ -55,33 +56,19 @@ class FleetopsCustomerPortal(http.Controller):
         vehicles = req._get_available_vehicles(vehicle_type, start, end, company)
         return [{'id': v.id, 'name': v.name, 'capacity': v.max_weight_capacity} for v in vehicles]
 
-    def _compute_estimate(self, vehicle_type, weight, distance_km, start_str, end_str):
-        from datetime import datetime
-        FUEL_PRICE = 170.0
-        HANDLING_RATE = 1.0
-        DISCOUNT_TIERS = [(30, 0.20), (15, 0.15), (7, 0.10), (3, 0.05)]
-        RATES = {
-            'bike': {'fuel_efficiency': 35.0, 'daily_rate': 1500.0, 'hourly_rate': 150.0},
-            'van':  {'fuel_efficiency': 12.0, 'daily_rate': 5000.0, 'hourly_rate': 500.0},
-            'truck':{'fuel_efficiency': 8.0,  'daily_rate': 10000.0, 'hourly_rate': 1000.0},
-        }
-        rates = RATES.get(vehicle_type, RATES['truck'])
-        fuel = (distance_km / rates['fuel_efficiency'] * FUEL_PRICE) if rates['fuel_efficiency'] else 0
-        try:
-            fmt = '%Y-%m-%dT%H:%M' if 'T' in (start_str or '') else '%Y-%m-%d %H:%M:%S'
-            start_str_n = start_str[:16] if 'T' in start_str else start_str
-            end_str_n   = end_str[:16]   if 'T' in end_str   else end_str
-            s = datetime.strptime(start_str_n, fmt)
-            e = datetime.strptime(end_str_n,   fmt)
-            total_hours = max((e - s).total_seconds() / 3600, 0)
-        except Exception:
-            total_hours = 0
-        days = int(total_hours // 24)
-        extra_h = total_hours - days * 24
-        time_charge = days * rates['daily_rate'] + extra_h * rates['hourly_rate']
-        disc = next((p for d, p in DISCOUNT_TIERS if days >= d), 0)
-        handling = weight * HANDLING_RATE
-        return round(fuel + time_charge * (1 - disc) + handling, 2), days, round(extra_h, 2)
+    def _config(self, customer):
+        return request.env['fleetops.proof.config']._for_company(customer.company_id)
+
+    def _compute_estimate(self, customer, clean):
+        """Price for the summary page: the same calculation the request itself uses."""
+        start = datetime.strptime(clean['scheduled_start'][:16], self.DT_FMT)
+        end = datetime.strptime(clean['expected_delivery'][:16], self.DT_FMT)
+        hours = max((end - start).total_seconds() / 3600.0, 0.0)
+        days = int(hours // 24)
+        extra = round(hours - days * 24, 2)
+        cfg = self._config(customer)
+        total = cfg._price_parts(cfg._rates().get(clean['vehicle_type'], {}), clean['weight'], clean['distance_km'], days, extra)['total']
+        return round(total, 2), days, extra
 
     def _direct_shipments(self, customer):
         Req = request.env['fleetops.shipment.request'].sudo()
@@ -116,8 +103,7 @@ class FleetopsCustomerPortal(http.Controller):
         active = Request.search([('customer_id', '=', customer.id), ('status', 'in', ('submitted', 'approved'))], order='create_date desc', limit=5)
         past   = Request.search([('customer_id', '=', customer.id), ('status', 'in', ('rejected', 'cancelled'))], order='create_date desc', limit=5)
         total_spent = sum(r.estimated_cost for r in Request.search([('customer_id', '=', customer.id), ('status', '=', 'approved')]))
-        npr = request.env.ref('base.NPR', raise_if_not_found=False)
-        currency = npr if npr else customer.company_id.currency_id
+        currency = self._config(customer).currency_id
         return request.render('fleetops.portal_dashboard', {
             'direct': self._direct_shipments(customer),
             'customer': customer,
@@ -126,6 +112,59 @@ class FleetopsCustomerPortal(http.Controller):
             'total_spent': total_spent,
             'currency': currency,
         })
+
+    @http.route('/fleet/my/shipments/<int:ship_id>/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def my_shipment_map(self, ship_id, **kw):
+        ship = request.env['fleetops.shipment'].sudo().browse(ship_id).exists()
+        if not ship or ship.customer_id != self._get_customer():
+            return request.not_found()
+        return request.make_json_response(ship._map_data(), headers=[('Cache-Control', 'no-store')])
+
+    @http.route('/fleet/my/requests/<int:request_id>/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def my_request_map(self, request_id, **kw):
+        req = request.env['fleetops.shipment.request'].sudo().browse(request_id).exists()
+        if not req or req.customer_id != self._get_customer():
+            return request.not_found()
+        return request.make_json_response((req.shipment_id or req)._map_data(), headers=[('Cache-Control', 'no-store')])
+
+    MAX_PLACES = 100
+
+    @http.route('/fleet/my/places', type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def add_place(self, name='', address='', contact_name='', contact_phone='', lat='', lng='', **kw):
+        customer = self._get_customer()
+        Location = request.env['fleetops.location'].sudo()
+        name = name.strip()[:80]
+        try:
+            lat, lng = float(lat), float(lng)
+        except ValueError:
+            lat = lng = None
+        error = None
+        if not name:
+            error = 'Give the place a name.'
+        elif lat is None or not (-90 <= lat <= 90 and -180 <= lng <= 180) or not (lat or lng):
+            error = 'Tap the map to show where it is.'
+        elif Location.search_count([('customer_id', '=', customer.id)]) >= self.MAX_PLACES:
+            error = 'You have saved the maximum number of places. Remove some on your account page.'
+        elif not allow_attempt('place', 60, 60):
+            error = 'That is a lot of places at once. Please try again later.'
+        if error:
+            return request.make_json_response({'error': error})
+        place = Location.create({
+            'name': name, 'address': address.strip()[:200], 'contact_name': contact_name.strip()[:80],
+            'contact_phone': contact_phone.strip()[:40], 'lat': lat, 'lng': lng,
+            'company_id': customer.company_id.id, 'customer_id': customer.id})
+        return request.make_json_response(self._place_json(place))
+
+    @http.route('/fleet/my/distance', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def distance(self, places='', **kw):
+        customer = self._get_customer()
+        Location = request.env['fleetops.location'].sudo()
+        ids = [int(p) for p in places.split(',')[:10] if p.isdigit()]
+        found = Location.search([('id', 'in', ids)] + Location._portal_domain(customer))
+        route = [Location.browse(i) for i in ids if i in found.ids]
+        if len(route) < 2 or len(route) != len(ids) or not all(p.has_position for p in route):
+            return request.make_json_response({'legs': []})
+        return request.make_json_response(request.env['fleetops.routing']._route([(p.lat, p.lng) for p in route]))
 
     @http.route('/fleet/my/requests', type='http', auth='user', website=True)
     def my_requests(self, **kw):
@@ -138,11 +177,6 @@ class FleetopsCustomerPortal(http.Controller):
             'customer': customer,
         })
 
-    RATES = {
-        'bike': {'fuel_efficiency': 35.0, 'daily_rate': 1500.0, 'hourly_rate': 150.0},
-        'van': {'fuel_efficiency': 12.0, 'daily_rate': 5000.0, 'hourly_rate': 500.0},
-        'truck': {'fuel_efficiency': 8.0, 'daily_rate': 10000.0, 'hourly_rate': 1000.0},
-    }
     DT_FMT = '%Y-%m-%dT%H:%M'
     FORM_KEYS = ['scheduled_start', 'expected_delivery', 'vehicle_type', 'preferred_vehicle_id',
                  'origin_id', 'destination_id', 'weight', 'distance_km', 'notes', 'stops_json']
@@ -178,7 +212,8 @@ class FleetopsCustomerPortal(http.Controller):
             errors.append('You can add at most %d stops.' % self.MAX_STOPS)
         if len(data) < 2:
             errors.append('Add at least one pickup and one drop-off.')
-        Location = request.env['fleetops.location'].sudo()
+        allowed = set(request.env['fleetops.location'].sudo().search(
+            request.env['fleetops.location']._portal_domain(self._get_customer())).ids)
         stops = []
         running = 0.0
         for i, row in enumerate(data[:self.MAX_STOPS]):
@@ -193,7 +228,7 @@ class FleetopsCustomerPortal(http.Controller):
                 errors.append('%s: please check the numbers.' % label)
                 continue
             kind = row.get('kind') if row.get('kind') in ('pickup', 'dropoff') else 'pickup'
-            if not loc or not Location.browse(loc).exists():
+            if loc not in allowed:
                 errors.append('%s: please select a location.' % label)
             if weight <= 0:
                 errors.append('%s: weight must be greater than 0 kg.' % label)
@@ -246,12 +281,21 @@ class FleetopsCustomerPortal(http.Controller):
 
         def num(key, cast):
             try:
-                return cast(post.get(key) or 0)
-            except ValueError:
+                value = cast(post.get(key) or 0)
+                return value if abs(value) < 1e9 else 0   # also refuses "nan" and "inf"
+            except (ValueError, OverflowError):
                 return 0
 
         stops, stop_errors = self._parse_stops(post)
         errors.extend(stop_errors)
+        route = None
+        if stops and not stop_errors:
+            places = request.env['fleetops.location'].sudo().browse([s['location_id'] for s in stops])
+            if all(p.has_position for p in places):
+                # Known positions: our own distance counts, not the number sent by the browser.
+                route = request.env['fleetops.routing']._route([(p.lat, p.lng) for p in places])
+                for stop, km in zip(stops, [0.0] + route['legs']):
+                    stop['leg_km'] = km
         if stops:
             post = dict(post)
             post.update({
@@ -262,6 +306,10 @@ class FleetopsCustomerPortal(http.Controller):
             })
         origin_id = num('origin_id', int)
         dest_id = num('destination_id', int)
+        if not stops:
+            allowed = request.env['fleetops.location'].sudo().search(request.env['fleetops.location']._portal_domain(customer)).ids
+            origin_id = origin_id if origin_id in allowed else 0
+            dest_id = dest_id if dest_id in allowed else 0
         pref_id = num('preferred_vehicle_id', int)
         weight = num('weight', float)
         distance = num('distance_km', float)
@@ -341,29 +389,29 @@ class FleetopsCustomerPortal(http.Controller):
             'vehicle_type': vt, 'origin_id': origin_id, 'destination_id': dest_id,
             'preferred_vehicle_id': pref_id, 'weight': weight, 'distance_km': distance,
             'scheduled_start': start_raw, 'expected_delivery': end_raw, 'notes': post.get('notes', ''),
-            'stops': stops,
+            'stops': stops, 'route': route,
         }
         return errors, clean
 
     def _render_form(self, customer, prefill=None, errors=None, error=None):
         capacity = self._capacity_info(customer.company_id)
-        prefill = dict((k, (prefill or {}).get(k, '') or '') for k in self.FORM_KEYS)
-        safe_prefill = json.dumps(prefill).replace('<', chr(92) + 'u003c')
+        cfg = self._config(customer)
+        Location = request.env['fleetops.location'].sudo()
+        config = {
+            'price': {'rates': cfg._rates(), 'fuel': cfg.fuel_price, 'handling': cfg.handling_rate, 'tiers': cfg._tiers(),
+                      'symbol': cfg.currency_id.symbol, 'before': cfg.currency_id.position == 'before'},
+            'tiles': request.env['fleetops.routing']._tiles(),
+            'locations': [self._place_json(p) for p in Location.search(Location._portal_domain(customer))],
+            'prefill': {k: (prefill or {}).get(k, '') or '' for k in self.FORM_KEYS},
+            'csrf': request.csrf_token(),
+        }
         return request.render('fleetops.portal_request_form', {
-            'customer': customer,
-            'locations': request.env['fleetops.location'].sudo().search([]),
-            'capacity': capacity,
-            'rates_json': Markup(json.dumps(self.RATES)),
-            'overrun_pct': request.env['fleetops.proof.config']._for_company(customer.company_id).overrun_cap_pct,
-            'locations_json': Markup(json.dumps(
-                [{'id': l.id, 'name': l.name} for l in request.env['fleetops.location'].sudo().search([])]
-            ).replace('<', chr(92) + 'u003c')),
-            'capacity_json': Markup(json.dumps(dict(
-                (k, {'hint': c['hint'], 'min': c['min'], 'max': c['max']}) for k, c in capacity.items()))),
-            'prefill_json': Markup(safe_prefill),
-            'errors': errors or [],
-            'error': error,
-        })
+            'customer': customer, 'capacity': capacity, 'overrun_pct': cfg.overrun_cap_pct,
+            'config_json': json.dumps(config), 'errors': errors or [], 'error': error})
+
+    def _place_json(self, place):
+        return {'id': place.id, 'name': place.name, 'lat': place.lat, 'lng': place.lng,
+                'mapped': place.has_position, 'mine': bool(place.customer_id)}
 
     @http.route('/fleet/my/requests/new', type='http', auth='user', website=True,
                 methods=['GET', 'POST'], csrf=True)
@@ -379,8 +427,7 @@ class FleetopsCustomerPortal(http.Controller):
         errors, c = self._validate(customer, post)
         if errors:
             return self._render_form(customer, post, errors)
-        estimate, booked_days, extra_hours = self._compute_estimate(
-            c['vehicle_type'], c['weight'], c['distance_km'], c['scheduled_start'], c['expected_delivery'])
+        estimate, booked_days, extra_hours = self._compute_estimate(customer, c)
         Location = request.env['fleetops.location'].sudo()
         stops_view = [dict(s, location=Location.browse(s['location_id']).name,
                            from_name=(Location.browse(c['stops'][s['from_no'] - 1]['location_id']).name if s.get('from_no') else ''))
@@ -396,6 +443,8 @@ class FleetopsCustomerPortal(http.Controller):
             'start_txt': c['scheduled_start'].replace('T', ' '),
             'end_txt': c['expected_delivery'].replace('T', ' '),
             'notes': c['notes'], 'booked_days': booked_days, 'extra_hours': extra_hours,
+            'currency': self._config(customer).currency_id, 'tax_percent': self._config(customer).tax_percent,
+            'tax_name': self._config(customer).tax_name, 'route_source': c['route'] and c['route']['source'],
             'estimate': estimate, 'preferred': pref, 'hidden': hidden, 'stops_view': stops_view,
             'overrun_pct': request.env['fleetops.proof.config']._for_company(customer.company_id).overrun_cap_pct,
         })
@@ -415,6 +464,8 @@ class FleetopsCustomerPortal(http.Controller):
         except ValueError:
             return request.redirect('/fleet/my/requests/new?error=invalid')
 
+        if not _clean.get('stops'):
+            origin_id, destination_id = _clean['origin_id'], _clean['destination_id']
         if _clean.get('stops'):
             origin_id, destination_id = _clean['origin_id'], _clean['destination_id']
             weight, distance_km = _clean['weight'], _clean['distance_km']
@@ -435,8 +486,10 @@ class FleetopsCustomerPortal(http.Controller):
                 'distance_km':    distance_km,
                 'scheduled_start':  start,
                 'expected_delivery': end,
-                'notes':          notes,
+                'notes':          notes[:2000],
             }
+            if _clean.get('route'):
+                vals.update({'route_line': _clean['route']['line'], 'route_source': _clean['route']['source']})
             if _clean.get('stops'):
                 vals['stop_ids'] = [(0, 0, {
                     'sequence': s['sequence'], 'kind': s['kind'], 'location_id': s['location_id'],

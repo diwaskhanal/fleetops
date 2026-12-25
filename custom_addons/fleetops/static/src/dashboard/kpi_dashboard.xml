@@ -4,8 +4,8 @@
         <div class="o_fleetops_kpi_wrapper p-4">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <div>
-                    <h2 class="mb-0">Fleet Ops Dashboard</h2>
-                    <div class="text-muted">Shipments, maintenance, to-dos and analytics in one place.</div>
+                    <h2 class="mb-0">Dashboard</h2>
+                    <div class="text-muted" t-esc="state.numbers.company"/>
                 </div>
                 <div class="d-flex gap-2">
                     <button class="btn btn-primary" t-on-click="openShipments">Shipments</button>
@@ -13,6 +13,18 @@
                 </div>
             </div>
 
+            <div t-if="state.numbers.subscription" t-att-class="'d-flex justify-content-between align-items-center flex-wrap gap-2 alert alert-' + state.numbers.subscription.level" role="status">
+                <span t-esc="state.numbers.subscription.text"/>
+                <button class="btn btn-sm btn-primary" t-on-click="() => this.open('fleetops.action_fleetops_billing_page')">Subscription</button>
+            </div>
+            <div class="o_fleetops_panel mb-4" t-if="state.numbers.steps and state.numbers.steps.length">
+                <h5 class="mb-3">Get started</h5>
+                <div class="o_fleetops_steps">
+                    <button t-foreach="state.numbers.steps" t-as="step" t-key="step.label" t-att-class="'o_fleetops_step ' + (step.done ? 'done' : '')" t-on-click="() => this.open(step.action)">
+                        <t t-if="step.done">✓ </t><t t-esc="step.label"/>
+                    </button>
+                </div>
+            </div>
             <div class="o_fleetops_tabs mb-4" t-if="state.isManager">
                 <button t-att-class="'o_fleetops_tab ' + (state.tab === 'overview' ? 'active' : '')" t-on-click="() => this.setTab('overview')">Overview</button>
                 <button t-att-class="'o_fleetops_tab ' + (state.tab === 'analytics' ? 'active' : '')" t-on-click="() => this.setTab('analytics')">Analytics</button>
@@ -29,23 +41,27 @@
                         <div class="text-danger fw-bold small"><t t-esc="item.when"/></div>
                     </div>
                 </div>
-                <div class="o_fleetops_kpi_row mb-4">
-                    <div class="o_fleetops_kpi_card">
-                        <div class="o_fleetops_kpi_label">Total Shipments</div>
-                        <div class="o_fleetops_kpi_value"><t t-esc="state.total"/></div>
-                    </div>
-                    <div class="o_fleetops_kpi_card o_fleetops_kpi_warning">
-                        <div class="o_fleetops_kpi_label">In Transit</div>
-                        <div class="o_fleetops_kpi_value"><t t-esc="state.in_transit"/></div>
-                    </div>
-                    <div class="o_fleetops_kpi_card o_fleetops_kpi_success">
-                        <div class="o_fleetops_kpi_label">Delivered This Month</div>
-                        <div class="o_fleetops_kpi_value"><t t-esc="state.delivered_this_month"/></div>
-                    </div>
-                    <div class="o_fleetops_kpi_card o_fleetops_kpi_primary" t-if="state.isManager">
-                        <div class="o_fleetops_kpi_label">Revenue This Month</div>
-                        <div class="o_fleetops_kpi_value">Rs <t t-esc="state.revenue_this_month.toLocaleString()"/></div>
-                    </div>
+                <div class="o_fleetops_kpi_row mb-4" t-if="state.isManager">
+                    <button class="o_fleetops_kpi_card o_fleetops_kpi_warning" t-on-click="() => this.open('fleetops.action_fleetops_hub_requests')">
+                        <div class="o_fleetops_kpi_label">New requests</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="state.numbers.requests"/></div>
+                    </button>
+                    <button class="o_fleetops_kpi_card" t-on-click="() => this.open('fleetops.action_fleetops_live_map')">
+                        <div class="o_fleetops_kpi_label">On the road</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="state.numbers.in_transit"/></div>
+                    </button>
+                    <button class="o_fleetops_kpi_card o_fleetops_kpi_success" t-on-click="openShipments">
+                        <div class="o_fleetops_kpi_label">Delivered this month</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="state.numbers.delivered_month"/></div>
+                    </button>
+                    <button class="o_fleetops_kpi_card o_fleetops_kpi_primary" t-on-click="() => this.open('fleetops.action_fleetops_vehicle_report')">
+                        <div class="o_fleetops_kpi_label">Invoiced this month</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="money(state.numbers.income_month)"/></div>
+                    </button>
+                    <button class="o_fleetops_kpi_card o_fleetops_kpi_danger" t-on-click="() => this.open('fleetops.action_fleetops_hub_invoices')">
+                        <div class="o_fleetops_kpi_label">Still to be paid</div>
+                        <div class="o_fleetops_kpi_value"><t t-esc="money(state.numbers.owed)"/></div>
+                    </button>
                 </div>
 
                 <div class="o_fleetops_panels">
@@ -59,6 +75,18 @@
                                 <div class="small text-muted"><t t-esc="job.name"/></div>
                             </div>
                             <div t-att-class="job.cls"><t t-esc="job.label"/></div>
+                        </div>
+                    </div>
+
+                    <div class="o_fleetops_panel" t-if="state.isManager and (state.numbers.documents.length or state.numbers.costs_to_check)">
+                        <h5 class="mb-3">Documents and costs</h5>
+                        <div t-if="state.numbers.costs_to_check" class="o_fleetops_row" t-on-click="() => this.open('fleetops.action_fleetops_hub_vehicles')">
+                            <div class="fw-semibold"><t t-esc="state.numbers.costs_to_check"/> cost(s) to check</div>
+                            <div><t t-esc="money(state.numbers.costs_amount)"/></div>
+                        </div>
+                        <div t-foreach="state.numbers.documents" t-as="doc" t-key="doc.id" class="o_fleetops_row" t-on-click="() => this.openRecord('fleetops.document', doc.id, '')">
+                            <div class="fw-semibold"><t t-esc="doc.name"/></div>
+                            <div t-att-class="dayClass(doc.days)"><t t-esc="doc.days &lt; 0 ? 'Expired' : dayLabel(doc.days)"/></div>
                         </div>
                     </div>
 
@@ -89,13 +117,13 @@
                         </div>
                     </div>
                     <div class="o_fleetops_panel">
-                        <h5 class="mb-3">Revenue, last 6 months (delivered)</h5>
+                        <h5 class="mb-3">Invoiced, last 6 months</h5>
                         <div t-foreach="state.monthRows" t-as="row" t-key="row.key" class="o_fleetops_bar_row">
                             <div class="o_fleetops_bar_label"><t t-esc="row.label"/></div>
                             <div class="o_fleetops_bar_track">
                                 <div class="o_fleetops_bar" t-attf-style="width: {{row.pct}}%; background: #6b5b95;"/>
                             </div>
-                            <div class="o_fleetops_bar_value">Rs <t t-esc="row.text"/></div>
+                            <div class="o_fleetops_bar_value"><t t-esc="row.text"/></div>
                         </div>
                     </div>
                     <div class="o_fleetops_panel">

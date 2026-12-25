@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="fleetops.TripMap">
+        <div class="w-100">
+            <div class="text-muted small mb-2" t-if="state.missing">Not on the map yet: <t t-esc="state.missing"/>. Set the position under Fleet &gt; Places.</div>
+            <div t-att-class="state.empty ? 'd-none' : ''"><div t-ref="map"/></div>
+        </div>
+    </t>
+    <t t-name="fleetops.PlacePicker">
+        <div class="w-100">
+            <div class="text-muted small mb-2" t-if="!props.readonly">Click the map to set the position.</div>
+            <div t-ref="map" t-att-class="props.readonly ? '' : 'fo-map-pick'" style="height: 380px;"/>
+        </div>
+    </t>
+    <t t-name="fleetops.LiveMap">
+        <div class="o_fleetops_kpi_wrapper o_fleetops_live p-4">
+            <h2 class="mb-1">Live map</h2>
+            <div class="text-muted mb-3">Last known position of every vehicle. Updated every 20 seconds.</div>
+            <div class="alert alert-info" t-if="state.loaded and !state.allowed">Live tracking is not part of your plan. The company owner can change the plan under Subscription.</div>
+            <div class="alert alert-info d-flex justify-content-between align-items-center gap-3 flex-wrap" t-elif="state.loaded and state.mode === 'off'">
+                <span>Live location is switched off.</span>
+                <button class="btn btn-primary btn-sm" t-on-click="openSettings">Open settings</button>
+            </div>
+            <div class="alert alert-info" t-elif="state.loaded and !state.vehicles.length">No vehicle has shared a position yet. Positions appear here as soon as a trip is on the road.</div>
+            <div class="o_fleetops_live_grid">
+                <div class="o_fleetops_live_list" t-if="state.vehicles.length">
+                    <div t-foreach="state.vehicles" t-as="v" t-key="v.id" role="button" tabindex="0"
+                         t-att-class="'o_fleetops_live_item ' + (state.selected === v.id ? 'active' : '')"
+                         t-on-click="() => this.select(v)" t-on-keydown="(ev) => ev.key === 'Enter' and this.select(v)">
+                        <div class="d-flex justify-content-between gap-2">
+                            <strong><t t-esc="v.name"/></strong>
+                            <span t-att-class="'badge ' + (v.minutes &lt;= 10 ? 'text-bg-success' : 'text-bg-secondary')"><t t-esc="seen(v)"/></span>
+                        </div>
+                        <div class="small text-muted"><t t-esc="v.plate"/><t t-if="v.driver">, <t t-esc="v.driver"/></t></div>
+                        <div class="small" t-if="v.trip">
+                            <a href="#" t-on-click.prevent.stop="() => this.openTrip(v)"><t t-esc="v.trip"/></a>
+                            <t t-if="v.next_stop"> to <t t-esc="v.next_stop"/></t>
+                            <span class="text-danger fw-bold" t-if="v.late"> running late</span>
+                        </div>
+                    </div>
+                </div>
+                <div t-ref="map" class="o_fleetops_live_map"/>
+            </div>
+        </div>
+    </t>
+</templates>

@@ -21,8 +21,9 @@
         <t t-set="fo_path" t-value="request.httprequest.path"/>
         <div class="fo-nav">
             <div class="container d-flex gap-1 align-items-center">
-                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path != '/fleet/driver/history' else ''}">Dashboard</a>
+                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path not in ('/fleet/driver/history', '/fleet/driver/costs') else ''}">Dashboard</a>
                 <a href="/fleet/driver/history" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/history' else ''}">History</a>
+                <a href="/fleet/driver/costs" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/costs' else ''}">Costs</a>
             </div>
         </div>
     </template>
@@ -176,7 +177,12 @@
                         <div class="text-muted"><t t-esc="current.weight"/> kg<t t-if="current.boxes">, <t t-esc="current.boxes"/> box(es)</t></div>
                         <div class="small text-muted" t-if="current.kind == 'dropoff' and current.pickup_id">Cargo picked up at <t t-esc="current.pickup_id.location_id.name"/></div>
                         <div class="fo-stop-note" t-if="current.note">Note: <t t-esc="current.note"/></div>
-                        <a t-attf-href="https://www.google.com/maps/search/?api=1&amp;query=#{current.location_id.name}" target="_blank" rel="noopener" class="small">Navigate</a>
+                        <t t-set="place" t-value="current.location_id"/>
+                        <div t-if="place.address"><t t-esc="place.address"/></div>
+                        <div class="d-flex gap-2 my-3">
+                            <a t-att-href="place._maps_url()" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary flex-fill" t-esc="'Navigate' if place.has_position else 'Find on map'"/>
+                            <a t-if="place.contact_phone" t-attf-href="tel:#{place.contact_phone}" class="btn btn-outline-primary flex-fill">Call <t t-esc="place.contact_name or ''"/></a>
+                        </div>
 
                         <t t-if="current.state == 'pending'">
                             <form method="post" t-attf-action="/fleet/driver/trip/#{trip.id}/stop/#{current.id}/arrive" class="mt-3">
@@ -271,6 +277,10 @@
 
                 <div class="alert alert-success" t-if="trip.status == 'delivered'">This trip is complete.</div>
 
+                <div class="fo-card mb-3" t-if="(trip.stop_ids.location_id | trip.origin_id | trip.destination_id).filtered('has_position')">
+                    <div class="fo-map" t-attf-data-fo-map="/fleet/driver/trip/#{trip.id}/map" t-att-data-live="'1' if trip.status == 'in_transit' else None"/>
+                </div>
+                <a t-if="trip.status in ('in_transit', 'delivered')" t-attf-href="/fleet/driver/costs?trip=#{trip.id}" class="btn btn-outline-secondary w-100 mb-3">Add fuel or another cost</a>
                 <div class="fo-card">
                     <div class="fo-ref mb-3">Stops</div>
                     <ol class="fo-timeline" t-if="stops">
@@ -390,6 +400,42 @@
         </t>
     </template>
 
+
+    <template id="driver_costs" name="Driver - Costs">
+        <t t-call="website.layout">
+            <t t-call="fleetops.driver_nav"/>
+            <div class="fo-wrap"><div class="container fo-page fo-narrow">
+                <div class="fo-head"><div><h1>Costs</h1><p class="fo-sub">Fuel, tolls and other costs you paid on the road.</p></div></div>
+                <div class="alert alert-success" role="status" t-if="saved">Sent to your manager.</div>
+                <div t-if="errors" class="alert alert-danger" role="alert"><ul class="mb-0"><li t-foreach="errors" t-as="e" t-esc="e"/></ul></div>
+                <form method="post" action="/fleet/driver/costs" enctype="multipart/form-data" class="fo-card fo-form mb-4">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <div class="mb-3"><label class="fw-semibold" for="c_cat">What for?</label>
+                        <select id="c_cat" name="category" class="form-select"><option t-foreach="categories" t-as="c" t-att-value="c[0]" t-att-selected="'selected' if values.get('category') == c[0] else None" t-esc="c[1]"/></select></div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_amount">Amount (<t t-esc="currency.symbol"/>)</label><input id="c_amount" type="number" inputmode="decimal" step="0.01" min="0.01" name="amount" class="form-control form-control-lg" required="required" t-att-value="values.get('amount')"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_trip">Trip</label>
+                        <select id="c_trip" name="trip" class="form-select"><option value="">No trip</option><option t-foreach="trips" t-as="t_" t-att-value="t_.id" t-att-selected="'selected' if values.get('trip') == str(t_.id) else None"><t t-esc="t_.name"/>, <t t-esc="t_.vehicle_id.name"/></option></select></div>
+                    <div class="mb-3" t-if="len(vehicles) &gt; 1"><label class="fw-semibold" for="c_vehicle">Vehicle (if there is no trip)</label>
+                        <select id="c_vehicle" name="vehicle" class="form-select"><option value="">Choose...</option><option t-foreach="vehicles" t-as="v" t-att-value="v.id" t-esc="v.name"/></select></div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6"><label class="fw-semibold" for="c_litres">Litres (fuel)</label><input id="c_litres" type="number" inputmode="decimal" step="0.01" min="0" name="litres" class="form-control" t-att-value="values.get('litres')"/></div>
+                        <div class="col-6"><label class="fw-semibold" for="c_odo">Odometer (km)</label><input id="c_odo" type="number" inputmode="decimal" step="0.1" min="0" name="odometer" class="form-control" t-att-value="values.get('odometer')"/></div>
+                    </div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_receipt">Photo of the receipt</label><input id="c_receipt" type="file" name="receipt" accept="image/*" capture="environment" class="form-control"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_note">Note</label><input id="c_note" type="text" name="note" maxlength="200" class="form-control" t-att-value="values.get('note')"/></div>
+                    <button type="submit" class="btn btn-primary btn-lg w-100">Send</button>
+                </form>
+                <div class="fo-section-title" t-if="costs">Sent before</div>
+                <div class="fo-card" t-if="costs">
+                    <div t-foreach="costs" t-as="cost" class="fo-row fo-line">
+                        <div><strong t-esc="dict(categories).get(cost.category)"/><div class="small text-muted"><t t-esc="cost.date" t-options="{'widget': 'date'}"/><t t-if="cost.shipment_id">, <t t-esc="cost.shipment_id.name"/></t></div></div>
+                        <div class="text-end"><div class="fw-semibold" t-esc="cost.currency_id.format(cost.amount)"/>
+                            <span t-attf-class="fo-badge #{'fo-badge-approved' if cost.state == 'approved' else 'fo-badge-rejected' if cost.state == 'rejected' else 'fo-badge-submitted'}" t-esc="{'submitted': 'Being checked', 'approved': 'Approved', 'rejected': 'Rejected'}[cost.state]"/></div>
+                    </div>
+                </div>
+            </div></div>
+        </t>
+    </template>
 
     <template id="driver_inspect" name="Driver - Pre-trip Inspection">
         <t t-call="website.layout">

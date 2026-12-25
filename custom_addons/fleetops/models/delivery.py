@@ -17,7 +17,7 @@ class FleetopsProofConfig(models.Model):
     tracking_mode = fields.Selection([
         ('off', 'Off'), ('phone', "Drivers' phones"), ('tracker', 'External GPS trackers')],
         string='Location tracking', default='off', required=True)
-    tracker_token = fields.Char(string='Tracker access key', copy=False,
+    tracker_token = fields.Char(string='Tracker access key', copy=False, groups='fleetops.group_fleetops_owner',
                                 help='External trackers send this key with every position update.')
     notify_customers = fields.Boolean(string='Email customers about shipment progress', default=True)
     avg_speed_kmh = fields.Float(string='Average speed for arrival estimates (km/h)', default=35.0)
@@ -26,16 +26,20 @@ class FleetopsProofConfig(models.Model):
     sms_enabled = fields.Boolean(string='Send SMS to customers')
     sms_mode = fields.Selection([('twilio', 'Twilio'), ('http', 'Other provider (HTTP)')], string='SMS provider', default='twilio')
     sms_country_code = fields.Char(string='Country code for numbers without +', help='For example +977. Leave empty to send numbers exactly as typed.')
-    twilio_sid = fields.Char(string='Twilio account SID')
-    twilio_token = fields.Char(string='Twilio auth token')
+    twilio_sid = fields.Char(string='Twilio account SID', groups='fleetops.group_fleetops_owner')
+    twilio_token = fields.Char(string='Twilio auth token', groups='fleetops.group_fleetops_owner')
     twilio_from = fields.Char(string='Twilio sender number')
-    sms_url = fields.Char(string='Provider URL', help='Put {to} and {text} where the phone number and message go.')
+    sms_url = fields.Char(string='Provider URL', groups='fleetops.group_fleetops_owner', help='Put {to} and {text} where the phone number and message go.')
     sms_http_method = fields.Selection([('GET', 'GET'), ('POST', 'POST')], string='Provider method', default='GET')
-    sms_token = fields.Char(string='Provider access token (sent as Bearer)')
+    sms_token = fields.Char(string='Provider access token (sent as Bearer)', groups='fleetops.group_fleetops_owner')
     overrun_cap_pct = fields.Float(string='Late charge cap (% of estimate)', default=20.0,
                                    help='A late delivery can add at most this percentage of the estimated cost.')
     overrun_grace_minutes = fields.Integer(string='Late grace period (minutes)', default=30,
                                            help='Deliveries this late or less are never charged.')
+
+    online_payment = fields.Selection([
+        ('off', 'No'), ('delivered', 'Yes, after delivery'), ('confirmed', 'Yes, as soon as the trip is confirmed')],
+        string='Customers can pay online', default='off', required=True)
 
     @api.model
     def _for_company(self, company):

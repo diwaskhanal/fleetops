@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_payment_void_form" model="ir.ui.view">
+        <field name="name">fleetops.payment.void.form</field>
+        <field name="model">fleetops.payment.void</field>
+        <field name="arch" type="xml">
+            <form string="Cancel payment">
+                <p>The payment stays visible in the list, but no longer counts.</p>
+                <group>
+                    <field name="payment_id" invisible="1"/>
+                    <field name="reason" placeholder="e.g. Entered twice"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Cancel this payment" class="btn-primary"/>
+                    <button string="Close" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_fleetops_payment_setup_form" model="ir.ui.view">
+        <field name="name">fleetops.payment.setup.form</field>
+        <field name="model">fleetops.payment.setup</field>
+        <field name="arch" type="xml">
+            <form string="Connect online payments">
+                <p>Customers pay straight into <strong>your own</strong> account with the payment provider. Keys are saved but never shown again.</p>
+                <group>
+                    <group>
+                        <field name="company_id" invisible="1"/>
+                        <field name="code"/>
+                        <field name="mode" widget="radio"/>
+                    </group>
+                    <group>
+                        <field name="when" widget="radio" invisible="mode == 'disabled'"/>
+                    </group>
+                </group>
+                <field name="line_ids" invisible="not line_ids or mode == 'disabled'">
+                    <list editable="bottom" create="0" delete="0">
+                        <field name="field_name" column_invisible="1" force_save="1"/>
+                        <field name="label" force_save="1"/>
+                        <field name="saved" force_save="1"/>
+                        <field name="value" password="True"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_save" type="object" string="Save" class="btn-primary"/>
+                    <button string="Close" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_fleetops_payment_setup" model="ir.actions.act_window">
+        <field name="name">Online payments</field>
+        <field name="res_model">fleetops.payment.setup</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <template id="portal_pay" name="Fleet: Pay">
+        <t t-call="website.layout">
+            <div class="fo-wrap"><div class="container fo-page fo-narrow">
+                <a t-att-href="back" class="text-muted small">← Back</a>
+                <div class="fo-head mt-2"><h1><t t-esc="title"/></h1></div>
+                <div class="fo-card fo-price mb-3">
+                    <div class="text-muted">To pay to <t t-esc="pay_company.name"/></div>
+                    <div class="fo-price-value"><t t-esc="currency.format(amount)"/></div>
+                </div>
+                <div class="fo-card">
+                    <t t-if="payment_methods_sudo" t-call="payment.form"/>
+                    <div t-else="" class="text-center py-3">
+                        <h4>Online payment is not available right now</h4>
+                        <p class="text-muted mb-0">Please contact <t t-esc="pay_company.name"/><t t-if="pay_company.email"> at <t t-esc="pay_company.email"/></t> to arrange the payment.</p>
+                    </div>
+                </div>
+            </div></div>
+        </t>
+    </template>
+</odoo>

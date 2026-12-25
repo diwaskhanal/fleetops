@@ -64,8 +64,13 @@ class FleetopsShipmentRequestApprove(models.TransientModel):
             raise ValidationError(f"{self.vehicle_id.name} is no longer free for this window.")
         if self.driver_id not in self.available_driver_ids:
             raise ValidationError(f"{self.driver_id.name} is no longer free for this window.")
+        if req.status != 'submitted':
+            raise ValidationError("This request was already handled.")
+        # Two managers approving the same request at once: the second one waits here, then stops above.
+        self.env.cr.execute('UPDATE fleetops_shipment_request SET approve_count = COALESCE(approve_count, 0) + 1 WHERE id = %s', [req.id])
         ordered = req.stop_ids.sorted(lambda s: (s.sequence, s.id))
         shipment = self.env['fleetops.shipment'].create({
+            'company_id': req.company_id.id,
             'customer_id': req.customer_id.id,
             'vehicle_id': self.vehicle_id.id,
             'driver_id': self.driver_id.id,
@@ -73,6 +78,8 @@ class FleetopsShipmentRequestApprove(models.TransientModel):
             'destination_id': req.destination_id.id,
             'weight': req.weight,
             'distance_km': req.distance_km,
+            'route_line': req.route_line,
+            'route_source': req.route_source,
             'scheduled_start': req.scheduled_start,
             'expected_delivery': req.expected_delivery,
             'stop_ids': [(0, 0, {
