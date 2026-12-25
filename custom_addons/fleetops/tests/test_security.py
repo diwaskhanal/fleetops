@@ -76,6 +76,15 @@ class TestSecurity(FleetopsCommon):
         with self.assertRaises(DENIED):
             self.a.owner.with_user(self.a.owner).write({'fleetops_role': 'manager'})
 
+    @mute_logger('odoo.addons.base.models.ir_rule', 'odoo.addons.base.models.ir_model')
+    def test_only_the_owner_changes_the_tracker_key(self):
+        cfg = self.env['fleetops.proof.config']._for_company(self.a.company)
+        old = cfg.sudo().tracker_token
+        with self.assertRaises(DENIED):
+            cfg.with_user(self.a.manager).action_new_tracker_token()
+        cfg.with_user(self.a.owner).action_new_tracker_token()
+        self.assertNotEqual(cfg.sudo().tracker_token, old)
+
     # ---------------- drivers see only their own work ----------------
     def test_driver_sees_only_own_trips(self):
         other_user = self._make_user(self.a.company, 'alpha_driver2', ['base.group_user', 'fleetops.group_fleetops_driver'])

@@ -1,6 +1,7 @@
 # Fleet Ops — Fleet & Logistics Management (Odoo 19)
 
-A multi-company fleet and logistics app built as one custom Odoo module (`fleetops`).
+A fleet and logistics service that many transport companies can share, built as one custom Odoo module (`fleetops`).
+Companies sign up, try it free, and pay for a monthly plan.
 Customers book shipments online, managers approve and schedule them, drivers run trips from their phone,
 and customers follow progress and download invoices.
 
@@ -22,11 +23,33 @@ docker compose run --rm -T web odoo shell -d fleet_ops --no-http
 
 Why `run` and not `exec`: `exec` skips the container's startup script and cannot reach the database.
 
+### Demo with made-up data (http://localhost:8090)
+
+It uses its own database and never touches the normal one.
+
+```bash
+docker compose -p fleetops-demo -f docker-compose.demo.yml up -d db
+docker compose -p fleetops-demo -f docker-compose.demo.yml run --rm web odoo -d demo -i fleetops,payment_demo --stop-after-init
+docker compose -p fleetops-demo -f docker-compose.demo.yml run --rm -T web odoo shell -d demo --no-http < demo/seed_demo.py
+docker compose -p fleetops-demo -f docker-compose.demo.yml up -d
+```
+
+Accounts: `owner@himal.test`, `manager@himal.test`, `driver@himal.test`, `customer@himal.test` (the same with `terai`),
+and `platform@demo.test`. The password is at the top of `demo/seed_demo.py`.
+Remove the demo and its data with `docker compose -p fleetops-demo -f docker-compose.demo.yml down -v`.
+
+### Tests
+
+```bash
+docker compose run --rm web odoo -d fleetops_test -i fleetops --test-tags /fleetops --stop-after-init
+```
+
 ## 2. Who uses it (roles)
 
 | Role | How they log in | What they do |
 |---|---|---|
-| Owner | Odoo backend | Everything a manager does, plus team invites, reopening cancelled shipments, deleting cancelled ones |
+| Platform admin | Odoo backend | Plans, companies, subscription invoices. Sees how much a company uses, not its shipments or customers |
+| Owner | Odoo backend | Everything a manager does, plus subscription, online payments, prices, team invites, reopening cancelled shipments, deleting cancelled ones |
 | Manager | Odoo backend | Approve requests, create/assign shipments, handle delivery problems and inspections, maintenance, settings |
 | Driver | Phone page `/fleet/driver` | Pre-trip inspection, stop-by-stop delivery with proof, report problems |
 | Customer | Website portal `/fleet/my` | Book shipments, track them, download invoices |
@@ -54,6 +77,9 @@ and checks in views/Python (`groups=`, `write()`/`unlink()` overrides, controlle
 **Billing**
 - Estimate = fuel + rental − long-booking discount + handling. Duration is calculated from the schedule.
 - Late charge: hours past the expected time (after a grace period) × hourly rate, capped at a % of the estimate; managers can waive it.
+- Every company sets its own currency, tax, fuel price, rates and discounts. An agreed price does not change when settings change.
+- Customers can pay online. The owner connects the company's own payment provider; the money goes straight to the company.
+- Payments cannot be edited or deleted, only cancelled by the owner with a reason. Online refunds are recorded automatically.
 - PDF invoice per delivered shipment (staff button; customer download).
 
 **Drivers**
@@ -68,6 +94,26 @@ and checks in views/Python (`groups=`, `write()`/`unlink()` overrides, controlle
 
 **Customers and team**
 - Invitation links (single-use, expiring) for customers and team members; drivers get a linked driver record automatically.
+
+**Subscription (the service itself)**
+- Public page `/fleet/pricing`, sign-up with a free trial, plans with limits (vehicles, drivers, shipments per month) and features.
+- An invoice every month, 7 days before the period ends. Not paid: 7 days of grace, then no new work can be added; running trips go on.
+- The owner upgrades, downgrades, pays or stops on `/fleet/billing`.
+
+**Places, routes and maps**
+- Places have a position on the map. Customers can add private places of their own.
+- Distances are calculated from the map, and the best order of stops can be suggested (pickups always come before their drop-offs).
+- Without a routing server, distances are estimates: straight line x a road factor.
+  Set `fleetops.routing_url` (OSRM) for real roads and `fleetops.tile_url` for your own map tiles (System Parameters).
+
+**Costs and documents**
+- Drivers send fuel, toll and other costs with a photo of the receipt; managers approve them. Report: income and costs per vehicle.
+- Insurance, permits and licences with reminders before they run out.
+
+**Privacy**
+- Companies cannot see each other's staff, contacts, places, vehicles or shipments. Drivers see only their own trips, without prices.
+- Customers can change and download their data and ask for it to be erased. The owner erases it; invoice amounts stay.
+- Limits on repeated sign-up and booking attempts.
 
 **Live location (optional per company; Fleet → Settings)**
 - Off (default), Drivers' phones (while the trip page is open), or External GPS trackers.
@@ -103,19 +149,19 @@ Only the latest position is stored.
 
 ## 8. How it was verified
 
-Shell scripts that simulate flows inside a transaction and roll back (pricing, late charge, double booking, locking,
-inspections, company isolation, invoice PDF, live-location states), plus an HTTP script that logs in as a customer and a driver
-and fetches real pages. Camera, signature capture and phone GPS need a real phone browser to verify.
+92 automated tests: separation of companies, roles, prices and tax, route order, payments (recorded once, right amount, refunds),
+subscription from trial to pause and back, reminders, erasing personal data, and the real web pages for each type of user.
+The upgrade from version 1 was tested on a small made-up database. The main pages were also checked by hand in a browser.
 
-## 9. Known limits (be upfront about these)
+## 9. Known limits
 
-- No automated unit tests.
-- Booking is check-then-write; two managers confirming at the same instant could race (a database exclusion constraint would fix it).
-- List pages load up to 300 records without pagination; availability checks loop per vehicle.
-- No route history or geofencing; phone tracking only works while the driver's page is open.
-- Camera, signature and location need HTTPS in production; barcode scanning works only in some mobile browsers; map tiles need internet.
-- Emails need an outgoing mail server. No SMS. No payment tracking or Accounting integration (invoice is a document only).
-- No rate limiting on public sign-up and tracker endpoints.
+- Plan prices are examples. Plans are paid by hand each month; cards are not charged automatically.
+- Online payments were tested with Odoo's demo provider only. eSewa and Khalti are not included.
+- The privacy page and the terms are drafts and need a legal check.
+- Sign-up does not check that the email address is real. Emails need an outgoing mail server, SMS needs a provider.
+- OpenStreetMap's public tiles are for light use. A busy service needs its own tile provider.
+- Phone tracking works only while the driver's page is open. Camera, signature and location need HTTPS and were not tested on a real phone.
+- List pages load up to 300 records. No accounting integration.
 
 ## 10. Five-minute demo script
 

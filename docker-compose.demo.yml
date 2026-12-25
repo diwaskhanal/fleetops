@@ -1,0 +1,29 @@
+# A separate demo with made-up data on http://localhost:8090. It never touches the normal database.
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo
+      POSTGRES_DB: postgres
+    volumes:
+      - demo-db:/var/lib/postgresql/data
+
+  web:
+    image: odoo:19.0
+    depends_on:
+      - db
+    command: ["odoo", "-d", "demo", "--db-filter", "^demo$$"]
+    ports:
+      - "127.0.0.1:8090:8069"
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: odoo
+    volumes:
+      - demo-web:/var/lib/odoo
+      - ./custom_addons:/mnt/extra-addons:ro
+
+volumes:
+  demo-db:
+  demo-web:

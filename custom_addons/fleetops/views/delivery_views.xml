@@ -84,9 +84,9 @@
                             <field name="rate_ids">
                                 <list editable="bottom">
                                     <field name="vehicle_type"/>
-                                    <field name="daily_rate"/>
-                                    <field name="hourly_rate"/>
-                                    <field name="fuel_efficiency"/>
+                                    <field name="daily_rate" width="160px"/>
+                                    <field name="hourly_rate" width="180px"/>
+                                    <field name="fuel_efficiency" width="180px"/>
                                 </list>
                             </field>
                             <separator string="Discount for long bookings" class="mt-4"/>

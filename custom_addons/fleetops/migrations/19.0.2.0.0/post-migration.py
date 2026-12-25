@@ -43,3 +43,4 @@ def migrate(cr, version):
     env['res.users'].search([('id', '!=', SUPERUSER_ID)])._fleetops_keep_contact_private()
     for company in env['fleetops.vehicle'].search([]).company_id:
         env['fleetops.proof.config']._for_company(company)
+    env['fleetops.proof.config'].search([('name', '=', 'Delivery proof settings')]).write({'name': 'Settings'})

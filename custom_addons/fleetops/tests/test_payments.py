@@ -36,7 +36,7 @@ class TestOnlinePayments(PaymentHttpCommon, FleetopsCommon):
 
     def _start(self, ship, **changes):
         params = {'provider_id': self.provider_a.id, 'payment_method_id': self.pm_unknown.id, 'token_id': None, 'amount': None,
-                  'flow': 'redirect', 'tokenization_requested': False, 'landing_route': '/x', 'is_validation': False}
+                  'flow': 'redirect', 'tokenization_requested': False, 'landing_route': '/x', 'is_validation': False, 'access_token': ''}
         params.update(changes)
         return self.make_jsonrpc_request('/fleet/my/shipments/%d/transaction' % ship.id, params)
 
@@ -135,7 +135,7 @@ class TestOnlinePayments(PaymentHttpCommon, FleetopsCommon):
         self.assertTrue(page.url.endswith('/fleet/billing/%d/pay' % invoice.id), page.url)
         values = self.make_jsonrpc_request('/fleet/billing/%d/transaction' % invoice.id, {
             'provider_id': provider.id, 'payment_method_id': self.pm_unknown.id, 'token_id': None, 'amount': 1, 'flow': 'redirect',
-            'tokenization_requested': False, 'landing_route': '/x', 'is_validation': False})
+            'tokenization_requested': False, 'landing_route': '/x', 'is_validation': False, 'access_token': ''})
         tx = self.env['payment.transaction'].search([('reference', '=', values['reference'])])
         self.assertEqual((tx.amount, tx.company_id), (1000, main))
         tx.state = 'done'

@@ -252,8 +252,8 @@
                 <div class="fo-card fo-price mb-3">
                     <div class="text-muted">Estimated total</div>
                     <div class="fo-price-value"><t t-esc="currency.format(estimate)"/></div>
-                    <div class="text-muted small">Booked for <t t-esc="booked_days"/> day(s) and <t t-esc="extra_hours"/> hour(s). The final price is confirmed when a manager approves your request.</div>
-                    <div class="text-muted small" t-if="tax_percent"><t t-esc="tax_name"/> of <t t-esc="'%g' % tax_percent"/>% is added on the invoice.</div>
+                    <div class="text-muted small">Booked for <t t-esc="booked_days"/> day(s) and <t t-esc="'%.10g' % round(float(extra_hours or 0), 2)"/> hour(s). The final price is confirmed when a manager approves your request.</div>
+                    <div class="text-muted small" t-if="tax_percent"><t t-esc="tax_name"/> of <t t-esc="'%.10g' % tax_percent"/>% is added on the invoice.</div>
                     <div class="text-muted small" t-if="route_source"><t t-esc="'Distance by road.' if route_source == 'road' else 'Distance estimated from the map.'"/></div>
                     <div class="mt-2 fw-bold" style="color:#dc2626;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra (at most <t t-esc="currency.format(estimate * overrun_pct / 100)"/>) can be added. Delays on our side are never charged.</div>
                 </div>
@@ -264,7 +264,7 @@
                         <dt>Book from</dt><dd><t t-esc="start_txt"/></dd>
                         <dt>Book until</dt><dd><t t-esc="end_txt"/></dd>
                         <dt>Distance</dt><dd><t t-esc="distance_km"/> km</dd>
-                        <dt>Cargo weight</dt><dd><t t-esc="weight"/> kg</dd>
+                        <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(weight or 0), 2)"/> kg</dd>
                         <dt t-if="notes">Notes</dt><dd t-if="notes"><t t-esc="notes"/></dd>
                     </dl>
                 </div>
@@ -274,7 +274,7 @@
                         <li t-foreach="stops_view" t-as="s" t-attf-class="fo-stop fo-stop-#{s['kind']}">
                             <span class="fo-pin"/>
                             <strong><t t-esc="'Pickup' if s['kind'] == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s['location']"/><t t-if="s.get('from_name')"> <span class="text-muted">(cargo from <t t-esc="s['from_name']"/>)</span></t>
-                            <span class="text-muted">(<t t-esc="s['weight']"/> kg<t t-if="s['boxes']">, <t t-esc="s['boxes']"/> box(es)</t><t t-if="s['leg_km']">, +<t t-esc="s['leg_km']"/> km</t>)</span>
+                            <span class="text-muted">(<t t-esc="'%.10g' % round(float(s['weight'] or 0), 2)"/> kg<t t-if="s['boxes']">, <t t-esc="s['boxes']"/> box(es)</t><t t-if="s['leg_km']">, +<t t-esc="'%.10g' % round(float(s['leg_km'] or 0), 2)"/> km</t>)</span>
                             <div class="fo-stop-note" t-if="s['note']"><t t-esc="s['note']"/></div>
                         </li>
                     </ol>
@@ -370,8 +370,8 @@
 
                 <div class="fo-card mb-3" t-if="req.shipment_id.eta_final">
                     <div class="fo-ref mb-1">Estimated arrival</div>
-                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="req.shipment_id.eta_final" t-options="{'widget': 'datetime'}"/></div>
-                    <div class="small text-muted" t-if="req.shipment_id.eta_next">Next: <t t-esc="req.shipment_id.eta_next_name"/> at about <t t-esc="req.shipment_id.eta_next" t-options="{'widget': 'datetime'}"/></div>
+                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="req.shipment_id.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
+                    <div class="small text-muted" t-if="req.shipment_id.eta_next">Next: <t t-esc="req.shipment_id.eta_next_name"/> at about <t t-esc="req.shipment_id.eta_next" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
                     <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="req.shipment_id.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
                     <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
                 </div>
@@ -386,13 +386,13 @@
                         <li class="fo-stop" t-if="req.shipment_id.started_at">
                             <span class="fo-pin"/>
                             <strong>Trip started</strong>
-                            <span class="text-muted"><t t-esc="req.shipment_id.started_at" t-options="{'widget': 'datetime'}"/></span>
+                            <span class="text-muted"><t t-esc="req.shipment_id.started_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </li>
                         <li t-foreach="req.shipment_id.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                             <span class="fo-pin"/>
                             <t t-if="s.state == 'done'">
                                 <strong><t t-esc="'Picked up at' if s.kind == 'pickup' else 'Delivered at'"/> <t t-esc="s.location_id.name"/></strong>
-                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime'}"/></span>
+                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                             </t>
                             <t t-elif="s.state == 'arrived'">
                                 <strong>Driver arrived at <t t-esc="s.location_id.name"/></strong>
@@ -422,7 +422,7 @@
                                 <li t-foreach="req.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                                     <span class="fo-pin"/>
                                     <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/><t t-if="s.kind == 'dropoff' and s.pickup_id"> <span class="text-muted">(cargo from <t t-esc="s.pickup_id.location_id.name"/>)</span></t>
-                                    <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t><t t-if="s.leg_km">, +<t t-esc="s.leg_km"/> km</t>)</span>
+                                    <span class="text-muted">(<t t-esc="'%.10g' % round(float(s.weight or 0), 2)"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t><t t-if="s.leg_km">, +<t t-esc="'%.10g' % round(float(s.leg_km or 0), 2)"/> km</t>)</span>
                                     <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
                                 </li>
                             </ol>
@@ -430,10 +430,10 @@
                         </div>
                         <div class="fo-card">
                             <dl class="fo-kv">
-                                <dt>Cargo weight</dt><dd><t t-esc="req.weight"/> kg</dd>
+                                <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(req.weight or 0), 2)"/> kg</dd>
                                 <dt>Distance</dt><dd><t t-esc="req.distance_km"/> km</dd>
-                                <dt>Book from</dt><dd><t t-esc="req.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
-                                <dt>Book until</dt><dd><t t-esc="req.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
+                                <dt>Book from</dt><dd><t t-esc="req.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                                <dt>Book until</dt><dd><t t-esc="req.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                                 <dt t-if="req.notes">Notes</dt><dd t-if="req.notes"><t t-esc="req.notes"/></dd>
                             </dl>
                         </div>
@@ -511,8 +511,8 @@
 
                 <div class="fo-card mb-3" t-if="ship.eta_final">
                     <div class="fo-ref mb-1">Estimated arrival</div>
-                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime'}"/></div>
-                    <div class="small text-muted" t-if="ship.eta_next">Next: <t t-esc="ship.eta_next_name"/> at about <t t-esc="ship.eta_next" t-options="{'widget': 'datetime'}"/></div>
+                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
+                    <div class="small text-muted" t-if="ship.eta_next">Next: <t t-esc="ship.eta_next_name"/> at about <t t-esc="ship.eta_next" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
                     <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="ship.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
                     <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
                 </div>
@@ -527,13 +527,13 @@
                         <li class="fo-stop" t-if="ship.started_at">
                             <span class="fo-pin"/>
                             <strong>Trip started</strong>
-                            <span class="text-muted"><t t-esc="ship.started_at" t-options="{'widget': 'datetime'}"/></span>
+                            <span class="text-muted"><t t-esc="ship.started_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </li>
                         <li t-foreach="ship.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                             <span class="fo-pin"/>
                             <t t-if="s.state == 'done'">
                                 <strong><t t-esc="'Picked up at' if s.kind == 'pickup' else 'Delivered at'"/> <t t-esc="s.location_id.name"/></strong>
-                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime'}"/></span>
+                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                             </t>
                             <t t-elif="s.state == 'arrived'"><strong>Driver arrived at <t t-esc="s.location_id.name"/></strong></t>
                             <t t-elif="s.state == 'failed_wait'"><strong><t t-esc="s.location_id.name"/>:</strong> <span class="text-muted">there was a problem at this stop and we are sorting it out.</span></t>
@@ -552,7 +552,7 @@
                                 <li t-foreach="ship.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                                     <span class="fo-pin"/>
                                     <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/><t t-if="s.kind == 'dropoff' and s.pickup_id"> <span class="text-muted">(cargo from <t t-esc="s.pickup_id.location_id.name"/>)</span></t>
-                                    <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
+                                    <span class="text-muted">(<t t-esc="'%.10g' % round(float(s.weight or 0), 2)"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
                                     <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
                                 </li>
                             </ol>
@@ -560,9 +560,9 @@
                         </div>
                         <div class="fo-card">
                             <dl class="fo-kv">
-                                <dt>Cargo weight</dt><dd><t t-esc="ship.weight"/> kg</dd>
-                                <dt>Pickup time</dt><dd><t t-esc="ship.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
-                                <dt>Expected delivery</dt><dd><t t-esc="ship.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
+                                <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(ship.weight or 0), 2)"/> kg</dd>
+                                <dt>Pickup time</dt><dd><t t-esc="ship.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                                <dt>Expected delivery</dt><dd><t t-esc="ship.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                                 <dt t-if="ship.vehicle_id">Vehicle</dt><dd t-if="ship.vehicle_id"><t t-esc="ship.vehicle_id.name"/> (<t t-esc="ship.vehicle_id.license_plate"/>)</dd>
                                 <dt t-if="ship.driver_id">Driver</dt><dd t-if="ship.driver_id"><t t-esc="ship.driver_id.name"/></dd>
                             </dl>

@@ -71,7 +71,7 @@
                         <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
                         <div class="fo-meta">
                             <span><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</span>
-                            <span t-if="trip.scheduled_start"><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime'}"/></span>
+                            <span t-if="trip.scheduled_start"><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </div>
                     </a>
                 </div>
@@ -92,7 +92,7 @@
                         <a t-foreach="recent" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
                             <div class="fo-row"><span class="fo-ref"><t t-esc="trip.name"/></span><span class="fo-badge fo-badge-approved">Delivered</span></div>
                             <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                            <div class="fo-meta"><span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime'}"/></span></div>
+                            <div class="fo-meta"><span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span></div>
                         </a>
                     </div>
                 </t>
@@ -115,7 +115,7 @@
                         <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
                         <div class="fo-meta">
                             <span><t t-esc="trip.customer_id.name or ''"/></span>
-                            <span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime'}"/></span>
+                            <span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </div>
                     </a>
                 </div>
@@ -150,9 +150,9 @@
                 <div class="fo-card mb-3">
                     <dl class="fo-kv">
                         <dt>Vehicle</dt><dd><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</dd>
-                        <dt>Cargo</dt><dd><t t-esc="trip.weight"/> kg</dd>
-                        <dt>Start</dt><dd><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
-                        <dt>Expected</dt><dd><t t-esc="trip.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
+                        <dt>Cargo</dt><dd><t t-esc="'%.10g' % round(float(trip.weight or 0), 2)"/> kg</dd>
+                        <dt>Start</dt><dd><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                        <dt>Expected</dt><dd><t t-esc="trip.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                     </dl>
                 </div>
 
@@ -174,7 +174,7 @@
                     <div class="fo-card mb-3" t-if="current">
                         <div class="text-muted small">Stop <t t-esc="current_index"/> of <t t-esc="len(stops)"/></div>
                         <h4 class="mb-1"><t t-esc="'Pick up at' if current.kind == 'pickup' else 'Deliver to'"/> <t t-esc="current.location_id.name"/></h4>
-                        <div class="text-muted"><t t-esc="current.weight"/> kg<t t-if="current.boxes">, <t t-esc="current.boxes"/> box(es)</t></div>
+                        <div class="text-muted"><t t-esc="'%.10g' % round(float(current.weight or 0), 2)"/> kg<t t-if="current.boxes">, <t t-esc="current.boxes"/> box(es)</t></div>
                         <div class="small text-muted" t-if="current.kind == 'dropoff' and current.pickup_id">Cargo picked up at <t t-esc="current.pickup_id.location_id.name"/></div>
                         <div class="fo-stop-note" t-if="current.note">Note: <t t-esc="current.note"/></div>
                         <t t-set="place" t-value="current.location_id"/>
@@ -287,7 +287,7 @@
                         <li t-foreach="stops" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                             <span class="fo-pin"/>
                             <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/>
-                            <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
+                            <span class="text-muted">(<t t-esc="'%.10g' % round(float(s.weight or 0), 2)"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
                             <span t-if="s.state == 'done'" class="fo-badge fo-badge-approved ms-1">Done</span>
                             <span t-if="s.state == 'skipped'" class="fo-badge fo-badge-rejected ms-1"><t t-esc="'Nothing to deliver' if (s.kind == 'dropoff' and s.pickup_id and s.pickup_id.state in ('skipped', 'returned')) else 'Skipped'"/></span>
                             <span t-if="s.state == 'returned'" class="fo-badge fo-badge-rejected ms-1">Returned</span>

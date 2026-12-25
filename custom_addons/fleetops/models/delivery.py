@@ -1,5 +1,6 @@
 import uuid
 
+from odoo.exceptions import AccessError
 from odoo import api, fields, models
 
 
@@ -7,7 +8,7 @@ class FleetopsProofConfig(models.Model):
     _name = 'fleetops.proof.config'
     _description = 'Delivery Proof Settings'
 
-    name = fields.Char(default='Delivery proof settings')
+    name = fields.Char(default='Settings')
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
     require_signature = fields.Boolean(string='Signature', default=True)
     require_photo = fields.Boolean(string='Photo of the delivered cargo', default=True)
@@ -51,5 +52,7 @@ class FleetopsProofConfig(models.Model):
         return rec
 
     def action_new_tracker_token(self):
+        if not self.env.su and not self.env.user.has_group('fleetops.group_fleetops_owner'):
+            raise AccessError("Only a Company Owner can change the tracker key.")
         for rec in self:
             rec.tracker_token = uuid.uuid4().hex

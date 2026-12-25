@@ -28,6 +28,8 @@ class FleetopsPaymentPortal(PaymentPortal):
         }
 
     def _fleet_create_transaction(self, company, amount, currency, reference, landing_route, link, kwargs):
+        # The payment form always sends a token; here the signed-in user decides, not the token.
+        kwargs.pop('access_token', None)
         self._validate_transaction_kwargs(kwargs, additional_allowed_keys=('landing_route',))
         provider = request.env['payment.provider'].sudo().browse(int(kwargs.get('provider_id') or 0)).exists()
         offered = request.env['payment.provider'].sudo()._get_compatible_providers(
