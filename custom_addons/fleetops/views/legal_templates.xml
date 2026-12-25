@@ -39,6 +39,8 @@
     <template id="privacy_page" name="Fleet: Privacy Notice">
         <t t-call="website.layout">
             <div class="fo-wrap"><div class="container fo-page fo-narrow fo-legal">
+                <t t-set="title">Privacy notice</t>
+                <t t-call="fleetops.legal_tabs"/>
                 <h1>Privacy notice</h1>
                 <p>This page explains which personal data this service uses, why, and what you can do about it.</p>
                 <h2>Who is responsible</h2>
@@ -49,9 +51,10 @@
                 </p>
                 <h2>What is stored</h2>
                 <ul>
-                    <li><strong>Customers:</strong> name, email, phone, address, saved places, shipments and payments.</li>
+                    <li><strong>Customers:</strong> name, email, phone, address, saved places, shipments, payments and ratings.</li>
                     <li><strong>People who receive a delivery:</strong> the name, phone, signature or photo that the driver records as proof, if the company asks for it.</li>
-                    <li><strong>Drivers and staff:</strong> name, login, licence, trips, inspections and submitted costs.</li>
+                    <li><strong>Drivers and staff:</strong> name, login, licence, trips, results, inspections and submitted costs. For people who load vehicles: name, phone and what they loaded.</li>
+                    <li><strong>People who write to us:</strong> what they fill in on the contact page. Only the team that runs the service can read it. It is deleted after a year.</li>
                     <li><strong>Vehicle position:</strong> only if the company switches it on, and only during a trip. The route is deleted after <t t-esc="history_days"/> days.</li>
                 </ul>
                 <h2>Who can see it</h2>
@@ -74,6 +77,8 @@
     <template id="terms_page" name="Fleet: Terms">
         <t t-call="website.layout">
             <div class="fo-wrap"><div class="container fo-page fo-narrow fo-legal">
+                <t t-set="title">Terms of use</t>
+                <t t-call="fleetops.legal_tabs"/>
                 <h1>Terms of use</h1>
                 <h2>The service</h2>
                 <p><strong t-esc="platform.name"/> provides software to plan and follow deliveries. The transport itself is an agreement between the customer and the transport company.</p>

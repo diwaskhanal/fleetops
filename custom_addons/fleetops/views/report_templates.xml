@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_head" name="Fleet Reports: Head">
+        <div class="foa-head"><div><h1>Reports</h1><p class="fo-sub" t-esc="intro"/></div>
+            <div class="foa-buttons foa-noprint"><button type="button" class="btn btn-outline-secondary" data-foa-print="1">Print or save as PDF</button></div></div>
+        <div class="foa-tabs mb-2 foa-noprint"><a t-foreach="views" t-as="o" t-attf-href="/fleet/admin/reports?view=#{o[0]}&amp;months=#{months}" t-attf-class="foa-tab #{'active' if o[0] == view else ''}" t-esc="o[1]"/></div>
+        <div class="foa-tabs mb-3"><a t-foreach="[(1, 'This month'), (3, '3 months'), (6, '6 months'), (12, '12 months')]" t-as="o" t-attf-href="/fleet/admin/reports?view=#{view}&amp;months=#{o[0]}" t-attf-class="foa-tab #{'active' if o[0] == months else 'foa-noprint'}" t-esc="o[1]"/></div>
+    </template>
+
+    <!-- parts: [(title, [(column, kind)], rows as lists, empty text)] -->
+    <template id="report_table" name="Fleet Reports: Table">
+        <section class="foa-panel mb-3">
+            <h2 class="foa-pad pb-0" t-esc="part['title']"/>
+            <p t-if="part.get('note')" class="foa-pad pb-0 pt-1 mb-0 foa-hint" t-esc="part['note']"/>
+            <p t-if="not part['rows']" class="foa-pad text-muted mb-0" t-esc="part.get('empty') or 'Nothing in this period.'"/>
+            <table class="foa-table" t-else="">
+                <thead><tr><th t-foreach="part['columns']" t-as="c" scope="col" t-att-class="None if c_first else 'num'" t-esc="c"/></tr></thead>
+                <tbody><tr t-foreach="part['rows']" t-as="row">
+                    <td t-foreach="row['cells']" t-as="cell" t-att-data-label="part['columns'][cell_index]" t-att-class="'foa-first' if cell_first else 'num'">
+                        <a t-if="cell_first and row.get('url')" t-att-href="row['url']" t-esc="cell"/>
+                        <span t-elif="cell_last and row.get('badge')" t-attf-class="foa-badge foa-#{row['badge']}" t-esc="cell"/>
+                        <t t-else="" t-esc="cell"/>
+                    </td></tr></tbody>
+            </table>
+        </section>
+    </template>
+
+    <template id="admin_report_page" name="Fleet Admin: Report">
+        <t t-call="fleetops.admin_layout">
+            <t t-set="title">Reports</t>
+            <t t-call="fleetops.report_head"/>
+            <div class="foa-tiles"><div class="foa-tile" t-foreach="tiles" t-as="tile"><span t-esc="tile[0]"/><b t-esc="tile[1]"/><small t-if="tile[2]" t-esc="tile[2]"/></div></div>
+            <t t-foreach="parts" t-as="part" t-call="fleetops.report_table"/>
+        </t>
+    </template>
+</odoo>

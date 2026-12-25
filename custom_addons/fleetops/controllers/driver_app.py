@@ -65,6 +65,7 @@ class FleetopsDriverApp(http.Controller):
             'blocked': blocked, 'reminders': reminders, 'recent': recent,
             'n_active': len(active), 'n_delivered': len(delivered), 'n_stops': stops_done,
             'km_month': round(sum(delivered.mapped('distance_km')), 1),
+            'results': env['fleetops.insight'].sudo()._summary(Shipment.search(mine + [('status', '=', 'delivered'), ('pod_delivered_at', '>=', fields.Datetime.now() - timedelta(days=365))])),
         })
 
     @http.route('/fleet/driver/trip/<int:trip_id>/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
@@ -276,6 +277,7 @@ class FleetopsDriverApp(http.Controller):
             'driver': driver, 'trip': trip, 'inspection': self._latest_inspection(trip), 'stops': stops,
             'current': current, 'current_index': index, 'wait_left': wait_left,
             'config': request.env['fleetops.proof.config']._for_company(trip.company_id),
+            'crew': request.env['fleetops.loader'].sudo().search([('company_id', '=', trip.company_id.id)]) if current and current.kind == 'pickup' else [],
             'fail_reasons': self.FAIL_REASONS, 'suggestions': self.SUGGESTIONS,
             'errors': errors or [], 'msg': msg,
         })
@@ -323,6 +325,10 @@ class FleetopsDriverApp(http.Controller):
                 errors.append('Enter the recipient phone number.')
             if config.require_barcode and not barcode:
                 errors.append('Scan or type the barcode / reference.')
+        counted = (post.get('boxes_counted') or '').strip()
+        if counted and not (counted.isdigit() and int(counted) <= 100000):
+            errors.append('Enter the number of boxes as a whole number.')
+        counted = int(counted) if counted.isdigit() and int(counted) <= 100000 else 0
         photo = False
         upload = post.get('photo')
         if upload is not None and getattr(upload, 'filename', ''):
@@ -348,7 +354,13 @@ class FleetopsDriverApp(http.Controller):
             errors.append('A signature is required.')
         if errors:
             return self._render_trip(driver, trip, errors=errors)
-        vals = {'state': 'done', 'done_at': fields.Datetime.now(), 'proof_note': note or False}
+        vals = {'state': 'done', 'done_at': fields.Datetime.now(), 'proof_note': note or False, 'boxes_counted': counted}
+        if not is_drop:
+            Loader = request.env['fleetops.loader'].sudo()
+            ticked = {int(i) for i in request.httprequest.form.getlist('loader') if i.isdigit()}
+            crew = Loader.search([('company_id', '=', trip.company_id.id), ('id', 'in', list(ticked))])
+            crew |= Loader._named(trip.company_id, post.get('loader_name'))
+            vals['loader_ids'] = [(6, 0, crew.ids)]
         if is_drop:
             vals.update({'recipient_name': name or False, 'recipient_phone': phone or False,
                          'barcode': barcode or False, 'signature': signature or False})
@@ -358,6 +370,7 @@ class FleetopsDriverApp(http.Controller):
         trip.message_post(body='%s %s at %s%s.' % (
             html_escape(driver.name), 'delivered' if is_drop else 'picked up', html_escape(stop.location_id.name),
             (' (received by %s)' % html_escape(name)) if name else ''))
+        stop._alert_boxes()
         stop._after_change()
         trip.invalidate_recordset()
         msg = 'finished' if trip.status == 'delivered' else 'stopdone'

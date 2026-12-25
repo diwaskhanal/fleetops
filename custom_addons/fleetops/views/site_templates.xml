@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ================= header and footer of the whole website ================= -->
+    <template id="site_cta" inherit_id="website.header_call_to_action" name="Fleet: Try it free">
+        <xpath expr="//a[hasclass('btn_cta')]" position="replace">
+            <a t-if="website._fleetops_signup_open()" href="/fleet/signup" class="oe_unremovable btn btn-primary btn_cta" groups="base.group_public">Try it free</a>
+        </xpath>
+    </template>
+
+    <!-- Only somebody who manages the installation needs the way into Odoo itself -->
+    <template id="site_no_apps" inherit_id="website.layout" name="Fleet: No Odoo button" priority="90">
+        <xpath expr="//div[hasclass('o_frontend_to_backend_nav')]" position="attributes">
+            <attribute name="groups">base.group_system</attribute>
+        </xpath>
+    </template>
+    <template id="site_no_apps_link" inherit_id="portal.user_dropdown" name="Fleet: No Apps link">
+        <xpath expr="//a[@id='o_backend_user_dropdown_link']" position="attributes">
+            <attribute name="groups">base.group_system</attribute>
+        </xpath>
+        <!-- a round icon instead of the full name, and the pages people need behind it -->
+        <xpath expr="//a[@data-bs-toggle='dropdown']" position="replace">
+            <a href="#" role="button" data-bs-toggle="dropdown" class="fos-me" t-attf-aria-label="Account of #{user_id.name}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.5c.7-4.2 4-6.6 8.2-6.6s7.500 2.400 8.200 6.600z"/></svg></a>
+        </xpath>
+        <xpath expr="//a[@id='o_backend_user_dropdown_link']" position="before">
+            <div class="fos-me-who"><strong t-esc="user_id.name"/><small t-esc="user_id.login"/></div>
+            <a t-foreach="user_id._fleetops_account_links()[1:]" t-as="l" t-att-href="l['url']" role="menuitem" class="dropdown-item"><i t-attf-class="fa fa-fw #{l['icon']}" aria-hidden="true"/> <t t-esc="l['label']"/></a>
+        </xpath>
+    </template>
+    <!-- the logo is at the top of every page, so it must not wait until the rest is loaded -->
+    <template id="site_logo_first" inherit_id="website.option_header_brand_logo" name="Fleet: Logo at once" priority="95">
+        <xpath expr="//span[@t-field='website.logo']" position="before">
+            <span t-if="not editable"><img t-att-src="website.image_url(website, 'logo')" width="95" height="40" class="img img-fluid" t-att-alt="website.name"/></span>
+        </xpath>
+        <xpath expr="//span[@t-field='website.logo']" position="attributes"><attribute name="t-if">editable</attribute></xpath>
+    </template>
+    <template id="site_no_double_account" inherit_id="portal.user_dropdown" name="Fleet: One account link" priority="95">
+        <xpath expr="//a[@id='o_logout']" position="replace"><a href="/web/session/logout?redirect=/" role="menuitem" id="o_logout" class="dropdown-item"><i class="fa fa-fw fa-sign-out" aria-hidden="true"/> Sign out</a></xpath>
+    </template>
+    <template id="site_header_stays" inherit_id="website.layout" name="Fleet: Menu stays at the top" priority="91">
+        <xpath expr="//header" position="attributes">
+            <attribute name="t-attf-class" add="#{'fos-stay' if website.sudo().fleetops_header_stays else ''}" separator=" "/>
+        </xpath>
+    </template>
+
+    <template id="site_footer" inherit_id="website.layout" name="Fleet: Footer" priority="99">
+        <xpath expr="//div[@id='footer']" position="replace">
+            <div id="footer" t-if="not no_footer" class="fos-footer">
+                <div class="container">
+                    <div class="fos-footer-grid">
+                        <div>
+                            <strong class="fos-footer-name" t-esc="website.name"/>
+                            <p>Bookings, routes, drivers and invoices for transport companies.</p>
+                        </div>
+                        <nav aria-label="Product"><h2>Product</h2>
+                            <a href="/services">Services</a><a href="/fleet/pricing">Plans</a><a href="/#questions">Questions</a>
+                        </nav>
+                        <nav aria-label="Company"><h2>Company</h2>
+                            <a href="/about">About us</a><a href="/contactus">Contact us</a>
+                        </nav>
+                        <nav aria-label="Legal"><h2>Legal</h2>
+                            <a href="/fleet/privacy">Privacy</a><a href="/fleet/terms">Terms</a>
+                        </nav>
+                    </div>
+                    <div class="fos-footer-end"><span>© <t t-esc="datetime.date.today().year"/> <t t-esc="website.name"/></span><span>Built with Odoo Community. Maps by OpenStreetMap.</span></div>
+                </div>
+            </div>
+        </xpath>
+        <xpath expr="//div[hasclass('o_footer_copyright')]" position="attributes"><attribute name="t-if">False</attribute></xpath>
+    </template>
+
+    <template id="site_start_buttons" name="Fleet: Start Buttons">
+        <div class="fos-buttons">
+            <a t-if="website._fleetops_signup_open()" href="/fleet/signup" class="btn btn-lg fos-btn-main">Try it free</a>
+            <a t-att-href="second_url" class="btn btn-lg fos-btn-second" t-esc="second_text"/>
+        </div>
+    </template>
+
+    <template id="site_end" name="Fleet: Last Call">
+        <section class="fos-end">
+            <div class="container">
+                <h2>Try it with your own vehicles</h2>
+                <p>Add a vehicle, a driver and a customer, and plan your first trip. No payment details needed.</p>
+                <t t-call="fleetops.site_start_buttons"><t t-set="second_url" t-value="'/contactus'"/><t t-set="second_text" t-value="'Ask a question'"/></t>
+            </div>
+        </section>
+    </template>
+
+    <!-- ================= home ================= -->
+    <template id="site_home" name="Fleet: Home">
+        <t t-call="website.layout">
+            <t t-set="title">Fleet and delivery software</t>
+            <t t-set="website_meta_description" t-value="'Fleet Ops helps transport companies take bookings, plan trips, follow drivers and send invoices from one website.'"/>
+            <div class="fos">
+                <section class="fos-hero">
+                    <div class="container fos-hero-grid">
+                        <div>
+                            <h1>Every trip, driver and invoice in one place</h1>
+                            <p>Fleet Ops is for transport companies. Customers book online, you plan the trip, and drivers deliver with their phone.</p>
+                            <t t-call="fleetops.site_start_buttons"><t t-set="second_url" t-value="'/services'"/><t t-set="second_text" t-value="'See what it does'"/></t>
+                        </div>
+                        <img src="/fleetops/static/src/img/overview.jpg" width="1280" height="800" class="fos-shot" alt="The overview page: open requests, trips on the road, income per month and the busiest vehicles" fetchpriority="high"/>
+                    </div>
+                </section>
+
+                <section class="fos-section">
+                    <div class="container">
+                        <h2>One trip, from booking to payment</h2>
+                        <ol class="fos-route">
+                            <li><b>Booked</b><span>The customer picks the stops and sees the price before sending.</span></li>
+                            <li><b>Planned</b><span>The best free vehicle and driver are suggested. You decide.</span></li>
+                            <li><b>Checked</b><span>The driver checks the vehicle. A serious fault stops the trip.</span></li>
+                            <li><b>Delivered</b><span>Signature and photo at the door, saved with the shipment.</span></li>
+                            <li><b>Paid</b><span>The invoice is ready. The customer pays online or in cash.</span></li>
+                        </ol>
+                    </div>
+                </section>
+
+                <section class="fos-section fos-tint">
+                    <div class="container fos-pair">
+                        <div>
+                            <h2>Fewer “where is my delivery?” calls</h2>
+                            <p>Customers follow their shipment on their own page: which stop is next, when it should arrive, and where the vehicle is if you share it.</p>
+                            <p>They also find their invoices there, and can book the next trip in a minute.</p>
+                            <a href="/services#booking" class="fos-link">More about booking and tracking</a>
+                        </div>
+                        <img src="/fleetops/static/src/img/customer.jpg" width="375" height="812" class="fos-phone" loading="lazy" alt="The customer's page of a shipment on the road, with the expected arrival time"/>
+                    </div>
+                </section>
+
+                <section class="fos-section">
+                    <div class="container fos-pair fos-pair-turn">
+                        <img src="/fleetops/static/src/img/driver.jpg" width="375" height="812" class="fos-phone" loading="lazy" alt="The driver's page with the next stop and a large button to say they have arrived"/>
+                        <div>
+                            <h2>Drivers see one next step</h2>
+                            <p>No app to install. The driver opens a web page and sees the next stop, the route and one large button.</p>
+                            <p>If nobody is there, the driver reports it and you decide what happens: wait, try later or bring it back.</p>
+                            <a href="/services#drivers" class="fos-link">More about the driver page</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="fos-section fos-tint">
+                    <div class="container fos-pair fos-pair-wide">
+                        <div>
+                            <h2>Routes and prices worked out for you</h2>
+                            <p>Put in the stops and get the distance, a sensible order and the price, based on your own rates.</p>
+                            <a href="/services#planning" class="fos-link">More about planning</a>
+                        </div>
+                        <img src="/fleetops/static/src/img/map.jpg" width="942" height="340" class="fos-shot" loading="lazy" alt="A route with four stops on the map, with its price and distance"/>
+                    </div>
+                </section>
+
+                <section class="fos-section" t-if="plans">
+                    <div class="container">
+                        <h2>Plans that grow with your fleet</h2>
+                        <div class="fos-prices">
+                            <a t-foreach="plans" t-as="plan" href="/fleet/pricing">
+                                <b t-esc="plan.name"/><span t-esc="plan.tagline"/>
+                                <strong><t t-esc="plan.currency_id.format(plan.monthly_price)"/> <small>per month</small></strong>
+                            </a>
+                        </div>
+                        <a href="/fleet/pricing" class="fos-link">Compare the plans</a>
+                    </div>
+                </section>
+
+                <section class="fos-section fos-tint" id="questions">
+                    <div class="container fos-narrow">
+                        <h2>Questions</h2>
+                        <details><summary>Do drivers need to install something?</summary><p>No. The driver page opens in the browser of any recent phone. It needs an internet connection.</p></details>
+                        <details><summary>Can other companies see my data?</summary><p>No. Each company has its own vehicles, customers, places and shipments, and nobody else can open them.</p></details>
+                        <details><summary>Are drivers followed all day?</summary><p>No. Live location is off until you switch it on. With phones, it works only while the driver has the trip page open.</p></details>
+                        <details><summary>What happens when the free trial ends?</summary><p>Nothing is charged. You can still read your data, and you choose a plan when you want to add new work.</p></details>
+                        <details><summary>Can I stop at any time?</summary><p>Yes. The subscription then ends with the month you already paid for.</p></details>
+                    </div>
+                </section>
+                <t t-call="fleetops.site_end"/>
+            </div>
+        </t>
+    </template>
+
+    <!-- ================= services ================= -->
+    <template id="site_services" name="Fleet: Services">
+        <t t-call="website.layout">
+            <t t-set="title">Services</t>
+            <t t-set="website_meta_description" t-value="'Online booking, route planning, a driver page, live location, invoices, maintenance and reports for transport companies.'"/>
+            <div class="fos">
+                <section class="fos-top"><div class="container">
+                    <h1>What Fleet Ops does for you</h1>
+                    <p>Everything between the first booking and the paid invoice, and the care of your vehicles in between.</p>
+                </div></section>
+                <div class="container fos-services">
+                    <nav class="fos-index" aria-label="On this page">
+                        <a href="#booking">Booking and tracking</a><a href="#planning">Planning and routes</a><a href="#drivers">Drivers</a><a href="#location">Live location</a>
+                        <a href="#money">Prices and payments</a><a href="#vehicles">Vehicles</a><a href="#reports">Reports</a><a href="#team">Team and privacy</a>
+                    </nav>
+                    <div>
+                        <section id="booking"><h2>Booking and tracking</h2>
+                            <p>Give customers their own page instead of a phone number.</p>
+                            <ul>
+                                <li>Book a trip with up to 10 stops and see the price at once</li>
+                                <li>Follow each step until the delivery, then rate it</li>
+                                <li>Download invoices and pay online <em>Business and Fleet</em></li>
+                                <li>Get an email or a text message when the delivery is on its way <em>Texts: Business and Fleet</em></li>
+                            </ul></section>
+                        <section id="planning"><h2>Planning and routes</h2>
+                            <p>See what is possible before you promise it.</p>
+                            <ul>
+                                <li>The best free vehicle and driver are suggested, with the reason</li>
+                                <li>City trips and trips between cities, side by side or apart</li>
+                                <li>Never book a vehicle twice, or while it is in the workshop</li>
+                                <li>Distances from the map, or from Google if you add your own key</li>
+                                <li>A suggested order of stops, always loading before unloading <em>Business and Fleet</em></li>
+                            </ul></section>
+                        <section id="drivers"><h2>Drivers</h2>
+                            <p>A simple page for the phone, made for one hand.</p>
+                            <ul>
+                                <li>A vehicle check before each trip, with your own list</li>
+                                <li>One stop at a time, with a button that opens navigation</li>
+                                <li>Proof of delivery: signature, photo, name or barcode, as you choose</li>
+                                <li>Report a problem and get an answer from the office</li>
+                                <li>Who loaded the cargo, and how many boxes, at every pickup</li>
+                                <li>Send fuel and toll costs with a photo of the receipt</li>
+                            </ul></section>
+                        <section id="location"><h2>Live location</h2>
+                            <p>Off until you switch it on.</p>
+                            <ul>
+                                <li>From the driver's phone during a trip, or from GPS trackers in the vehicles</li>
+                                <li>All vehicles on one map, with the time they were last seen</li>
+                                <li>Customers see only their own delivery</li>
+                            </ul></section>
+                        <section id="money"><h2>Prices and payments</h2>
+                            <p>Your rates, your currency, your tax.</p>
+                            <ul>
+                                <li>Prices from fuel, time and weight, with discounts for long bookings</li>
+                                <li>An agreed price stays the same when you change your rates later</li>
+                                <li>Invoices as PDF, and part payments in cash or by bank</li>
+                                <li>Online payments go straight to your own account <em>Business and Fleet</em></li>
+                            </ul></section>
+                        <section id="vehicles"><h2>Vehicles</h2>
+                            <p>Fewer surprises at the roadside.</p>
+                            <ul>
+                                <li>Service plans by date or by kilometres</li>
+                                <li>Reminders before insurance, permits and licences run out</li>
+                                <li>Parts, repairs and their costs per vehicle</li>
+                                <li>Km per litre, with a warning when a vehicle uses more fuel than normal</li>
+                            </ul></section>
+                        <section id="reports"><h2>Reports</h2>
+                            <p>See how the work is going, not only the money.</p>
+                            <ul>
+                                <li>Income, costs and what is left, per vehicle and per month</li>
+                                <li>Deliveries on time, busiest routes, best customers and boxes moved</li>
+                                <li>Results and customer ratings per driver</li>
+                                <li>Print a report or save it as a PDF, and download every list for Excel</li>
+                            </ul></section>
+                        <section id="team"><h2>Team and privacy</h2>
+                            <p>Everybody sees what they need for their work.</p>
+                            <ul>
+                                <li>Owners, managers, drivers and customers each have their own rights</li>
+                                <li>Drivers see their own trips, without the prices</li>
+                                <li>Customers can correct, download or erase their personal data</li>
+                            </ul></section>
+                    </div>
+                </div>
+                <t t-call="fleetops.site_end"/>
+            </div>
+        </t>
+    </template>
+
+    <!-- ================= about ================= -->
+    <template id="site_about" name="Fleet: About us">
+        <t t-call="website.layout">
+            <t t-set="title">About us</t>
+            <t t-set="website_meta_description" t-value="'Why Fleet Ops exists, what we care about and how it is built.'"/>
+            <div class="fos">
+                <section class="fos-top"><div class="container">
+                    <h1>Software for people who move things</h1>
+                    <p>Fleet Ops gives a company with five vehicles the same tools as one with five hundred.</p>
+                </div></section>
+                <section class="fos-section"><div class="container fos-narrow">
+                    <h2>Why we made it</h2>
+                    <p>A delivery touches many people: the customer, the office, the driver and whoever opens the door. When the plan lives in phone calls, paper and spreadsheets, each of them has a different version of it.</p>
+                    <p>We put that plan in one place. The customer, the office and the driver look at the same trip, and each sees the part they need.</p>
+                </div></section>
+                <section class="fos-section fos-tint"><div class="container">
+                    <h2>What we care about</h2>
+                    <div class="fos-values">
+                        <div><h3>Your data stays yours</h3><p>Companies never see each other's work. Our own team sees how much you use, not what is in it.</p></div>
+                        <div><h3>No surprise prices</h3><p>Customers see the price before they book. You see yours before you subscribe.</p></div>
+                        <div><h3>Easy on the road</h3><p>The driver page shows one step at a time, with large buttons and no installation.</p></div>
+                        <div><h3>Privacy first</h3><p>Live location is off by default and works only during trips. Old routes are deleted.</p></div>
+                    </div>
+                </div></section>
+                <section class="fos-section"><div class="container fos-narrow">
+                    <h2>How it is built</h2>
+                    <p>Fleet Ops is one module on Odoo 19 Community, with Python and PostgreSQL. The maps come from OpenStreetMap. The rules about who may see what are checked by automated tests with every change.</p>
+                    <p><t t-esc="platform.name"/> runs the service. <a href="/contactus" class="fos-link">Write to us</a></p>
+                </div></section>
+                <t t-call="fleetops.site_end"/>
+            </div>
+        </t>
+    </template>
+
+    <!-- ================= contact ================= -->
+    <template id="site_contact" name="Fleet: Contact us">
+        <t t-call="website.layout">
+            <t t-set="title">Contact us</t>
+            <t t-set="website_meta_description" t-value="'Ask us about plans, getting started or your account.'"/>
+            <div class="fos">
+                <section class="fos-banner"><div class="container"><h1>Contact us</h1></div></section>
+                <div t-attf-class="container fos-contact #{'' if platform.email or platform.phone or platform.city else 'fos-contact-alone'}">
+                    <form method="post" action="/contactus" class="fo-form">
+                        <p class="lead">Write to us about anything to do with Fleet Ops. We answer by email.</p>
+                        <div class="alert alert-danger" role="alert" t-if="error" t-esc="error"/>
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <div class="fos-fields">
+                            <div><label for="c_name">Name *</label><input id="c_name" name="name" class="form-control" required="required" maxlength="120" autocomplete="name" t-att-value="values.get('name')"/></div>
+                            <div><label for="c_email">Email *</label><input id="c_email" name="email" type="email" class="form-control" required="required" maxlength="200" autocomplete="email" t-att-value="values.get('email')"/></div>
+                            <div><label for="c_company">Company</label><input id="c_company" name="company_name" class="form-control" maxlength="120" autocomplete="organization" t-att-value="values.get('company_name')"/></div>
+                            <div><label for="c_topic">Subject</label>
+                                <select id="c_topic" name="topic" class="form-select"><option t-foreach="topics" t-as="o" t-att-value="o[0]" t-att-selected="'selected' if o[0] == values.get('topic') else None" t-esc="o[1]"/></select></div>
+                        </div>
+                        <div class="mt-3"><label for="c_body">Question *</label><textarea id="c_body" name="body" class="form-control" rows="7" required="required" maxlength="4000" t-esc="values.get('body') or ''"/></div>
+                        <div class="fos-trap" aria-hidden="true"><label for="c_website">Leave this empty</label><input id="c_website" name="website" tabindex="-1" autocomplete="off"/></div>
+                        <button type="submit" class="btn btn-primary btn-lg mt-4">Send</button>
+                        <p class="small text-muted mt-3 mb-0">We use your details only to answer you. <a href="/fleet/privacy">Privacy notice</a></p>
+                    </form>
+                    <aside t-if="platform.email or platform.phone or platform.city">
+                        <h2 t-esc="website.name"/>
+                        <p t-if="platform.city"><i class="fa fa-map-marker fa-fw" aria-hidden="true"/> <t t-esc="', '.join(filter(None, [platform.street, platform.city, platform.country_id.name]))"/></p>
+                        <p t-if="platform.phone"><i class="fa fa-phone fa-fw" aria-hidden="true"/> <a t-attf-href="tel:#{platform.phone}" t-esc="platform.phone"/></p>
+                        <p t-if="platform.email"><i class="fa fa-envelope fa-fw" aria-hidden="true"/> <a t-attf-href="mailto:#{platform.email}" t-esc="platform.email"/></p>
+                    </aside>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="site_contact_sent" name="Fleet: Message Sent">
+        <t t-call="website.layout">
+            <t t-set="title">Message sent</t>
+            <div class="container py-5 fo-auth" style="max-width:520px;">
+                <h1 class="h3">Your message is sent</h1>
+                <p>Thank you. We answer by email.</p>
+                <a href="/" class="btn btn-primary">Back to the home page</a>
+            </div>
+        </t>
+    </template>
+
+    <template id="legal_tabs" name="Fleet: Legal Tabs">
+        <nav class="foa-tabs mb-4" aria-label="Legal">
+            <a t-foreach="[('/fleet/privacy', 'Privacy notice'), ('/fleet/terms', 'Terms of use')]" t-as="l" t-att-href="l[0]" t-attf-class="foa-tab #{'active' if request.httprequest.path.endswith(l[0]) else ''}" t-esc="l[1]"/>
+        </nav>
+    </template>
+</odoo>

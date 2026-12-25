@@ -7,11 +7,27 @@ from werkzeug.exceptions import NotFound
 from odoo import fields, http
 from odoo.exceptions import UserError
 from odoo.http import request
+from odoo.tools import format_date
 
 from .admin_engine import Engine, has_role
 from .admin_sections import SECTIONS, SETTINGS
+from .help import OFFICE, OWNER
 
 STEP_LINKS = ('/fleet/admin/vehicles/new', '/fleet/admin/drivers/new', '/fleet/admin/customers/new', '/fleet/admin/shipments/new')
+
+REPORTS = [('money', 'Money'), ('deliveries', 'Deliveries'), ('drivers', 'Drivers'), ('fuel', 'Fuel')]
+
+
+def number(value):
+    return '{:,.0f}'.format(value or 0)
+
+
+def percent(value):
+    return '–' if value is None else '%d%%' % value
+
+
+def stars(row):
+    return '%.1f of 5' % row['rating'] if row['rating'] else '–'
 
 
 class FleetopsAdmin(Engine, http.Controller):
@@ -30,10 +46,12 @@ class FleetopsAdmin(Engine, http.Controller):
         raise NotFound()
 
     def _pages(self):
-        pages = [('/fleet/admin/reports', 'Income and costs', 'fa-bar-chart'), ('/fleet/admin/settings', 'Settings', 'fa-cog')]
+        pages = [('/fleet/admin/settings', 'Settings', 'fa-cog')]
         if has_role(request.env.user, 'owner') and request.env.user.company_id._fleet_subscription():
             pages.append(('/fleet/billing', 'Subscription', 'fa-credit-card'))
-        return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/map', 'Live map', 'fa-map-o')], 'end': pages}
+        pages.append(('/fleet/admin/help', 'Help', 'fa-question-circle-o'))
+        return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/map', 'Live map', 'fa-map-o'),
+                        ('/fleet/admin/reports', 'Reports', 'fa-bar-chart')], 'end': pages}
 
     # ---------------- overview ----------------
     @http.route('/fleet/admin', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
@@ -49,8 +67,20 @@ class FleetopsAdmin(Engine, http.Controller):
         on_road = env['fleetops.shipment'].search([('company_id', '=', env.company.id), ('status', '=', 'in_transit')],
                                                   order='expected_delivery', limit=8)
         return self._render('fleetops.admin_overview', {
-            'data': data, 'money': lambda v: currency.format(v or 0), 'on_road': on_road, 'todos': self._todos(),
+            'attention': self._attention(), 'data': data, 'money': lambda v: currency.format(v or 0), 'on_road': on_road, 'todos': self._todos(),
             'top_month': max([m['value'] for m in data['months']] + [1]), 'top_vehicle': max([b['value'] for b in data['busiest']] + [1])})
+
+    def _attention(self):
+        """Vehicles somebody should look at, with the reason."""
+        env, today = request.env, fields.Date.context_today(request.env.user)
+        own = [('company_id', '=', env.company.id)]
+        rows = [{'url': '/fleet/admin/vehicles/%d' % r['id'], 'name': r['label'], 'text': 'Uses more fuel than normal', 'style': 'red'}
+                for r in env['fleetops.insight']._fuel(today - relativedelta(months=3)) if r['odd']]
+        for job in env['fleetops.maintenance'].search(own + [('status', 'in', ('planned', 'in_progress')), ('start_date', '<=', today + relativedelta(days=14))],
+                                                      order='start_date', limit=6):
+            rows.append({'url': '/fleet/admin/maintenance/%d' % job.id, 'name': job.vehicle_id.name, 'style': 'amber',
+                         'text': 'In the workshop' if job.status == 'in_progress' else 'Service %s' % format_date(env, job.start_date)})
+        return rows
 
     def _todos(self):
         """The person's own reminders that belong to a page here."""
@@ -98,24 +128,77 @@ class FleetopsAdmin(Engine, http.Controller):
 
     # ---------------- income and costs ----------------
     @http.route('/fleet/admin/reports', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
-    def reports(self, months='6', **kw):
+    def reports(self, months='6', view='money', **kw):
         denied = self._denied()
         if denied:
             return denied
         env = request.env
         count = int(months) if months in ('1', '3', '6', '12') else 6
+        view = view if view in dict(REPORTS) else 'money'
         start = fields.Date.context_today(env.user).replace(day=1) - relativedelta(months=count - 1)
-        domain = [('company_id', '=', env.company.id), ('month', '>=', start)]
-        names = ('trips', 'distance_km', 'income', 'trip_costs', 'maintenance_costs', 'profit')
-        Report = env['fleetops.vehicle.report']
-        sums = ['%s:sum' % n for n in names]
-        by_vehicle = [dict(zip(names, [v or 0 for v in row[1:]]), label=row[0].name) for row in Report._read_group(domain, ['vehicle_id'], sums)]
-        by_month = [dict(zip(names, [v or 0 for v in row[1:]]), label=row[0].strftime('%B %Y'))
-                    for row in Report._read_group(domain, ['month:month'], sums, order='month:month desc')]
         currency = env['fleetops.proof.config']._for_company(env.company).currency_id
-        return self._render('fleetops.admin_reports', {
-            'by_vehicle': sorted(by_vehicle, key=lambda r: -r['profit']), 'by_month': by_month, 'months': count,
-            'total': {n: sum(r[n] for r in by_vehicle) for n in names}, 'money': currency.format})
+        page = getattr(self, '_report_' + view)(start, lambda v: currency.format(v or 0))
+        return self._render('fleetops.admin_report_page', dict(page, views=REPORTS, view=view, months=count))
+
+    def _report_money(self, start, money):
+        names = ('trips', 'distance_km', 'income', 'trip_costs', 'maintenance_costs', 'profit')
+        Report, sums = request.env['fleetops.vehicle.report'], ['%s:sum' % n for n in names]
+        domain = [('company_id', '=', request.env.company.id), ('month', '>=', start)]
+        vehicles = sorted(Report._read_group(domain, ['vehicle_id'], sums), key=lambda r: -(r[6] or 0))
+        months = Report._read_group(domain, ['month:month'], sums, order='month:month desc')
+        total = [sum(r[i] or 0 for r in vehicles) for i in range(1, 7)]
+
+        def line(label, row, url=None):
+            return {'url': url, 'cells': [label, row[1] or 0, number(row[2])] + [money(v) for v in row[3:7]]}
+        columns = ['Trips', 'Km', 'Income', 'Fuel and trips', 'Maintenance', 'Left over']
+        return {
+            'intro': 'Delivered trips before tax, minus approved costs and maintenance.',
+            'tiles': [('Income', money(total[2]), ''), ('Costs', money(total[3] + total[4]), ''), ('Left over', money(total[5]), ''),
+                      ('Trips', total[0], '%s km' % number(total[1]))],
+            'parts': [{'title': 'Per vehicle', 'columns': ['Vehicle'] + columns, 'rows': [line(r[0].name, r, '/fleet/admin/vehicles/%d' % r[0].id) for r in vehicles]},
+                      {'title': 'Per month', 'columns': ['Month'] + columns, 'rows': [line(r[0].strftime('%B %Y'), r) for r in months]}]}
+
+    def _report_deliveries(self, start, money):
+        data = request.env['fleetops.insight']._deliveries(start)
+        every = data['all']
+
+        def rows(part):
+            return [{'cells': [r['label'], r['trips'], number(r['km']), number(r['boxes']), percent(r['on_time']), money(r['income'])]} for r in data[part]]
+        columns = ['Trips', 'Km', 'Boxes', 'On time', 'Income']
+        return {
+            'intro': 'What was delivered, where to, and for whom.',
+            'tiles': [('Delivered', every['trips'], '%s km' % number(every['km'])), ('On time', percent(every['on_time']), 'up to 30 minutes late counts'),
+                      ('Boxes', number(every['boxes']), ''), ('Problems at a stop', every['problems'], ''),
+                      ('Customer rating', stars(every), '%d rating(s)' % every['ratings'])],
+            'parts': [{'title': 'City or long distance', 'columns': ['Type'] + columns, 'rows': rows('types')},
+                      {'title': 'Busiest routes', 'columns': ['Route'] + columns, 'rows': rows('routes')},
+                      {'title': 'Customers', 'columns': ['Customer'] + columns, 'rows': rows('customers')},
+                      {'title': 'Loading crew', 'columns': ['Person', 'Pickups', 'Boxes'], 'note': 'When several people load together, the boxes count for each of them.',
+                       'rows': [{'cells': [r['label'], r['pickups'], number(r['boxes'])]} for r in data['crew']], 'empty': 'Nobody was ticked at a pickup in this period.'}]}
+
+    def _report_drivers(self, start, money):
+        rows = request.env['fleetops.insight']._drivers(start)
+        return {
+            'intro': 'Results of delivered trips. Late trips are not always the fault of the driver, so ask before you judge.',
+            'tiles': [],
+            'parts': [{'title': 'Drivers', 'columns': ['Driver', 'Trips', 'Km', 'Boxes', 'On time', 'Problems', 'Rating'], 'rows': [
+                {'url': '/fleet/admin/drivers/%d' % r['id'], 'cells': [r['label'], r['trips'], number(r['km']), number(r['boxes']), percent(r['on_time']), r['problems'], stars(r)]}
+                for r in rows]}]}
+
+    def _report_fuel(self, start, money):
+        rows = request.env['fleetops.insight']._fuel(start)
+        litres, amount = sum(r['litres'] for r in rows), sum(r['amount'] for r in rows)
+        return {
+            'intro': 'Approved fuel bills. Km per litre needs at least two bills with litres and odometer.',
+            'tiles': [('Fuel costs', money(amount), ''), ('Litres', number(litres), ''), ('To look at', sum(1 for r in rows if r['odd']), 'vehicle(s) using more than normal')],
+            'parts': [{'title': 'Per vehicle', 'columns': ['Vehicle', 'Bills', 'Litres', 'Cost', 'Cost per km', 'Km per litre', 'Expected', 'Result'], 'rows': [
+                {'url': '/fleet/admin/vehicles/%d' % r['id'], 'badge': 'red' if r['odd'] else 'green' if r['use'] else 'grey',
+                 'cells': [r['label'], r['fills'], number(r['litres']), money(r['amount']), money(r['per_km']) if r['per_km'] else '–', r['use'] or '–',
+                           '%.10g' % r['normal'] if r['normal'] else '–', 'More than normal' if r['odd'] else 'Normal' if r['use'] else 'Not enough data']} for r in rows]}]}
+
+    @http.route('/fleet/admin/help', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def help(self, **kw):
+        return self._denied() or self._render('fleetops.admin_help', {'topics': OFFICE + (OWNER if has_role(request.env.user, 'owner') else [])})
 
     # ---------------- settings ----------------
     def _setting(self, page):

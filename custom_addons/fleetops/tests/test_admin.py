@@ -51,6 +51,7 @@ class AdminCase(HttpCase, FleetopsCommon):
             'customers': data.customer, 'customer-invites': env['fleetops.customer.invite'].create(dict(vals, name='Guest')),
             'team': data.manager, 'team-invites': env['fleetops.team.invitation'].create(dict(vals, email='new_%d@example.com' % company.id)),
             'places': env['fleetops.location'].create(dict(vals, name='Yard', lat=27.7, lng=85.3)),
+            'crew': env['fleetops.loader'].create(dict(vals, name='Hari Loader', phone='9811111111')),
             'checklist': env['fleetops.checklist.item'].create(dict(vals, name='Horn')),
             'sms': env['fleetops.sms'].create(dict(vals, phone='+9779800000000', body='Hello')),
         }
@@ -78,7 +79,7 @@ class TestAdminScreens(AdminCase):
             allowed = who == 'owner' or section.role != 'owner'
             answer = self.url_open('/fleet/admin/settings/' + page)
             self.assertEqual((answer.status_code, 'foa-save' in answer.text), (200, True) if allowed else (404, False), page)
-        for url in ('/fleet/admin', '/fleet/admin/map', '/fleet/admin/map/data', '/fleet/admin/reports?months=12', '/fleet/admin/settings',
+        for url in ('/fleet/admin', '/fleet/admin/map', '/fleet/admin/map/data', '/fleet/admin/reports?months=12', '/fleet/admin/reports?view=deliveries', '/fleet/admin/reports?view=drivers', '/fleet/admin/reports?view=fuel', '/fleet/admin/help', '/fleet/admin/settings',
                     '/fleet/admin/requests/%d/map' % records['requests'].id, '/fleet/admin/shipments/%d/map' % records['shipments'].id):
             self.assertEqual(self.url_open(url).status_code, 200, url)
         for url in ('/fleet/admin/nonsense', '/fleet/admin/vehicles/999999', '/fleet/platform', '/fleet/platform/companies'):

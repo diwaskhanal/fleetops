@@ -1,14 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <template id="portal_my_home_fleetops" name="Fleet Requests Entry" inherit_id="portal.portal_my_home" priority="30">
-        <xpath expr="//div[hasclass('o_portal_docs')]" position="inside">
-            <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/fleetops/static/description/icon.png'"/>
-                <t t-set="title">My Shipment Requests</t>
-                <t t-set="text">Submit and track your shipment requests</t>
-                <t t-set="url" t-value="'/fleet/my'"/>
-                <t t-set="config_card" t-value="True"/>
-            </t>
+    <!-- ================= the account area: a menu at the side, cards next to it ================= -->
+    <template id="account_shell" name="Fleet: Account Area">
+        <t t-set="here" t-value="request.httprequest.path.rstrip('/')"/>
+        <t t-set="me" t-value="request.env.user"/>
+        <t t-set="links" t-value="me._fleetops_account_links()"/>
+        <div class="fo-account container">
+            <aside class="fo-account-side">
+                <div class="fo-account-me">
+                    <span class="fo-account-face" aria-hidden="true" t-esc="(me.name or '?')[0].upper()"/>
+                    <span><strong t-esc="me.name"/><small t-esc="me.login"/></span>
+                </div>
+                <nav aria-label="Account">
+                    <a t-foreach="links" t-as="l" t-att-href="l['url']" t-attf-class="fo-account-link #{'active' if here in l['on'] else ''}" t-att-aria-current="'page' if here in l['on'] else None"><i t-attf-class="fa fa-fw #{l['icon']}" aria-hidden="true"/><span t-esc="l['label']"/></a>
+                    <a href="/web/session/logout?redirect=/" class="fo-account-link fo-account-out"><i class="fa fa-fw fa-sign-out" aria-hidden="true"/><span>Sign out</span></a>
+                </nav>
+            </aside>
+            <div class="fo-account-main"><t t-out="0"/></div>
+        </div>
+    </template>
+
+    <template id="portal_layout_fleetops" name="Fleet: Account Pages" inherit_id="portal.portal_layout" priority="90">
+        <xpath expr="//div[@id='wrap']/div" position="replace">
+            <t t-call="fleetops.account_shell"><t t-out="0"/></t>
+        </xpath>
+        <xpath expr="//div[hasclass('o_portal')]" position="replace"/>
+    </template>
+
+    <template id="portal_my_home_fleetops" name="Fleet: Account Start" inherit_id="portal.portal_my_home" priority="90">
+        <xpath expr="//div[hasclass('o_portal_my_home')]" position="replace">
+            <h1>Hello, <t t-esc="request.env.user.name"/></h1>
+            <div class="fo-account-cards">
+                <a t-foreach="request.env.user._fleetops_account_links()[1:]" t-as="l" t-att-href="l['url']" class="fo-card">
+                    <i t-attf-class="fa fa-fw #{l['icon']}" aria-hidden="true"/><strong t-esc="l['label']"/><span t-esc="l['text']"/>
+                </a>
+            </div>
+        </xpath>
+    </template>
+
+    <template id="portal_my_security_fleetops" name="Fleet: Password and Security" inherit_id="portal.portal_my_security" priority="90">
+        <xpath expr="//a[@href='/my/']/.." position="replace"><h1>Password and security</h1></xpath>
+        <xpath expr="//section[@name='portal_change_password']/h4" position="replace"><h2>Change your password</h2></xpath>
+        <xpath expr="//section[@name='portal_change_password']//button[hasclass('btn-light')]" position="attributes"><attribute name="class">btn btn-primary</attribute></xpath>
+        <xpath expr="//section[@name='portal_revoke_all_devices_popup']/h4" position="replace"><h2>Signed in somewhere else?</h2><p>This signs you out on every phone and computer.</p></xpath>
+        <xpath expr="//section[@name='portal_revoke_all_devices_popup']//button" position="attributes"><attribute name="class">btn btn-outline-primary</attribute></xpath>
+        <xpath expr="//section[@name='portal_deactivate_account']/h4" position="replace"><h2>Close your account</h2><p>You will not be able to sign in again. This cannot be undone.</p></xpath>
+        <xpath expr="//section[@name='portal_deactivate_account']/button" position="attributes"><attribute name="class">btn btn-outline-danger</attribute></xpath>
+    </template>
+
+    <template id="portal_my_details_fleetops" name="Fleet: My Details" inherit_id="portal.portal_my_details" priority="90">
+        <xpath expr="//div[hasclass('o_customer_address_fill')]" position="before"><h1>My details</h1></xpath>
+    </template>
+
+    <template id="payment_methods_fleetops" name="Fleet: Saved Cards" inherit_id="payment.payment_methods" priority="90">
+        <xpath expr="//div[hasclass('wrap')]" position="replace">
+            <div id="wrap" class="o_portal_wrap">
+                <t t-call="fleetops.account_shell">
+                    <h1>Saved cards</h1>
+                    <div class="fo-card" style="max-width:640px;"><t t-call="payment.form"/></div>
+                </t>
+            </div>
         </xpath>
     </template>
 </odoo>

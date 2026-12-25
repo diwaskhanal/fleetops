@@ -14,8 +14,6 @@ class FleetopsSignup(http.Controller):
 
     @http.route('/fleet/pricing', type='http', auth='public', website=True, methods=['GET'])
     def pricing(self, **kw):
-        if not self._open():
-            return request.not_found()
         return request.render('fleetops.pricing_page', {'plans': self._plans()})
 
     @http.route('/fleet/signup', type='http', auth='public', website=True, methods=['GET'])

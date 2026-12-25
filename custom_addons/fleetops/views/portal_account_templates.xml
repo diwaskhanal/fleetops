@@ -3,8 +3,8 @@
     <template id="portal_account" name="Fleet: My Account">
         <t t-call="website.layout">
             <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <div class="fo-head"><h1>My account</h1></div>
+            <div class="fo-wrap"><t t-call="fleetops.account_shell">
+                <h1>My details</h1>
                 <div class="alert alert-success" role="status" t-if="saved">Saved.</div>
                 <div class="alert alert-success" role="status" t-if="asked">Your request was sent to <t t-esc="customer.company_id.name"/>. They will contact you if something is still open.</div>
                 <div class="alert alert-danger" role="alert" t-if="error" t-esc="error"/>
@@ -44,7 +44,7 @@
                         </details>
                     </div>
                 </div>
-            </div></div>
+            </t></div>
         </t>
     </template>
 </odoo>

@@ -133,3 +133,36 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 .fo-ticks { list-style: none; padding: 0; margin: 0 0 18px; li { padding: 4px 0 4px 24px; position: relative; } li::before { content: "✓"; position: absolute; left: 0; color: #15803d; font-weight: 700; } }
 .fo-meter { height: 8px; background: $fo-line; border-radius: 4px; margin-top: 10px; overflow: hidden; div { height: 100%; background: $fo-primary; } .full { background: #dc2626; } }
 .fo-legal { h1 { font-size: 1.8rem; } h2 { font-size: 1.15rem; margin-top: 1.6rem; } li { margin-bottom: 6px; } }
+
+/* the account area */
+.fo-account::before, .fo-account::after { content: none !important; }
+.fo-account { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; padding-top: 36px; padding-bottom: 64px; align-items: start;
+    h1 { font-size: 1.7rem; font-weight: 700; color: #241d3b; margin: 4px 0 20px; }
+    h2 { font-size: 1.15rem; font-weight: 700; color: #241d3b; margin: 0 0 12px; }
+    .form-control, .form-select { border-radius: 10px; padding: 10px 13px; }
+    label { font-weight: 600; margin-bottom: 4px; }
+    .input-group > .btn { transform: none !important; box-shadow: none !important; }
+}
+.fo-account-side { position: sticky; top: 84px; background: #fff; border: 1px solid #e5e2ee; border-radius: 16px; padding: 16px 12px; }
+.fo-account-me { display: flex; gap: 12px; align-items: center; padding: 4px 8px 16px; margin-bottom: 10px; border-bottom: 1px solid #e5e2ee;
+    > span:last-child { min-width: 0; } strong { display: block; color: #241d3b; line-height: 1.3; } small { display: block; color: #5b6472; overflow: hidden; text-overflow: ellipsis; } }
+.fo-account-face { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #6b5b95; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.25rem; }
+.fo-account-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; color: #3d3850; text-decoration: none; transition: background-color 0.2s, color 0.2s, transform 0.25s;
+    .fa { color: #6b5b95; } &:hover { background: #f4f1fa; color: #241d3b; transform: translateX(4px); }
+    &.active { background: #6b5b95; color: #fff; font-weight: 600; .fa { color: #fff; } } }
+.fo-account-out { margin-top: 8px; color: #a32626; .fa { color: #a32626; } }
+.fo-account-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;
+    .fo-card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; padding: 20px; .fa { font-size: 1.5rem; color: #6b5b95; width: 46px; height: 46px; border-radius: 12px; background: #f4f1fa; display: grid; place-items: center; margin-bottom: 8px; } strong { font-size: 1.08rem; color: #241d3b; } span { color: #5b6472; } } }
+.fo-account-main {
+    .o_portal_security_body { width: 100% !important; max-width: 640px; padding: 0 !important; }
+    .o_portal_security_body > section, .o_customer_address_fill, .o_portal_addresses, .o_payment_form { background: #fff; border: 1px solid #e5e2ee; border-radius: 16px; padding: 22px; margin-bottom: 18px; }
+    .o_customer_address_fill .col-lg-8 { width: 100%; }
+}
+.o_portal_wrap { background: #faf9fc; min-height: 60vh; }
+@media (max-width: 860px) {
+    .fo-account { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 18px; }
+    .fo-account-side { position: static; padding: 12px; nav { display: flex; gap: 6px; overflow-x: auto; } }
+    .fo-account-me { padding-bottom: 12px; }
+    .fo-account-link { white-space: nowrap; &:hover { transform: none; } }
+    .fo-account-out { margin-top: 0; }
+}

@@ -58,6 +58,7 @@ class Section:
         self.empty = kw.pop('empty', 'Nothing here yet.')
         self.domain = kw.pop('domain', lambda env: [])
         self.tabs = kw.pop('tabs', [])
+        self.filters = kw.pop('filters', [])       # a second choice next to the tabs, same form
         self.search = kw.pop('search', ['name'])
         self.order = kw.pop('order', None)
         self.context = kw.pop('context', {})
@@ -65,6 +66,7 @@ class Section:
         self.labels = kw.pop('labels', {})
         self.hints = kw.pop('hints', {})
         self.required = set(kw.pop('required', ()))
+        self.optional = set(kw.pop('optional', ()))   # may stay empty on the page, before_save fills them in
         self.locked = kw.pop('locked', None)       # (rec) -> True, False or a set of locked fields
         self.secret = set(kw.pop('secret', ()))
         self.options = kw.pop('options', {})       # field -> (rec) -> domain
@@ -267,6 +269,9 @@ class Engine:
         found = list(base)
         if words:
             found += ['|'] * (len(section.search) - 1) + [(name, 'ilike', words) for name in section.search]
+        kind = next((f for f in section.filters if f[0] == kw.get('kind')), None)
+        if kind:
+            found += kind[2]
         tabs, current = [], None
         for key, label, domain in section.tabs:
             tabs.append({'key': key, 'label': label, 'count': Model.search_count(found + domain)})
@@ -286,7 +291,7 @@ class Engine:
         records = Model.search(domain, order=section.order, limit=PAGE, offset=(page - 1) * PAGE)
         target = section.opens or section.key
         return self._render('fleetops.admin_list', {
-            'section': section, 'records': records, 'columns': columns, 'tabs': tabs, 'tab': current and current[0], 'q': words,
+            'section': section, 'records': records, 'columns': columns, 'tabs': tabs, 'tab': current and current[0], 'q': words, 'kind': kind[0] if kind else '',
             'label_of': lambda name: self._label(section, Model, name), 'page': page, 'pages_total': (total - 1) // PAGE + 1 if total else 1,
             'total': total, 'base': '%s/%s' % (self.area, section.key), 'open_base': '%s/%s' % (self.area, target),
             'can_create': section.create and section.form and self._may(section, None, 'create'),
@@ -345,7 +350,7 @@ class Engine:
         field = rec._fields[name]
         fixed = locked is True or name in locked
         info = {'name': name, 'type': field.type, 'label': self._label(section, rec, name), 'fixed': fixed,
-                'hint': section.hints.get(name) or field.help or '', 'required': field.required or name in section.required,
+                'hint': section.hints.get(name) or field.help or '', 'required': (field.required or name in section.required) and name not in section.optional,
                 'secret': name in section.secret, 'text': '' if name in section.secret else show(rec, name) if field.type != 'binary' else ''}
         if name in section.secret:
             info['saved'] = bool(rec[name])
@@ -519,7 +524,7 @@ class Engine:
                     value = parse(env, field, text, self._choices(section, rec, name))
                 else:
                     value = parse(env, field, form.get(name))
-                if not value and field.type not in ('boolean',) + NUMBERS and (field.required or name in section.required):
+                if not value and field.type not in ('boolean',) + NUMBERS and (field.required or name in section.required) and name not in section.optional:
                     raise UserError("Please fill in: %s." % self._label(section, rec, name))
                 if field.type == 'many2many':
                     if not rec.id or set(value) != set(rec[name].ids):
@@ -614,8 +619,7 @@ class Engine:
         def work():
             target = rec
             vals = self._values(section, rec, post)
-            if section.before_save:
-                section.before_save(rec, vals)
+            told = section.before_save(rec, vals) if section.before_save else None
             if not rec.id:
                 for name in [n for _h, group, _s in section.form for n in group if n in section.required]:
                     if not vals.get(name) and rec._fields[name].type not in ('binary',):
@@ -623,15 +627,14 @@ class Engine:
                 target = self._model(section).create(vals)
             elif vals:
                 rec.write(vals)
-            if section.after_save:
-                section.after_save(target, vals)
+            said = section.after_save(target, vals) if section.after_save else None
             target.env.flush_all()
-            return target
+            return target, ' '.join(filter(None, ['Saved.', told, said if isinstance(said, str) else None]))
         saved, error = self._guard(work)
         if error:
             return self._form(section, rec if rec.id else self._new(section, {}), error=error, posted=post)
-        self._tell('Saved.')
-        return request.redirect(self._address(section, saved))
+        self._tell(saved[1])
+        return request.redirect(self._address(section, saved[0]))
 
     def _do(self, section, rec, key, post):
         act = next((a for a in section.actions if a.key == key), None)

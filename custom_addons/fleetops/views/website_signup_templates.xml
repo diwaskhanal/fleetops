@@ -15,13 +15,13 @@
                         <p class="fo-sub" t-esc="plan.tagline"/>
                         <div class="fo-plan-price"><t t-esc="plan.currency_id.format(plan.monthly_price)"/> <small>per month</small></div>
                         <ul class="fo-ticks"><li t-foreach="plan._bullets()" t-as="line" t-esc="line"/></ul>
-                        <a t-attf-href="/fleet/signup?plan=#{plan.id}" t-attf-class="btn w-100 #{'btn-primary' if plan.highlight else 'btn-outline-primary'}">
+                        <a t-if="website._fleetops_signup_open()" t-attf-href="/fleet/signup?plan=#{plan.id}" t-attf-class="btn w-100 #{'btn-primary' if plan.highlight else 'btn-outline-primary'}">
                             <t t-if="plan.trial_days">Try <t t-esc="plan.trial_days"/> days free</t><t t-else="">Start</t>
                         </a>
                     </div>
                 </div>
                 <div class="fo-empty" t-if="not plans">No plans are offered at the moment.</div>
-                <p class="text-center text-muted small mt-4">Every plan includes bookings by customers, the driver page, inspections, maintenance, costs, document reminders and invoices. Change or stop at any time.</p>
+                <p class="text-center text-muted small mt-4">Every plan includes bookings by customers, the driver page, inspections, maintenance, costs, document reminders and invoices. Change or stop at any time. <a href="/services">See everything it does</a> or <a href="/contactus?topic=sales">ask us</a>.</p>
             </div></div>
         </t>
     </template>

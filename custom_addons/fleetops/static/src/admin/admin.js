@@ -24,9 +24,21 @@ function forgetDistance(row) {
 document.addEventListener("click", async (ev) => {
     const menu = closest(ev, "menu");
     if (menu) {
-        const open = document.getElementById("foa_menu").classList.toggle("open");
+        const shell = document.querySelector(".foa-shell");
+        let open;
+        if (window.matchMedia("(max-width: 900px)").matches) {
+            open = shell.classList.toggle("foa-open-menu");
+        } else {
+            open = !shell.classList.toggle("foa-small");
+            document.cookie = `foa_menu=${open ? "wide" : "small"}; path=/; max-age=31536000; samesite=lax`;
+        }
         menu.setAttribute("aria-expanded", open);
         return;
+    }
+    const overlay = document.querySelector(".foa-open-menu");
+    if (overlay && !ev.target.closest(".foa-side")) {
+        overlay.classList.remove("foa-open-menu");
+        document.querySelector("[data-foa-menu]").setAttribute("aria-expanded", false);
     }
     const opener = closest(ev, "dialog");
     if (opener) {
@@ -35,6 +47,10 @@ document.addEventListener("click", async (ev) => {
     }
     if (closest(ev, "close")) {
         ev.target.closest("dialog").close();
+        return;
+    }
+    if (closest(ev, "print")) {
+        window.print();
         return;
     }
     const copy = closest(ev, "copy");
@@ -83,7 +99,23 @@ document.addEventListener("click", async (ev) => {
     }
 });
 
+/** Fields that only matter for one choice, for example litres for fuel: data-fo-only="category:fuel". */
+function showOnly(root) {
+    for (const el of root.querySelectorAll("[data-fo-only]")) {
+        const [name, value] = el.dataset.foOnly.split(":");
+        const control = document.querySelector(`[name="${name}"]`);
+        el.hidden = Boolean(control) && control.value !== value;
+    }
+}
+
 document.addEventListener("change", (ev) => {
+    if (ev.target.dataset && ev.target.dataset.foaSend) {
+        ev.target.form.requestSubmit();
+        return;
+    }
+    if (document.querySelector("[data-fo-only]")) {
+        showOnly(document);
+    }
     if (ev.target.closest(".foa-col-location_id")) {
         forgetDistance(ev.target.closest("tr"));
     }
@@ -145,7 +177,7 @@ function liveMap(el) {
     const draw = () => {
         const v = vehicles.find((x) => x.id === chosen);
         map.setLines(v ? [{ points: v.line }] : []);
-        map.setMarkers(vehicles.map((x) => ({ lat: x.lat, lng: x.lng, title: `${x.name}, ${seen(x)}`, cls: x.minutes <= 10 ? "fo-pin-vehicle" : "fo-pin-old", onClick: () => select(x) })));
+        map.setMarkers(vehicles.map((x) => ({ key: x.id, glide: 6000, lat: x.lat, lng: x.lng, title: `${x.name}, ${seen(x)}`, cls: x.minutes <= 10 ? "fo-pin-vehicle" : "fo-pin-old", onClick: () => select(x) })));
         list.replaceChildren(...vehicles.map((x) => {
             const button = document.createElement("button");
             button.type = "button";
@@ -183,12 +215,13 @@ function liveMap(el) {
         }
     };
     load(true).catch(() => (el.textContent = "The map could not be loaded."));
-    setInterval(() => !document.hidden && load(false).catch(() => {}), 20000);
+    setInterval(() => !document.hidden && load(false).catch(() => {}), 6000);
 }
 
 function init() {
     document.querySelectorAll("[data-foa-pick]").forEach(pickPlace);
     document.querySelectorAll("[data-foa-live]").forEach(liveMap);
+    showOnly(document);
 }
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

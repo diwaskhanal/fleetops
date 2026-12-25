@@ -9,3 +9,5 @@ from . import login
 from . import confirm
 from . import admin
 from . import platform
+from . import site
+from . import help

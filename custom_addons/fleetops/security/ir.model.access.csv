@@ -49,3 +49,6 @@ access_fleetops_subscription_invoice_platform,subscription.invoice.platform,mode
 access_fleetops_payment_void_owner,payment.void.owner,model_fleetops_payment_void,group_fleetops_owner,1,1,1,1
 access_fleetops_payment_setup_owner,payment.setup.owner,model_fleetops_payment_setup,group_fleetops_owner,1,1,1,1
 access_fleetops_payment_setup_line_owner,payment.setup.line.owner,model_fleetops_payment_setup_line,group_fleetops_owner,1,1,1,1
+access_fleetops_message_platform,message.platform,model_fleetops_message,group_fleetops_platform,1,1,0,1
+access_fleetops_loader_manager,loader.manager,model_fleetops_loader,group_fleetops_manager,1,1,1,1
+access_fleetops_loader_driver,loader.driver,model_fleetops_loader,group_fleetops_driver,1,0,0,0

@@ -37,6 +37,8 @@ export class SlippyMap {
         this.zoom = 7;
         this.center = { lat: 28.2, lng: 84.1 };
         this.markers = [];
+        this.shown = new Map();
+        this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         this.lines = [];
         this.images = new Map();
         this.pointers = new Map();
@@ -246,9 +248,23 @@ export class SlippyMap {
             text.textContent = m.text || "";
             node.append(text);
             this.markerLayer.append(node);
-            return { ...m, node };
+            // something with a key drives to its new place instead of jumping there
+            const before = m.key && this.shown.get(m.key);
+            const from = before && !this.still ? before : null;
+            return { ...m, node, from, begin: performance.now() };
         });
         this.draw();
+    }
+
+    /** Where a marker is right now, while it is on its way. */
+    placeOf(m) {
+        const part = m.from ? Math.min(1, (performance.now() - m.begin) / (m.glide || 1000)) : 1;
+        this.moving = this.moving || part < 1;
+        const at = part < 1 ? { lat: m.from.lat + (m.lat - m.from.lat) * part, lng: m.from.lng + (m.lng - m.from.lng) * part } : { lat: m.lat, lng: m.lng };
+        if (m.key) {
+            this.shown.set(m.key, at);
+        }
+        return at;
     }
 
     /** @param {{points: number[][], cls?: string}[]} lines */
@@ -311,12 +327,17 @@ export class SlippyMap {
             const p = project(lat, lng, z);
             return [Math.round((p.x - left) * 10) / 10, Math.round((p.y - top) * 10) / 10];
         };
+        this.moving = false;
         for (const m of this.markers) {
-            const [x, y] = spot(m.lat, m.lng);
+            const at = this.placeOf(m);
+            const [x, y] = spot(at.lat, at.lng);
             m.node.style.transform = `translate(${x}px, ${y}px)`;
         }
         for (const l of this.lines) {
             l.node.setAttribute("points", l.points.map((p) => spot(p[0], p[1]).join(",")).join(" "));
+        }
+        if (this.moving) {
+            this.draw();
         }
     }
 }
@@ -328,7 +349,7 @@ export function showTrip(map, data, refit = true) {
         cls: "fo-pin-" + s.kind + (s.state === "done" ? " fo-pin-done" : ""),
     }));
     if (data.vehicle) {
-        markers.push({ lat: data.vehicle.lat, lng: data.vehicle.lng, cls: "fo-pin-vehicle",
+        markers.push({ lat: data.vehicle.lat, lng: data.vehicle.lng, cls: "fo-pin-vehicle", key: "vehicle", glide: 8000,
             title: data.vehicle.name + " (" + data.vehicle.seen + ")" });
     }
     map.setLines([{ points: data.line || [] }, { points: data.trail || [], cls: "fo-line-trail" }]);

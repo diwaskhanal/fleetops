@@ -20,7 +20,7 @@ async function start(el) {
         return;
     }
     if (el.dataset.live) {
-        setInterval(() => !document.hidden && load(false).catch(() => {}), 30000);
+        setInterval(() => !document.hidden && load(false).catch(() => {}), 8000);
     }
 }
 

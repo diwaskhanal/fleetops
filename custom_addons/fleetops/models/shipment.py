@@ -563,7 +563,7 @@ class FleetopsShipment(models.Model):
                     sms = '%s: shipment %s is on its way. Track it: %s' % (rec.company_id.name, rec.name, link)
                 else:
                     subject = 'Your shipment %s was delivered' % rec.name
-                    text = 'Your shipment was delivered. The final amount is %s. You can download the invoice from the link below.' % (
+                    text = 'Your shipment was delivered. The final amount is %s. You can download the invoice and tell us how it went from the link below.' % (
                         rec.currency_id.format(rec.final_cost))
                     sms = '%s: shipment %s was delivered. Final amount %s. %s' % (
                         rec.company_id.name, rec.name, rec.currency_id.format(rec.final_cost), link)

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 
 from odoo import fields, http
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
 from .common import allow_attempt
@@ -95,6 +95,18 @@ class FleetopsCustomerPortal(http.Controller):
         if not ship.exists() or ship.customer_id.id != customer.id:
             return request.not_found()
         return request.render('fleetops.portal_shipment_detail', {'ship': ship})
+
+    @http.route('/fleet/my/shipments/<int:ship_id>/rate', type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def rate_shipment(self, ship_id, stars='', note='', **kw):
+        customer = self._get_customer()
+        ship = request.env['fleetops.shipment'].sudo().browse(ship_id).exists()
+        if not ship or not customer or ship.customer_id != customer:
+            return request.not_found()
+        try:
+            ship._rate(int(stars) if stars.isdigit() else 0, note)
+        except UserError as exc:
+            return request.render('fleetops.portal_shipment_detail', {'ship': ship, 'rate_error': str(exc)})
+        return request.redirect('/fleet/my/shipments/%d#rate' % ship.id)
 
     @http.route('/fleet/my', type='http', auth='user', website=True)
     def portal_dashboard(self, **kw):

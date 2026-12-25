@@ -2,3 +2,5 @@ from . import common, test_fleetops, test_security, test_pricing_routes, test_sa
 from . import test_admin
 from . import test_extras
 from . import test_auto_pay
+from . import test_operations
+from . import test_site

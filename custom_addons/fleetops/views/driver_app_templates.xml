@@ -21,9 +21,10 @@
         <t t-set="fo_path" t-value="request.httprequest.path"/>
         <div class="fo-nav">
             <div class="container d-flex gap-1 align-items-center">
-                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path not in ('/fleet/driver/history', '/fleet/driver/costs') else ''}">Dashboard</a>
+                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path not in ('/fleet/driver/history', '/fleet/driver/costs', '/fleet/help') else ''}">Dashboard</a>
                 <a href="/fleet/driver/history" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/history' else ''}">History</a>
                 <a href="/fleet/driver/costs" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/costs' else ''}">Costs</a>
+                <a href="/fleet/help" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/help' else ''}">Help</a>
             </div>
         </div>
     </template>
@@ -57,6 +58,8 @@
                     <div class="fo-card fo-stat"><div class="fo-stat-label">Trips delivered this month</div><div class="fo-stat-value"><t t-esc="n_delivered"/></div></div>
                     <div class="fo-card fo-stat"><div class="fo-stat-label">Stops completed this month</div><div class="fo-stat-value"><t t-esc="n_stops"/></div></div>
                     <div class="fo-card fo-stat"><div class="fo-stat-label">Km driven this month</div><div class="fo-stat-value"><t t-esc="km_month"/></div></div>
+                    <div class="fo-card fo-stat" t-if="results['trips']"><div class="fo-stat-label">On time, last 12 months</div><div class="fo-stat-value"><t t-esc="results['on_time']"/>%</div></div>
+                    <div class="fo-card fo-stat" t-if="results['rating']"><div class="fo-stat-label">Rating from customers</div><div class="fo-stat-value"><t t-esc="results['rating']"/> of 5</div></div>
                 </div>
 
                 <div class="fo-section-title">My trips</div>
@@ -222,6 +225,16 @@
                                         <input type="hidden" name="signature" id="sig_input"/>
                                     </div>
                                 </t>
+                                <div class="mb-3" t-if="current.kind == 'pickup'">
+                                    <div class="fw-semibold mb-1">Who loaded the cargo?</div>
+                                    <div class="fo-crew" t-if="crew"><label t-foreach="crew" t-as="p"><input type="checkbox" name="loader" t-att-value="p.id"/> <t t-esc="p.name"/></label></div>
+                                    <input type="text" name="loader_name" class="form-control" maxlength="80" t-att-placeholder="'Somebody else: name' if crew else 'Name'" aria-label="Name of another person"/>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="fw-semibold" for="boxes_counted">How many boxes did you count?</label>
+                                    <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="boxes_counted" id="boxes_counted" class="form-control"/>
+                                    <div class="small text-muted" t-if="current.boxes">Planned: <t t-esc="current.boxes"/></div>
+                                </div>
                                 <div class="mb-3">
                                     <label class="fw-semibold">Photo <span class="text-muted fw-normal" t-if="current.kind == 'pickup' or not config.require_photo">(optional)</span></label>
                                     <input type="file" name="photo" accept="image/*" capture="environment" class="form-control"
@@ -417,9 +430,10 @@
                         <select id="c_trip" name="trip" class="form-select"><option value="">No trip</option><option t-foreach="trips" t-as="t_" t-att-value="t_.id" t-att-selected="'selected' if values.get('trip') == str(t_.id) else None"><t t-esc="t_.name"/>, <t t-esc="t_.vehicle_id.name"/></option></select></div>
                     <div class="mb-3" t-if="len(vehicles) &gt; 1"><label class="fw-semibold" for="c_vehicle">Vehicle (if there is no trip)</label>
                         <select id="c_vehicle" name="vehicle" class="form-select"><option value="">Choose...</option><option t-foreach="vehicles" t-as="v" t-att-value="v.id" t-esc="v.name"/></select></div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-6"><label class="fw-semibold" for="c_litres">Litres (fuel)</label><input id="c_litres" type="number" inputmode="decimal" step="0.01" min="0" name="litres" class="form-control" t-att-value="values.get('litres')"/></div>
+                    <div class="row g-2 mb-3" data-fo-only="category:fuel">
+                        <div class="col-6"><label class="fw-semibold" for="c_litres">Litres</label><input id="c_litres" type="number" inputmode="decimal" step="0.01" min="0" name="litres" class="form-control" t-att-value="values.get('litres')"/></div>
                         <div class="col-6"><label class="fw-semibold" for="c_odo">Odometer (km)</label><input id="c_odo" type="number" inputmode="decimal" step="0.1" min="0" name="odometer" class="form-control" t-att-value="values.get('odometer')"/></div>
+                        <div class="small text-muted">Both are on the bill and the dashboard. They show how much the vehicle uses.</div>
                     </div>
                     <div class="mb-3"><label class="fw-semibold" for="c_receipt">Photo of the receipt</label><input id="c_receipt" type="file" name="receipt" accept="image/*" capture="environment" class="form-control"/></div>
                     <div class="mb-3"><label class="fw-semibold" for="c_note">Note</label><input id="c_note" type="text" name="note" maxlength="200" class="form-control" t-att-value="values.get('note')"/></div>

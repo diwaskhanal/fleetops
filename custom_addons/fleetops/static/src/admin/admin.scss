@@ -13,13 +13,19 @@ $foa-line: #e5e2ee;
     td.foa-first { font-size: 1.05rem; &::before { content: none; } }
 }
 
-.foa-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; background: #f6f5fa; color: $foa-ink; }
+.foa-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: calc(100vh - 58px); transition: grid-template-columns 0.25s ease; background: #f6f5fa; color: $foa-ink; }
 body:has(.foa-shell) .o_frontend_to_backend_nav { display: none !important; }
 .foa-side { background: #fff; border-right: 1px solid $foa-line; }
-.foa-brand { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; }
 .foa-brand-name { font-weight: 800; font-size: 1.05rem; color: $foa-primary; text-decoration: none; overflow-wrap: anywhere; }
-.foa-burger { display: none; border: 1px solid $foa-line; background: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
-.foa-menu { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 0 10px 20px; }
+.foa-top { position: sticky; top: 0; z-index: 1020; height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 10px; background: #fff; border-bottom: 1px solid $foa-line; }
+.foa-top-end { margin-left: auto; }
+.foa-burger { display: grid; place-items: center; width: 42px; height: 42px; border: 0; background: none; border-radius: 50%; font-size: 1.15rem; color: $foa-ink; transition: background-color 0.2s, transform 0.2s; &:hover { background: #f3f0f9; } &:active { transform: scale(0.9); } }
+.foa-menu { position: sticky; top: 58px; max-height: calc(100vh - 58px); overflow-y: auto; overflow-x: hidden; padding: 12px 10px 20px; }
+.foa-small { grid-template-columns: 64px minmax(0, 1fr);
+    .foa-link { position: relative; justify-content: center; padding: 10px 0; i { font-size: 1.15rem; } span { display: none; } }
+    .foa-menu-title { margin: 8px 12px; height: 1px; background: $foa-line; span { display: none; } }
+    .foa-count { position: absolute; top: 2px; right: 2px; padding: 0 5px; }
+}
 .foa-menu-title { font-size: 0.75rem; font-weight: 700; color: $foa-muted; margin: 14px 10px 4px; }
 .foa-link {
     display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 8px; color: $foa-ink; text-decoration: none; font-size: 0.93rem;
@@ -29,8 +35,6 @@ body:has(.foa-shell) .o_frontend_to_backend_nav { display: none !important; }
     &.active { background: #ebe6f5; color: #4b3f70; font-weight: 700; i { color: $foa-primary; } }
 }
 .foa-count { background: #b91c1c; color: #fff; border-radius: 999px; font-size: 0.72rem; padding: 1px 7px; }
-.foa-menu-end { margin-top: 16px; padding-top: 10px; border-top: 1px solid $foa-line; }
-.foa-who { padding: 0 10px 4px; font-weight: 600; font-size: 0.85rem; color: $foa-muted; overflow-wrap: anywhere; }
 
 .foa-main { padding: 26px 30px 60px; max-width: 1240px; min-width: 0; width: 100%; }
 .foa-back { display: inline-block; margin-bottom: 8px; color: $foa-muted; text-decoration: none; &:hover { text-decoration: underline; } }
@@ -46,7 +50,7 @@ body:has(.foa-shell) .o_frontend_to_backend_nav { display: none !important; }
 .foa-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .foa-tab { padding: 5px 13px; border-radius: 999px; background: #fff; border: 1px solid $foa-line; color: $foa-ink; text-decoration: none; font-size: 0.9rem; small { color: $foa-muted; }
     &.active { background: $foa-primary; border-color: $foa-primary; color: #fff; small { color: #fff; } } }
-.foa-search { width: 240px; input { border-radius: 8px; } }
+.foa-search { width: 240px; display: flex; gap: 8px; input, select { border-radius: 8px; } &:has(select) { width: 400px; } }
 
 .foa-panel { background: #fff; border: 1px solid $foa-line; border-radius: 12px; margin-bottom: 16px; h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 12px; } }
 .foa-pad { padding: 18px 20px; }
@@ -108,10 +112,9 @@ a.foa-tile:hover { border-color: $foa-primary; color: inherit; }
 
 @media (max-width: 900px) {
     .foa-shell { display: block; }
-    .foa-side { border-right: 0; border-bottom: 1px solid $foa-line; }
-    .foa-brand { padding: 10px 14px; }
-    .foa-burger { display: inline-block; }
-    .foa-menu { display: none; position: static; max-height: none; &.open { display: block; } }
+    .foa-side { position: fixed; top: 58px; bottom: 0; left: 0; width: 280px; z-index: 1019; transform: translateX(-102%); visibility: hidden; transition: transform 0.25s ease, visibility 0.25s; }
+    .foa-open-menu .foa-side { transform: none; visibility: visible; box-shadow: 0 0 0 100vmax rgba(36, 29, 59, 0.45); }
+    .foa-small { .foa-link { justify-content: flex-start; padding: 10px; span { display: inline; } } .foa-menu-title { background: none; height: auto; margin: 14px 10px 4px; span { display: inline; } } .foa-count { position: static; } }
     .foa-link { padding: 10px; }
     .foa-main { padding: 16px 14px 50px; }
     .foa-live { grid-template-columns: 1fr; }
@@ -133,4 +136,15 @@ a.foa-tile:hover { border-color: $foa-primary; color: inherit; }
         .foa-pos { grid-column: 1 / -1; &::before { display: inline; margin-right: 6px; } }
         .foa-row-tools { align-self: end; &::before { content: none; } button { width: 38px; height: 38px; } }
     }
+}
+
+.fo-help { details { border-bottom: 1px solid $foa-line; padding: 14px 0; &:last-child { border-bottom: 0; } } summary { font-weight: 600; cursor: pointer; } p { margin: 8px 0 6px; max-width: 65ch; } }
+.fo-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 8px; label { border: 1px solid $foa-line; border-radius: 10px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; cursor: pointer; } }
+.fo-stars { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; label { border: 1px solid $foa-line; border-radius: 10px; padding: 9px 12px; display: flex; gap: 6px; align-items: center; cursor: pointer; } }
+
+@media print {
+    .foa-side, .foa-top, .foa-noprint, #oe_main_menu_navbar, .o_frontend_to_backend_nav { display: none !important; }
+    .foa-shell { display: block; }
+    .foa-main { padding: 0; }
+    .foa-panel, .foa-tile { break-inside: avoid; }
 }

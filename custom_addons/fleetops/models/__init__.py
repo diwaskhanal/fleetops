@@ -26,6 +26,8 @@ from . import sms
 from . import res_users_sync
 from . import expense
 from . import document
+from . import operations
 from . import vehicle_report
 from . import dashboard
 from . import payment_setup
+from . import site

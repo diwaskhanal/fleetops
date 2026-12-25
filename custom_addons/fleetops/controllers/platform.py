@@ -63,7 +63,22 @@ plans = Section(
     labels={'sequence': 'Position', 'active': 'In use'}, delete=lambda r: not r.subscription_count,
     intro='A new price counts from the next invoice of every company on that plan.')
 
-SECTIONS = {s.key: s for s in (companies, invoices, plans)}
+
+def answered(rec, answers):
+    rec.state = 'done' if rec.state == 'new' else 'new'
+
+
+messages = Section(
+    'messages', 'Messages', 'fleetops.message', ['name', 'topic', 'company_name', 'email', 'create_date', 'state'], icon='fa-envelope-o', menu='Service', role='platform',
+    create=False, domain=everything, order='id desc', search=['name', 'email', 'company_name', 'body'],
+    tabs=[('new', 'New', [('state', '=', 'new')]), ('done', 'Answered', [('state', '=', 'done')]), ('all', 'All', [])],
+    form=[('Message', ['name', 'email', 'company_name', 'topic', 'create_date', 'body'], None)], locked=lambda r: True, labels={'create_date': 'Received'},
+    badges={'state': {'new': AMBER, 'done': GREEN}}, delete=lambda r: True, count=lambda env: env['fleetops.message'].search_count([('state', '=', 'new')]),
+    intro='Sent from the contact page. Answer by email. Messages are deleted after a year.', empty='No messages here.',
+    actions=[Act('done', 'Mark as answered', answered, when=lambda r: r.state == 'new', style='primary'),
+             Act('reopen', 'Mark as new', answered, when=lambda r: r.state == 'done')])
+
+SECTIONS = {s.key: s for s in (companies, invoices, plans, messages)}
 
 
 class FleetopsPlatform(Engine, http.Controller):
@@ -115,16 +130,18 @@ class FleetopsPlatform(Engine, http.Controller):
         denied = self._denied()
         if denied:
             return denied
-        param = request.env['ir.config_parameter'].sudo()   # only the two settings below, and only for the platform team
+        param = request.env['ir.config_parameter'].sudo()   # only the settings below, and only for the platform team
         providers, able = self._card_providers()
         if request.httprequest.method == 'POST':
             param.set_param('fleetops.company_signup', 'on' if post.get('signup') else 'off')
             param.set_param('fleetops.confirm_email', 'on' if post.get('confirm') else 'off')
+            request.website.sudo().fleetops_header_stays = bool(post.get('header'))
             able.write({'allow_tokenization': bool(post.get('cards'))})
             self._tell('Saved.')
             return request.redirect('/fleet/platform/settings')
         Users = request.env['res.users'].sudo()
         return self._render('fleetops.platform_settings', {
+            'header': request.website.sudo().fleetops_header_stays,
             'signup': param.get_param('fleetops.company_signup', 'on') != 'off', 'confirm': param.get_param('fleetops.confirm_email', 'on') != 'off',
             'can_mail': Users._fleetops_can_mail(), 'providers': providers, 'able': able, 'cards': any(able.mapped('allow_tokenization'))})
 

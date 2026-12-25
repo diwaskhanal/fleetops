@@ -24,6 +24,22 @@ services:
       - demo-web:/var/lib/odoo
       - ./custom_addons:/mnt/extra-addons:ro
 
+  # made-up trucks that drive around, so the live map shows something
+  traffic:
+    image: odoo:19.0
+    depends_on:
+      - web
+    restart: unless-stopped
+    command: ["sh", "-c", "/entrypoint.sh odoo shell -d demo --no-http --log-level=warn < /mnt/demo/live_trips.py"]
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: odoo
+    volumes:
+      - demo-web:/var/lib/odoo
+      - ./custom_addons:/mnt/extra-addons:ro
+      - ./demo:/mnt/demo:ro
+
 volumes:
   demo-db:
   demo-web:

@@ -11,6 +11,7 @@
                 <a href="/fleet/my/requests" t-attf-class="fo-nav-link #{'active' if fo_list else ''}">My Requests</a>
                 <a href="/fleet/my/requests/new" t-attf-class="fo-nav-link #{'active' if fo_new else ''}">New Request</a>
                 <a href="/fleet/my/account" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/my/account' else ''}">Account</a>
+                <a href="/fleet/help" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/help' else ''}">Help</a>
             </div>
         </div>
     </template>
@@ -509,6 +510,22 @@
                     <div class="fo-closed-note" t-if="ship.status == 'cancelled'">This shipment was cancelled. Please contact us if you have questions.</div>
                 </div>
 
+                <div class="fo-card mb-3" t-if="ship.status == 'delivered'" id="rate">
+                    <t t-if="ship.rating and not rate_error">
+                        <strong>Thank you for your rating: <t t-esc="ship.rating"/> of 5 stars.</strong>
+                        <div class="text-muted" t-if="ship.rating_note">“<t t-esc="ship.rating_note"/>”</div>
+                    </t>
+                    <form t-else="" method="post" t-attf-action="/fleet/my/shipments/#{ship.id}/rate">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <h2 class="h5">How did it go?</h2>
+                        <div class="alert alert-danger" role="alert" t-if="rate_error" t-esc="rate_error"/>
+                        <fieldset class="fo-stars"><legend class="visually-hidden">Stars</legend>
+                            <label t-foreach="[(5, 'Very good'), (4, 'Good'), (3, 'Okay'), (2, 'Bad'), (1, 'Very bad')]" t-as="s"><input type="radio" name="stars" t-att-value="s[0]" required="required"/> <t t-esc="s[0]"/> ★ <span class="text-muted" t-esc="s[1]"/></label></fieldset>
+                        <input type="text" name="note" maxlength="500" class="form-control mb-2" placeholder="Anything to add? (optional)" aria-label="Your comment"/>
+                        <button type="submit" class="btn btn-primary">Send</button>
+                    </form>
+                </div>
+
                 <div class="fo-card mb-3" t-if="ship.eta_final">
                     <div class="fo-ref mb-1">Estimated arrival</div>
                     <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
@@ -561,6 +578,8 @@
                         <div class="fo-card">
                             <dl class="fo-kv">
                                 <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(ship.weight or 0), 2)"/> kg</dd>
+                                <dt t-if="ship.boxes">Boxes</dt><dd t-if="ship.boxes" t-esc="ship.boxes"/>
+                                <dt t-if="ship.delivery_type">Delivery</dt><dd t-if="ship.delivery_type" t-esc="dict(ship._fields['delivery_type'].selection)[ship.delivery_type]"/>
                                 <dt>Pickup time</dt><dd><t t-esc="ship.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                                 <dt>Expected delivery</dt><dd><t t-esc="ship.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                                 <dt t-if="ship.vehicle_id">Vehicle</dt><dd t-if="ship.vehicle_id"><t t-esc="ship.vehicle_id.name"/> (<t t-esc="ship.vehicle_id.license_plate"/>)</dd>
