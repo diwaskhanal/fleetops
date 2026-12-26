@@ -31,7 +31,7 @@ class FleetopsVehicle(models.Model):
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company)
     booking_count = fields.Integer(copy=False)  # see fleetops.shipment._lock_for_booking
     shipment_ids = fields.One2many('fleetops.shipment', 'vehicle_id', string='Shipments')
-    shipment_count = fields.Integer(compute='_compute_shipment_count')
+    shipment_count = fields.Integer(compute_sudo=True, compute='_compute_shipment_count')
     maintenance_ids = fields.One2many('fleetops.maintenance', 'vehicle_id', string='Maintenance')
     maintenance_count = fields.Integer(compute='_compute_maintenance_count')
 
@@ -184,7 +184,7 @@ class FleetopsVehicle(models.Model):
         rows = []
         Config = self.env['fleetops.proof.config']
         now = fields.Datetime.now()
-        for v in self.search([('last_ping_at', '!=', False)]):
+        for v in self.search([('last_ping_at', '!=', False), ('company_id', 'in', self.env.companies.ids)]):
             if Config._for_company(v.company_id).tracking_mode == 'off' or not v.company_id._fleet_has_feature('tracking'):
                 continue
             trip = self.env['fleetops.shipment'].search([('vehicle_id', '=', v.id), ('status', '=', 'in_transit')], limit=1)

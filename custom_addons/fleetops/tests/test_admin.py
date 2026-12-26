@@ -54,6 +54,7 @@ class AdminCase(HttpCase, FleetopsCommon):
             'crew': env['fleetops.loader'].create(dict(vals, name='Hari Loader', phone='9811111111')),
             'checklist': env['fleetops.checklist.item'].create(dict(vals, name='Horn')),
             'tasks': env['fleetops.task'].create(dict(vals, name='Open a depot')),
+            'roles': env['fleetops.role'].create(dict(vals, name='Accountant', can_money=True)),
             'news': env['fleetops.news'].create(dict(vals, name='Closed on Friday', body='Hello {name}', audience='customers')),
             'sms': env['fleetops.sms'].create(dict(vals, phone='+9779800000000', body='Hello')),
         }

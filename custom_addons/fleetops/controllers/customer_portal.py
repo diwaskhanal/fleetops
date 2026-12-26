@@ -2,11 +2,13 @@ import logging
 import json
 from datetime import datetime, timedelta
 
+import pytz
 
 from odoo import fields, http
 from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
+from .admin_engine import user_zone
 from .common import allow_attempt
 
 
@@ -25,9 +27,12 @@ class FleetopsCustomerPortal(http.Controller):
         return customer
 
     def _parse_dt(self, value):
-        if not value:
+        """The time a person typed, in their own time zone, as the database keeps it. False when it is not a time."""
+        try:
+            local = datetime.strptime((value or '')[:16], self.DT_FMT)
+        except ValueError:
             return False
-        return value.replace('T', ' ') + (':00' if len(value) == 16 else '')
+        return pytz.timezone(user_zone()).localize(local).astimezone(pytz.utc).replace(tzinfo=None)
 
     def _capacity_info(self, company):
         """Per vehicle-type capacity info. Counts only vehicles not currently
@@ -52,9 +57,13 @@ class FleetopsCustomerPortal(http.Controller):
         """Vehicles of this type that are free for the whole requested window."""
         if not start or not end:
             return []
-        req = request.env['fleetops.shipment.request'].sudo().new({'company_id': company.id})
-        vehicles = req._get_available_vehicles(vehicle_type, start, end, company)
-        return [{'id': v.id, 'name': v.name, 'capacity': v.max_weight_capacity} for v in vehicles]
+        return [v for v in self._vehicles_for_window(company, vehicle_type, start, end) if not v['taken']]
+
+    def _vehicles_for_window(self, company, vehicle_type, start, end):
+        """All vehicles of this type, each with the reason when it cannot be chosen."""
+        taken = request.env['fleetops.shipment.request'].sudo()._taken_vehicles(vehicle_type, start, end, company)
+        return [{'id': v.id, 'name': v.name, 'capacity': v.max_weight_capacity, 'taken': taken.get(v.id, '')}
+                for v in request.env['fleetops.vehicle'].sudo().search([('company_id', '=', company.id), ('vehicle_type', '=', vehicle_type)])]
 
     def _config(self, customer):
         return request.env['fleetops.proof.config']._for_company(customer.company_id)
@@ -194,7 +203,7 @@ class FleetopsCustomerPortal(http.Controller):
 
     DT_FMT = '%Y-%m-%dT%H:%M'
     FORM_KEYS = ['scheduled_start', 'expected_delivery', 'vehicle_type', 'preferred_vehicle_id',
-                 'origin_id', 'destination_id', 'weight', 'distance_km', 'notes', 'stops_json']
+                 'origin_id', 'destination_id', 'weight', 'distance_km', 'notes', 'stops_json', 'same_driver']
 
     # Used by the form JS to list vehicles that are free for the chosen window
     @http.route('/fleet/my/availability', type='http', auth='user', website=True, methods=['GET'])
@@ -202,13 +211,14 @@ class FleetopsCustomerPortal(http.Controller):
         customer = self._get_customer()
         start = self._parse_dt(scheduled_start)
         end = self._parse_dt(expected_delivery)
-        vehicles = []
-        if start and end and end > start:
+        every = []
+        if start and end and end > start and vehicle_type in dict(VEHICLE_TYPES):
             try:
-                vehicles = self._available_vehicles_for_window(customer.company_id, vehicle_type, start, end)
+                every = self._vehicles_for_window(customer.company_id, vehicle_type, start, end)
             except Exception:
                 _logger.exception('Availability lookup failed')
-        return request.make_json_response({'vehicles': vehicles})
+        return request.make_json_response({
+            'vehicles': [v for v in every if not v['taken']], 'taken': [{'name': v['name'], 'why': v['taken']} for v in every if v['taken']]})
 
     MAX_STOPS = 10
 
@@ -331,10 +341,6 @@ class FleetopsCustomerPortal(http.Controller):
         distance = num('distance_km', float)
         start_raw = post.get('scheduled_start') or ''
         end_raw = post.get('expected_delivery') or ''
-        try:
-            tz_offset = int(float(post.get('tz_offset') or 0))
-        except ValueError:
-            tz_offset = 0
 
         if vt not in labels:
             errors.append('Please select a vehicle type.')
@@ -351,8 +357,7 @@ class FleetopsCustomerPortal(http.Controller):
 
         dates_ok = False
         if start_dt and end_dt:
-            local_now = datetime.utcnow() - timedelta(minutes=tz_offset)
-            if start_dt < local_now - timedelta(minutes=5):
+            if self._parse_dt(start_raw) < fields.Datetime.now() - timedelta(minutes=5):
                 errors.append('"From" cannot be in the past.')
             elif end_dt <= start_dt:
                 errors.append('"Until" must be after "From".')
@@ -422,6 +427,7 @@ class FleetopsCustomerPortal(http.Controller):
             'csrf': request.csrf_token(),
         }
         return request.render('fleetops.portal_request_form', {
+            'last_trip': request.env['fleetops.shipment.request']._last_trip(customer),
             'customer': customer, 'capacity': capacity, 'overrun_pct': cfg.overrun_cap_pct,
             'config_json': json.dumps(config), 'errors': errors or [], 'error': error})
 
@@ -450,7 +456,7 @@ class FleetopsCustomerPortal(http.Controller):
                       for s in c['stops']]
         pref = request.env['fleetops.vehicle'].sudo().browse(c['preferred_vehicle_id']) \
             if c['preferred_vehicle_id'] else None
-        hidden = dict((k, post.get(k, '')) for k in self.FORM_KEYS + ['tz_offset'])
+        hidden = dict((k, post.get(k, '')) for k in self.FORM_KEYS)
         return request.render('fleetops.portal_request_quote', {
             'vehicle_type_label': dict(VEHICLE_TYPES).get(c['vehicle_type']),
             'origin': Location.browse(c['origin_id']),
@@ -458,7 +464,7 @@ class FleetopsCustomerPortal(http.Controller):
             'weight': c['weight'], 'distance_km': c['distance_km'],
             'start_txt': c['scheduled_start'].replace('T', ' '),
             'end_txt': c['expected_delivery'].replace('T', ' '),
-            'notes': c['notes'], 'booked_days': booked_days, 'extra_hours': extra_hours,
+            'same_driver': bool(post.get('same_driver')), 'notes': c['notes'], 'booked_days': booked_days, 'extra_hours': extra_hours,
             'currency': self._config(customer).currency_id, 'tax_percent': self._config(customer).tax_percent,
             'tax_name': self._config(customer).tax_name, 'route_source': c['route'] and c['route']['source'],
             'estimate': estimate, 'preferred': pref, 'hidden': hidden, 'stops_view': stops_view,
@@ -504,6 +510,8 @@ class FleetopsCustomerPortal(http.Controller):
                 'expected_delivery': end,
                 'notes':          notes[:2000],
             }
+            if post.get('same_driver'):
+                vals['wished_driver_id'] = request.env['fleetops.shipment.request']._last_trip(customer).driver_id.id
             if _clean.get('route'):
                 vals.update({'route_line': _clean['route']['line'], 'route_source': _clean['route']['source']})
             if _clean.get('stops'):

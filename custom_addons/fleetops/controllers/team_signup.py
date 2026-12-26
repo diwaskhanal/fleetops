@@ -9,7 +9,6 @@ ROLE_GROUPS = {
     'manager': 'fleetops.group_fleetops_manager',
     'owner': 'fleetops.group_fleetops_owner',
 }
-ROLE_LABELS = {'driver': 'Driver', 'marketing': 'Marketing', 'manager': 'Fleet Manager', 'owner': 'Company Owner'}
 
 
 class FleetopsTeamSignup(http.Controller):
@@ -31,7 +30,7 @@ class FleetopsTeamSignup(http.Controller):
         return request.render('fleetops.team_signup_template', {
             'invite': invite,
             'company': invite.company_id,
-            'role_label': ROLE_LABELS.get(invite.fleetops_role, ''),
+            'role_label': dict(invite._fields['fleetops_role']._description_selection(invite.env)).get(invite.fleetops_role, ''),
             'error': kw.get('error'),
         })
 
@@ -53,7 +52,10 @@ class FleetopsTeamSignup(http.Controller):
         Users = request.env['res.users'].sudo()
 
         company = invite.company_id
-        role_group = request.env.ref(ROLE_GROUPS[invite.fleetops_role])
+        own = Users._fleetops_role_from(invite.fleetops_role)
+        if invite.fleetops_role not in ROLE_GROUPS and own.company_id != company:
+            return request.render('fleetops.team_invite_invalid_template')
+        role_group = request.env.ref(ROLE_GROUPS.get(invite.fleetops_role) or 'fleetops.group_fleetops_custom')
         internal_group = request.env.ref('base.group_user')
         user = Users.with_context(no_reset_password=True).create({
             'name': name,
@@ -65,6 +67,8 @@ class FleetopsTeamSignup(http.Controller):
             'fleetops_terms_accepted_at': fields.Datetime.now(),
             'group_ids': [(4, internal_group.id), (4, role_group.id)],
         })
+        if own:
+            user._fleetops_take_role(own)
         redirect_to = '/fleet/admin'
         if invite.fleetops_role == 'driver':
             Driver = request.env['fleetops.driver'].sudo()

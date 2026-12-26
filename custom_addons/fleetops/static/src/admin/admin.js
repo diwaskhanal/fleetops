@@ -392,7 +392,23 @@ function splitRoad(v) {
 
 function liveMap(el) {
     const list = document.querySelector("[data-foa-live-list]");
-    let map, vehicles = [], chosen = null;
+    const find = document.querySelector("[data-foa-live-find]");
+    const count = document.querySelector("[data-foa-live-count]");
+    let map, all = [], vehicles = [], chosen = null;
+    // every typed word must be somewhere in what we know about the vehicle
+    const pick = () => {
+        const words = (find?.value || "").toLowerCase().split(/\s+/).filter(Boolean);
+        vehicles = all.filter((x) => {
+            const about = [x.name, x.plate, x.driver, x.customer, x.from, x.to, x.trip].join(" ").toLowerCase();
+            return words.every((w) => about.includes(w));
+        });
+        if (!vehicles.some((x) => x.id === chosen)) {
+            chosen = null;
+        }
+        if (count) {
+            count.textContent = words.length ? `${vehicles.length} of ${all.length} vehicles` : `${all.length} vehicle${all.length === 1 ? "" : "s"} on the map`;
+        }
+    };
     const select = (id) => {
         chosen = chosen === id ? null : id;
         draw();
@@ -424,7 +440,7 @@ function liveMap(el) {
             img.src = x.photo || `/fleetops/static/src/img/${x.kind}.svg`;
             pic.append(img);
             const words = node("span", "foa-card-text");
-            words.append(node("strong", "", x.name), node("small", "", x.to ? `Going to ${x.to}` : "No trip now"));
+            words.append(node("strong", "", x.name), node("small", "", [x.plate, x.driver].filter(Boolean).join(" · ")), node("small", "", x.to ? `Going to ${x.to}` : "No trip now"));
             button.append(pic, words);
             if (x.late) {
                 button.append(node("span", "foa-badge foa-red", "Late"));
@@ -448,7 +464,7 @@ function liveMap(el) {
             return card;
         }));
         if (list && !vehicles.length) {
-            list.append(node("p", "", "No vehicle has sent its position yet."));
+            list.append(node("p", "", all.length ? "No vehicle on the map fits. A vehicle shows up here once it has sent its position." : "No vehicle has sent its position yet."));
         }
     };
     const load = async (first) => {
@@ -457,13 +473,29 @@ function liveMap(el) {
             return;
         }
         const data = await response.json();
-        vehicles = data.vehicles;
+        all = data.vehicles;
+        pick();
         map = map || new SlippyMap(el, { tiles: data.tiles });
         draw();
         if (first) {
             map.fit(vehicles.map((v) => [v.lat, v.lng]));
         }
     };
+    find?.addEventListener("input", () => {
+        if (!map) {
+            return;
+        }
+        pick();
+        draw();
+        if (vehicles.length && !chosen) {
+            map.fit(vehicles.map((v) => [v.lat, v.lng]));
+        }
+    });
+    find?.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && map && vehicles.length && vehicles[0].id !== chosen) {
+            select(vehicles[0].id);
+        }
+    });
     load(true).catch(() => (el.textContent = "The map could not be loaded."));
     setInterval(() => !document.hidden && load(false).catch(() => {}), 6000);
 }
@@ -471,7 +503,8 @@ function liveMap(el) {
 /** On the shipment form: vehicles and drivers that are busy at the chosen times cannot be picked. */
 function watchFree(form) {
     const field = (name) => form.elements[name];
-    const names = ["vehicle_id", "driver_id"];
+    const booking = Boolean(form.dataset.foaBooking);
+    const names = booking ? ["preferred_vehicle_id", "wished_driver_id"] : ["vehicle_id", "driver_id"];
     if (!names.every((n) => field(n)) || !field("scheduled_start") || !field("expected_delivery")) {
         return;
     }
@@ -479,7 +512,11 @@ function watchFree(form) {
     let turn = 0;
     const look = async () => {
         const mine = ++turn;
-        const query = new URLSearchParams({ start: field("scheduled_start").value, end: field("expected_delivery").value, trip: form.dataset.foaFree });
+        const query = new URLSearchParams({ start: field("scheduled_start").value, end: field("expected_delivery").value, trip: booking ? "" : form.dataset.foaFree });
+        if (booking) {
+            query.set("booking", form.dataset.foaFree);
+            query.set("kind", field("vehicle_type").value);
+        }
         const response = await fetch(`/fleet/admin/shipments/free?${query}`, { credentials: "same-origin" });
         const answer = response.ok ? await response.json() : { known: false };
         if (mine !== turn) {
@@ -497,7 +534,7 @@ function watchFree(form) {
                 }
                 const why = answer.known && answer.busy[name][option.value];
                 option.textContent = words.get(option) + (why ? ` (${why})` : "");
-                option.disabled = Boolean(why) && !option.selected;
+                option.disabled = (Boolean(why) || !answer.known) && !option.selected;   // the times come first
                 if (why && option.selected) {
                     taken = `${words.get(option)} is ${why} at this time. Choose another one.`;
                 }
@@ -508,14 +545,32 @@ function watchFree(form) {
                 note.setAttribute("role", "alert");
                 select.after(note);
             }
-            note.textContent = taken;
-            select.setCustomValidity(taken);
+            const wish = name === "wished_driver_id";   // only a wish, so it never stops the form
+            note.textContent = answer.known ? (wish && taken ? "This driver is not free at this time." : taken) : "Choose the times first.";
+            select.setCustomValidity(wish ? "" : taken);
         }
     };
-    for (const name of [...names, "scheduled_start", "expected_delivery"]) {
+    for (const name of [...names, "scheduled_start", "expected_delivery", ...(booking ? ["vehicle_type"] : [])]) {
         field(name).addEventListener("change", () => look().catch(() => {}));
     }
     look().catch(() => {});
+}
+
+/** Roles: a switch turns on what it needs, and turning that off turns the switch off again. The server checks the same. */
+function linkSwitches(box) {
+    const needs = JSON.parse(box.dataset.foaNeeds);
+    const field = (key) => document.querySelector(`.foa-form [name="can_${key}"]`);
+    const follow = (key) => {
+        const on = field(key).checked;
+        const others = on ? needs[key] : Object.keys(needs).filter((k) => needs[k].includes(key));
+        for (const other of others) {
+            if (field(other) && field(other).checked !== on) {
+                field(other).checked = on;
+                follow(other);
+            }
+        }
+    };
+    Object.keys(needs).forEach((key) => field(key)?.addEventListener("change", () => follow(key)));
 }
 
 /** One message, written the same way as the page does it. */
@@ -727,6 +782,7 @@ function init() {
     document.querySelectorAll("[data-foa-pick]").forEach(pickPlace);
     document.querySelectorAll("[data-foa-live]").forEach(liveMap);
     document.querySelectorAll("form[data-foa-free]").forEach(watchFree);
+    document.querySelectorAll("[data-foa-needs]").forEach(linkSwitches);
     document.querySelectorAll("[data-foa-chat]").forEach(talk);
     document.querySelectorAll("[data-foa-bell]").forEach(ringBell);
     document.querySelectorAll("[data-foa-find]").forEach(findAsYouType);

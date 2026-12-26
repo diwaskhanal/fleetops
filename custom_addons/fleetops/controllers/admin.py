@@ -8,9 +8,10 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from odoo.tools import format_date
 
-from .admin_engine import Engine, has_role, hello, parse, picture, show
+from .admin_engine import Engine, can, has_role, hello, parse, picture, show
 from .admin_sections import SECTIONS, SETTINGS
 from .help import MARKETING, OFFICE, OWNER
+from ..models.role import SWITCHES
 
 STEP_LINKS = ('/fleet/admin/vehicles/new', '/fleet/admin/drivers/new', '/fleet/admin/customers/new', '/fleet/admin/shipments/new')
 
@@ -48,13 +49,18 @@ class FleetopsAdmin(Engine, http.Controller):
     area = '/fleet/admin'
     sections = SECTIONS
 
-    def _denied(self, marketing=False):
-        """Closed for the marketing role, unless a page says that it is meant for them too."""
+    def _denied(self, marketing=False, needs=()):
+        """Closed for marketing and for own roles, unless a page says that it is meant for them too.
+        `needs` is what has to be switched on for an own role; True leaves that check to the page."""
         user = request.env.user
         if has_role(user, 'manager'):
             return None
         if has_role(user, 'marketing'):
             if marketing:
+                return None
+            raise NotFound()
+        if has_role(user, 'custom'):
+            if needs is True or any(can(user, s) for s in needs):
                 return None
             raise NotFound()
         if has_role(user, 'platform'):
@@ -63,7 +69,16 @@ class FleetopsAdmin(Engine, http.Controller):
             return request.redirect('/fleet/driver')
         raise NotFound()
 
+    def _to_decide(self):
+        """The questions this person can answer."""
+        return [d for d in DECISIONS if self._for_me(SECTIONS[d[0]]) and self._may_act(SECTIONS[d[0]])] if not has_role(request.env.user, 'marketing') else []
+
     def _pages(self):
+        user = request.env.user
+        if has_role(user, 'custom'):
+            return {'top': [('/fleet/admin', 'Overview', 'fa-home')] + ([('/fleet/admin/approvals', 'Approvals', 'fa-check-circle-o')] if self._to_decide() else [])
+                    + ([('/fleet/admin/map', 'Live map', 'fa-map-o')] if can(user, 'live') else []),
+                    'end': ([('/fleet/admin/reports', 'Reports', 'fa-bar-chart')] if can(user, 'reports') else []) + [('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
         if not has_role(request.env.user, 'manager'):
             return {'top': [('/fleet/admin', 'Overview', 'fa-home')],
                     'end': [('/fleet/admin/keep', 'Keep in touch', 'fa-heart-o'), ('/fleet/admin/reviews', 'Reviews', 'fa-star-o'), ('/fleet/admin/reports', 'Reports', 'fa-bar-chart'), ('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
@@ -72,13 +87,18 @@ class FleetopsAdmin(Engine, http.Controller):
 
     def _more_items(self, menu):
         user, item = request.env.user, lambda url, label, icon: {'key': url.split('/')[-1], 'label': label, 'url': url, 'icon': icon, 'count': 0}   # noqa: E731
-        talk = next(g for g in menu if g['title'] == 'Messages')
+        talk = next((g for g in menu if g['title'] == 'Messages'), None)
+        if not talk:
+            talk = {'title': 'Messages', 'items': []}
+            menu.insert(0, talk)
         talk['items'].insert(0, item('/fleet/chat', 'Messages', 'fa-comments-o'))
         talk.update(url='/fleet/chat', icon='fa-comments-o', unread=sum(request.env['fleetops.chat'].sudo()._unread(user).values()))
-        if not has_role(user, 'manager'):
+        if has_role(user, 'marketing') or (has_role(user, 'custom') and not can(user, 'customers')):
             return
         next(g for g in menu if g['title'] == 'Customers')['items'][1:1] = [
             item('/fleet/admin/keep', 'Keep in touch', 'fa-heart-o'), item('/fleet/admin/reviews', 'Reviews', 'fa-star-o')]
+        if has_role(user, 'custom'):
+            return
         group = next(g for g in menu if g['title'] == 'Settings')
         pages = [{'key': s.key, 'label': s.label, 'url': '/fleet/admin/' + s.key, 'icon': 'fa-cog', 'count': 0} for s in SETTINGS.values() if has_role(user, s.role)]
         if has_role(user, 'owner') and user.company_id._fleet_subscription():
@@ -87,10 +107,8 @@ class FleetopsAdmin(Engine, http.Controller):
 
     def _waiting_rows(self):
         """The oldest questions with a name, because that says more than a number."""
-        if not has_role(request.env.user, 'manager'):
-            return []
         rows = []
-        for key, waiting, _main in DECISIONS:
+        for key, waiting, _main in self._to_decide():
             section = SECTIONS[key]
             for rec in self._model(section).search(section.domain(request.env) + waiting, order='id', limit=3 - len(rows)) if len(rows) < 3 else ():
                 row = getattr(self, '_decision_' + key)(rec)
@@ -103,10 +121,12 @@ class FleetopsAdmin(Engine, http.Controller):
     # ---------------- overview ----------------
     @http.route('/fleet/admin', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def overview(self, **kw):
-        denied = self._denied(marketing=True)
+        denied = self._denied(marketing=True, needs=True)
         if denied:
             return denied
         env = request.env
+        if has_role(env.user, 'custom'):
+            return self._own_role_overview()
         if not has_role(env.user, 'manager'):
             return self._marketing_overview()
         data = env['fleetops.dashboard'].get_data()
@@ -123,7 +143,7 @@ class FleetopsAdmin(Engine, http.Controller):
     def _decisions(self, limit=30):
         """Everything that waits for an answer, with the answer that fits most often first."""
         rows = []
-        for key, waiting, main in DECISIONS:
+        for key, waiting, main in self._to_decide():
             section = SECTIONS[key]
             rows += [self._decision(section, rec) for rec in self._model(section).search(section.domain(request.env) + waiting, order='id', limit=limit)]
         return rows[:limit]
@@ -141,7 +161,7 @@ class FleetopsAdmin(Engine, http.Controller):
     def _decision_requests(self, rec):
         facts = [show(rec, 'scheduled_start'), '%s kg' % show(rec, 'weight'), '%s km' % show(rec, 'distance_km')]
         return {'kind': 'Booking', 'pic': picture(rec, rec.vehicle_type), 'title': '%s to %s' % (rec.origin_id.name, rec.destination_id.name), 'who': rec.customer_id.name,
-                'facts': facts + (['%d boxes' % rec.boxes] if rec.boxes else []), 'amount': show(rec, 'estimated_cost'), 'note': rec.notes, 'yes': 'Approve'}
+                'facts': facts + (['%d boxes' % rec.boxes] if rec.boxes else []) + (['Asks for %s' % rec.wished_driver_id.sudo().name] if rec.wished_driver_id else []), 'amount': show(rec, 'estimated_cost'), 'note': rec.notes, 'yes': 'Approve'}
 
     def _decision_costs(self, rec):
         facts = [show(rec, 'date'), rec.vehicle_id.name] + (['%s litres' % show(rec, 'litres')] if rec.litres else [])
@@ -160,7 +180,20 @@ class FleetopsAdmin(Engine, http.Controller):
 
     @http.route('/fleet/admin/approvals', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def approvals(self, **kw):
-        return self._denied() or self._render('fleetops.admin_approvals', {'decisions': self._decisions()})
+        return self._denied(needs=[SECTIONS[d[0]].change for d in DECISIONS]) or self._render('fleetops.admin_approvals', {'decisions': self._decisions()})
+
+    # ---------------- roles made by the owner ----------------
+    def _own_role_overview(self):
+        """A start page with what is switched on, and what waits for this person."""
+        shell = self._shell()
+        role = request.env.user.sudo().fleetops_role_id
+        notes = {s[0]: s[3] for s in SWITCHES}
+        pages = [dict(p, note='') for part in shell['side'] for p in part if p['url'] not in ('/fleet/admin', '/fleet/admin/approvals')]
+        for page in pages:
+            section = SECTIONS.get(page['url'].split('/')[-1])
+            page['note'] = notes.get(section.needs[0], '') if section and section.needs else {
+                '/fleet/chat': 'Write to your colleagues.', '/fleet/admin/map': notes['live'], '/fleet/admin/reports': notes['reports'], '/fleet/admin/help': 'Short answers.'}.get(page['url'], '')
+        return self._render('fleetops.admin_own_role', {'hello': hello(), 'role': role, 'pages': pages, 'decisions': self._decisions(4), 'todos': self._todos()})
 
     # ---------------- marketing ----------------
     def _marketing_overview(self):
@@ -187,7 +220,7 @@ class FleetopsAdmin(Engine, http.Controller):
 
     @http.route('/fleet/admin/reviews', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def reviews(self, stars='', **kw):
-        denied = self._denied(marketing=True)
+        denied = self._denied(marketing=True, needs=('customers',))
         if denied:
             return denied
         rated = request.env['fleetops.insight'].sudo()._trips(fields.Date.context_today(request.env.user) - relativedelta(months=12)).filtered('rating')
@@ -199,7 +232,7 @@ class FleetopsAdmin(Engine, http.Controller):
 
     @http.route('/fleet/admin/keep', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def keep_in_touch(self, **kw):
-        denied = self._denied(marketing=True)
+        denied = self._denied(marketing=True, needs=('customers',))
         if denied:
             return denied
         found = request.env['fleetops.customer'].search([('company_id', '=', request.env.company.id)])._news_groups()
@@ -235,7 +268,7 @@ class FleetopsAdmin(Engine, http.Controller):
 
     @http.route('/fleet/admin/todo/<int:todo_id>/done', type='http', auth='user', website=True, methods=['POST'], csrf=True)
     def todo_done(self, todo_id, **post):
-        denied = self._denied()
+        denied = self._denied(needs=True)
         if denied:
             return denied
         todo = request.env['mail.activity'].search([('id', '=', todo_id), ('user_id', '=', request.env.uid)])
@@ -246,9 +279,9 @@ class FleetopsAdmin(Engine, http.Controller):
 
     # ---------------- who is free ----------------
     @http.route('/fleet/admin/shipments/free', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
-    def free_then(self, start='', end='', trip='', **kw):
+    def free_then(self, start='', end='', trip='', booking='', kind='', **kw):
         """Vehicles and drivers with the reason why they cannot be chosen, for the times on the form."""
-        if self._denied():
+        if self._denied(needs=('trips_edit',)):
             raise NotFound()
         env = request.env
         Shipment = env['fleetops.shipment']
@@ -259,6 +292,16 @@ class FleetopsAdmin(Engine, http.Controller):
         if not begin or not until or until <= begin:
             return request.make_json_response({'known': False})
         own = [('company_id', '=', env.company.id)]
+        if booking:
+            Booking = env['fleetops.shipment.request']
+            if kind not in dict(Booking._fields['vehicle_type'].selection):
+                return request.make_json_response({'known': False})
+            mine = Booking.browse(int(booking) if booking.isdigit() else [])
+            others = env['fleetops.vehicle'].search(own + [('vehicle_type', '!=', kind)])
+            free = Booking._get_available_drivers(kind, begin, until, env.company)
+            return request.make_json_response({'known': True, 'busy': {
+                'preferred_vehicle_id': {**{v.id: 'another type' for v in others}, **mine._taken_vehicles(kind, begin, until, env.company)},
+                'wished_driver_id': {d.id: 'not free' for d in env['fleetops.driver'].search(own) if d not in free}}})
         busy = {'vehicle_id': {}, 'driver_id': {}}
         clashes = Shipment.with_context(skip_shipment_id=int(trip) if trip.isdigit() else 0)
         for ship in clashes.search(own + clashes._busy_domain(begin, until), order='scheduled_start'):
@@ -276,22 +319,32 @@ class FleetopsAdmin(Engine, http.Controller):
     # ---------------- live map ----------------
     @http.route('/fleet/admin/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def live_map(self, **kw):
-        denied = self._denied()
+        denied = self._denied(needs=('live',))
         if denied:
             return denied
         company = request.env.company
         return self._render('fleetops.admin_map', {
             'mode': request.env['fleetops.proof.config']._for_company(company).tracking_mode, 'allowed': company._fleet_has_feature('tracking')})
 
+    def _live_data(self):
+        """With only the map switched on, the system reads the own company's vehicles and leaves out the way to the shipment."""
+        user, Vehicle = request.env.user, request.env['fleetops.vehicle']
+        if not has_role(user, 'custom') or can(user, 'trips'):
+            return Vehicle.get_live_map()
+        data = Vehicle.sudo().get_live_map()
+        for v in data['vehicles']:
+            v.update(trip_id=False, trip='', customer='')
+        return data
+
     @http.route('/fleet/admin/map/data', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def live_map_data(self, **kw):
-        if self._denied():
+        if self._denied(needs=('live',)):
             raise NotFound()
-        return request.make_json_response(request.env['fleetops.vehicle'].get_live_map(), headers=[('Cache-Control', 'no-store')])
+        return request.make_json_response(self._live_data(), headers=[('Cache-Control', 'no-store')])
 
     @http.route('/fleet/admin/<any(requests,shipments):key>/<int:rec_id>/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def trip_map(self, key, rec_id, **kw):
-        rec = not self._denied() and self._find(SECTIONS[key], rec_id)
+        rec = not self._denied(needs=('trips',)) and self._find(SECTIONS[key], rec_id)
         if not rec:
             raise NotFound()
         return request.make_json_response(rec.get_map_data(), headers=[('Cache-Control', 'no-store')])
@@ -299,7 +352,7 @@ class FleetopsAdmin(Engine, http.Controller):
     # ---------------- income and costs ----------------
     @http.route('/fleet/admin/reports', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def reports(self, months='6', view='money', **kw):
-        denied = self._denied(marketing=True)
+        denied = self._denied(marketing=True, needs=('reports',))
         if denied:
             return denied
         env = request.env
@@ -378,11 +431,16 @@ class FleetopsAdmin(Engine, http.Controller):
                  'cells': [r['label'], r['fills'], number(r['litres']), money(r['amount']), money(r['per_km']) if r['per_km'] else '–', r['use'] or '–',
                            '%.10g' % r['normal'] if r['normal'] else '–', 'More than normal' if r['odd'] else 'Normal' if r['use'] else 'Not enough data']} for r in rows]}]}
 
+    def _own_topics(self):
+        """Help about the pages that are switched on."""
+        mine = {p['url'] for part in self._shell()['side'] for p in part} | {i['url'] for g in self._shell()['menu'] for i in g['items']}
+        return [t for t in OFFICE if t[2] in mine]
+
     @http.route('/fleet/admin/help', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def help(self, **kw):
         user = request.env.user
-        topics = OFFICE + (OWNER if has_role(user, 'owner') else []) if has_role(user, 'manager') else MARKETING
-        return self._denied(marketing=True) or self._render('fleetops.admin_help', {'topics': topics})
+        topics = OFFICE + (OWNER if has_role(user, 'owner') else []) if has_role(user, 'manager') else self._own_topics() if has_role(user, 'custom') else MARKETING
+        return self._denied(marketing=True, needs=True) or self._render('fleetops.admin_help', {'topics': topics})
 
     # ---------------- settings ----------------
     def _setting(self, page):
@@ -477,16 +535,16 @@ class FleetopsAdmin(Engine, http.Controller):
     # ---------------- all other screens ----------------
     @http.route('/fleet/admin/<string:key>', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def section_list(self, key, **query):
-        return self._denied(marketing=True) or self._serve_list(key, query)
+        return self._denied(marketing=True, needs=True) or self._serve_list(key, query)
 
     @http.route('/fleet/admin/<string:key>/new', type='http', auth='user', website=True, methods=['GET', 'POST'], csrf=True, sitemap=False)
     def section_new(self, key, **post):
-        return self._denied(marketing=True) or self._serve_new(key, post)
+        return self._denied(marketing=True, needs=True) or self._serve_new(key, post)
 
     @http.route('/fleet/admin/<string:key>/<int:rec_id>', type='http', auth='user', website=True, methods=['GET', 'POST'], csrf=True, sitemap=False)
     def section_record(self, key, rec_id, **post):
-        return self._denied(marketing=True) or self._serve_record(key, rec_id, post)
+        return self._denied(marketing=True, needs=True) or self._serve_record(key, rec_id, post)
 
     @http.route('/fleet/admin/<string:key>/<int:rec_id>/do/<string:action>', type='http', auth='user', website=True, methods=['POST'], csrf=True)
     def section_do(self, key, rec_id, action, **post):
-        return self._denied(marketing=True) or self._serve_do(key, rec_id, action, post)
+        return self._denied(marketing=True, needs=True) or self._serve_do(key, rec_id, action, post)

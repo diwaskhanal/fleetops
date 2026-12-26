@@ -15,8 +15,9 @@ class FleetopsDriver(models.Model):
     vehicle_ids = fields.One2many('fleetops.vehicle', 'driver_id', string='Assigned Vehicles')
     booking_count = fields.Integer(copy=False)  # see fleetops.shipment._lock_for_booking
     shipment_ids = fields.One2many('fleetops.shipment', 'driver_id', string='Shipments')
-    shipment_count = fields.Integer(compute='_compute_shipment_count')
+    shipment_count = fields.Integer(compute_sudo=True, compute='_compute_shipment_count')
     is_available = fields.Boolean(
+        compute_sudo=True,
         string='Available', compute='_compute_is_available', store=True,
         help="False if this driver currently has a confirmed or in-transit shipment.")
     can_drive_truck = fields.Boolean(string='Truck', default=True)

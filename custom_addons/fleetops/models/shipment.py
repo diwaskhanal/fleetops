@@ -4,7 +4,7 @@ from odoo import models, fields, api
 from odoo.exceptions import ValidationError, UserError
 from odoo.tools import format_datetime
 
-MANAGER = 'fleetops.group_fleetops_manager'   # prices and payments are not shown to drivers
+MANAGER = 'fleetops.group_fleetops_manager,fleetops.group_can_trips'   # prices and payments are not shown to drivers
 
 CANCEL_REASONS = [
     ('customer_cancelled', 'Customer cancelled the booking'),
@@ -100,7 +100,7 @@ class FleetopsShipment(models.Model):
     ], default='draft', tracking=True, group_expand='_group_expand_status')
 
     def _compute_is_manager(self):
-        is_mgr = self.env.user.has_group('fleetops.group_fleetops_manager')
+        is_mgr = self.env.user._fleetops_can('trips_edit')
         for rec in self:
             rec.is_manager = is_mgr
 
@@ -420,7 +420,7 @@ class FleetopsShipment(models.Model):
     def write(self, vals):
         if not self.env.su:
             self._check_lock_rules(vals)
-        if not self.env.su and not self.env.user.has_group('fleetops.group_fleetops_manager'):
+        if not self.env.su and not self.env.user._fleetops_can('trips_edit'):
             allowed_fields = {'status', 'pod_photo', 'pod_photo_filename', 'pod_received_by'}
             disallowed = set(vals.keys()) - allowed_fields
             if disallowed:

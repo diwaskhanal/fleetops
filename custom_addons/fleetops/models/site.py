@@ -56,6 +56,10 @@ class Website(models.Model):
             for url, old, new in (('/fleet/my', 'Dashboard', 'My deliveries'), ('/fleet/driver', 'Driver Dashboard', 'My trips'),
                                   ('/fleet/admin', 'Admin', 'Fleet pages'), ('/fleet/platform', 'Platform', 'Platform pages')):
                 self.env['website.menu'].sudo().search([('url', '=', url), ('name', '=', old)]).write({'name': new})
+        if not param.get_param('fleetops.rupee_first'):
+            # In Nepal people write Rs 500, but Odoo starts with 500 Rs. Once, so that a later choice of the owner stays.
+            param.set_param('fleetops.rupee_first', '1')
+            self.env.ref('base.NPR').sudo().position = 'before'
         if param.get_param('fleetops.site_ready'):
             return
         param.set_param('fleetops.site_ready', '1')
@@ -97,6 +101,8 @@ class ResUsers(models.Model):
             links.append(('My trips', '/fleet/driver', 'fa-truck', 'Your next trip and stops.', ()))
         elif role == 'marketing':
             links.append(('Marketing pages', '/fleet/admin', 'fa-users', 'Customers, ratings and results.', ()))
+        elif self._fleetops_kind() == 'custom':
+            links.append(('Office pages', '/fleet/admin', 'fa-truck', 'Everything your role opens.', ()))
         elif role in ('manager', 'owner'):
             links.append(('Fleet pages', '/fleet/admin', 'fa-truck', 'Shipments, vehicles and people.', ()))
         elif role == 'platform' or self.has_group('fleetops.group_fleetops_platform'):
@@ -117,7 +123,7 @@ class ResUsers(models.Model):
         here, role = request.httprequest.path.rstrip('/') or '/', self._get_fleetops_role()
         account = [l for l in self._fleetops_account_links() if l['on'] and l['url'] not in ('/my', '/fleet/my', '/fleet/driver')]
         tab = next((l['url'] for l in account if here in l['on']), None)
-        if role in ('owner', 'manager', 'marketing'):
+        if self._fleetops_kind() in ('owner', 'manager', 'marketing', 'custom'):
             frame = FleetopsAdmin()._shell()
         elif self.has_group('fleetops.group_fleetops_platform'):
             frame = FleetopsPlatform()._shell()

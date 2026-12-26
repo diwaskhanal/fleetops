@@ -3,7 +3,7 @@ from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-STAFF = ('owner', 'manager', 'marketing', 'driver')
+STAFF = ('owner', 'manager', 'marketing', 'driver', 'custom')
 OFFICE = ('owner', 'manager')
 # The rooms every company has, and who is in them. Nobody else can see what is written there.
 ROOMS = [('everyone', 'Everyone', STAFF), ('drivers', 'Drivers', ('driver',)), ('managers', 'Managers', OFFICE), ('marketing', 'Marketing', ('marketing',))]
@@ -37,7 +37,7 @@ class FleetopsChat(models.Model):
     @api.model
     def _domain_for(self, user):
         """The conversations of this person, and only those."""
-        role = user._get_fleetops_role()
+        role = user._fleetops_kind()
         if role == 'customer':
             return [('kind', '=', 'customer'), ('customer_id.user_id', '=', user.id)]
         if role not in STAFF:
@@ -50,7 +50,7 @@ class FleetopsChat(models.Model):
 
     @api.model
     def _mine(self, user):
-        role = user._get_fleetops_role()
+        role = user._fleetops_kind()
         if role in STAFF:
             self._make_rooms(user.company_id)
         elif role == 'customer':
@@ -63,7 +63,7 @@ class FleetopsChat(models.Model):
     def _open(self, user, chat_id):
         """One conversation, or nothing when it is not theirs."""
         found = self.sudo().search(self._domain_for(user) + [('id', '=', chat_id)])
-        role = user._get_fleetops_role()
+        role = user._fleetops_kind()
         if not found and role in OFFICE:   # the office may start a conversation with a customer
             found = self.sudo().search([('id', '=', chat_id), ('kind', '=', 'customer'), ('company_id', '=', user.company_id.id)])
         return found
@@ -87,10 +87,10 @@ class FleetopsChat(models.Model):
     @api.model
     def _colleagues(self, user):
         """Everybody this person can write to."""
-        if user._get_fleetops_role() not in STAFF:
+        if user._fleetops_kind() not in STAFF:
             return self.env['res.users']
         people = self.env['res.users'].sudo().search([('share', '=', False), ('company_id', '=', user.company_id.id), ('id', '!=', user.id)], order='name')
-        return people.filtered(lambda u: u._get_fleetops_role() in STAFF)
+        return people.filtered(lambda u: u._fleetops_kind() in STAFF)
 
     @api.model
     def _start(self, user, people, name=''):
@@ -115,7 +115,7 @@ class FleetopsChat(models.Model):
             return chat.user_ids
         staff = self.env['res.users'].sudo().search([('share', '=', False), ('company_id', '=', chat.company_id.id)], order='name')
         roles = ROOM_ROLES[chat.room] if chat.kind == 'room' else OFFICE
-        return staff.filtered(lambda u: u._get_fleetops_role() in roles) | chat.customer_id.user_id
+        return staff.filtered(lambda u: u._fleetops_kind() in roles) | chat.customer_id.user_id
 
     # ---------------- names ----------------
     def _title(self, user):

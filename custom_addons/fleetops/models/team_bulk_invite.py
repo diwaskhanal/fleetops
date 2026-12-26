@@ -48,6 +48,7 @@ class FleetopsTeamBulkInvite(models.TransientModel):
         Users = self.env['res.users'].sudo()
         Invitation = self.env['fleetops.team.invitation']
 
+        own = {r.name.lower(): 'role_%d' % r.id for r in self.env['fleetops.role'].search([('company_id', '=', company.id)])}
         for row in reader:
             name = (row.get('name') or '').strip()
             email = (row.get('email') or '').strip()
@@ -62,7 +63,8 @@ class FleetopsTeamBulkInvite(models.TransientModel):
                 }))
                 continue
 
-            if role not in self.VALID_ROLES:
+            role = own.get(role, role)
+            if role not in self.VALID_ROLES and role not in own.values():
                 role = 'driver'
 
             if Users.with_context(active_test=False).search([('login', '=', email)]):

@@ -110,10 +110,19 @@ for van in env['fleetops.vehicle'].search([('name', '=', 'Force Traveller')]):
 # ---- one click to sign in ----
 source = open('/mnt/demo/seed_demo.py').read()
 word = source.split("PASSWORD = '", 1)[1].split("'", 1)[0]
+company = env['res.users'].search([('login', '=', 'owner@himal.test')]).company_id
+if not env['fleetops.role'].search_count([('company_id', '=', company.id)]):
+    role = env['fleetops.role'].create({'name': 'Engineer', 'note': 'Looks after the vehicles', 'company_id': company.id,
+                                        'can_vehicles_edit': True, 'can_road': True, 'can_live': True, 'can_tasks': True})
+    engineer = env['res.users'].with_context(no_reset_password=True).create({
+        'name': 'Himal Engineer', 'login': 'engineer@himal.test', 'email': 'engineer@himal.test', 'password': word, 'tz': 'Asia/Kathmandu',
+        'company_id': company.id, 'company_ids': [(6, 0, company.ids)], 'group_ids': [(6, 0, [env.ref('fleetops.group_fleetops_custom').id])]})
+    engineer._fleetops_take_role(role)
 env['ir.config_parameter'].sudo().set_param('fleetops.demo_accounts', json.dumps([
     {'login': login, 'label': label, 'text': text, 'word': word} for login, label, text in (
         ('owner@himal.test', 'Owner', 'Sees everything'), ('manager@himal.test', 'Manager', 'Runs the daily work'),
-        ('marketing@himal.test', 'Marketing', 'Customers and ratings'), ('driver@himal.test', 'Driver', 'Own trips, on a phone'),
+        ('marketing@himal.test', 'Marketing', 'Customers and ratings'), ('engineer@himal.test', 'Engineer', 'A role the owner made'),
+        ('driver@himal.test', 'Driver', 'Own trips, on a phone'),
         ('customer@himal.test', 'Customer', 'Books and follows deliveries'), ('platform@demo.test', 'Fleet Ops team', 'Runs the service'))]))
 env.cr.commit()
 env.registry.signal_changes()

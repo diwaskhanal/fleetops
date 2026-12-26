@@ -1,0 +1,9 @@
+{
+  "name": "Fleet Ops demo",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "postStartCommand": "bash demo/start.sh",
+  "forwardPorts": [8090],
+  "portsAttributes": { "8090": { "label": "Fleet Ops demo", "onAutoForward": "openBrowser" } }
+}

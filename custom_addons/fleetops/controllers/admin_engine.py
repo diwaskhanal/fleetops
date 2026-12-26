@@ -33,9 +33,10 @@ NUMBERS = ('integer', 'float', 'monetary')
 class Act:
     """A button on a record. `run(rec, answers)` may return a text, an address, or an Odoo action."""
 
-    def __init__(self, key, label, run, when=None, style='outline-secondary', confirm=None, ask=None, role=None):
+    def __init__(self, key, label, run, when=None, style='outline-secondary', confirm=None, ask=None, role=None, switch=None):
         self.key, self.label, self.run, self.when = key, label, run, when
         self.style, self.confirm, self.ask, self.role = style, confirm, ask, role
+        self.switch = switch   # for own roles, when it is another one than that of the section
 
 
 class Rows:
@@ -107,12 +108,19 @@ class Section:
         self.above = kw.pop('above', None)         # template between the heading and the list, first tab only
         self.above_values = kw.pop('above_values', None)
         self.steps = kw.pop('steps', None)         # (rec) -> (names with icons, where we are)
+        self.needs = ()                            # switches of an own role that open it, see SWITCH_OF in admin_sections
+        self.change = ''                           # the switch that is needed for its buttons
         self.board = kw.pop('board', None)         # Board, the same records in columns
         assert not kw, kw
 
 
 def has_role(user, role):
     return user.has_group('fleetops.group_fleetops_' + role)
+
+
+def can(user, switch):
+    """Is this switched on for somebody with a role that the owner made?"""
+    return user.has_group('fleetops.group_can_' + switch)
 
 
 def words_domain(names, text):
@@ -270,7 +278,26 @@ class Engine:
 
     def _for_me(self, section):
         user = request.env.user
-        return has_role(user, section.role) or any(has_role(user, role) for role in section.also)
+        return has_role(user, section.role) or any(has_role(user, role) for role in section.also) or any(can(user, s) for s in section.needs)
+
+    def _search_in(self, section):
+        """The search leaves out words of records that this person may not read."""
+        Model = self._model(section)
+        return [n for n in section.search if '.' not in n or request.env[Model._fields[n.split('.')[0]].comodel_name].has_access('read')]
+
+    def _may_act(self, section, act=None):
+        """Buttons need their owner role or, for own roles, the right switch."""
+        user = request.env.user
+        if act and act.role:
+            return has_role(user, act.role)
+        if not has_role(user, 'custom'):
+            return True
+        switch = act and act.switch or section.change
+        return bool(switch) and can(user, switch)
+
+    def _count(self, section):
+        """What waits here, for people who can answer it."""
+        return section.count(request.env) if section.count and self._may_act(section) else 0
 
     def _model(self, section):
         return request.env[section.model].with_context(**section.context)
@@ -294,6 +321,11 @@ class Engine:
         note = request.session.pop('fleet_note', None)
         return request.render(template, dict(self._shell(), note=note, **(values or {})))
 
+    def _opens(self, key, change=False):
+        """For links between screens: can this person open that one, or change something there?"""
+        section = self.sections.get(key)
+        return bool(section and self._for_me(section) and (not change or self._may_act(section)))
+
     def _shell(self):
         user = request.env.user
         menu = []
@@ -305,7 +337,7 @@ class Engine:
                 menu.append({'title': section.menu, 'items': [], 'icon': section.icon, 'url': '%s/%s' % (self.area, section.key)})
             menu[-1]['items'].append({'key': section.key, 'label': section.label, 'icon': section.icon,
                                       'url': '%s/%s' % (self.area, section.key),
-                                      'count': section.count(request.env) if section.count else 0})
+                                      'count': self._count(section)})
         self._more_items(menu)
         for group in menu:
             group['active'] = any(here == i['url'] or here.startswith(i['url'] + '/') for i in group['items'])
@@ -318,7 +350,7 @@ class Engine:
         end = [link(*p) for p in pages['end']]
         side = [[link(*p) for p in pages['top']], [g for g in groups if g['label'] != 'Settings'], end[:1] + [g for g in groups if g['label'] == 'Settings'] + end[1:]]
         beside = next((g['items'] for g in menu if len(g['items']) > 1 and here in [i['url'] for i in g['items']]), [])
-        return {'beside': beside, 'side': side, 'picture': picture, 'waiting': waiting, 'area': self.area, 'menu': menu, 'here': here, 'user_role': user._get_fleetops_role(),
+        return {'opens': self._opens, 'beside': beside, 'side': side, 'picture': picture, 'waiting': waiting, 'area': self.area, 'menu': menu, 'here': here, 'user_role': user._get_fleetops_role(),
                 'show': show, 'area_name': self._area_name()}
 
     def _area_name(self):
@@ -333,11 +365,11 @@ class Engine:
 
     def _waiting(self):
         """How many things wait for an answer, the same number as in the menu."""
-        return sum(s.count(request.env) for s in self.sections.values() if s.count and s.menu and self._for_me(s))
+        return sum(self._count(s) for s in self.sections.values() if s.count and s.menu and self._for_me(s))
 
     def _waiting_rows(self):
         """The same for the bell, one line for each part."""
-        counts = [(s, s.count(request.env)) for s in self.sections.values() if s.count and s.menu and self._for_me(s)]
+        counts = [(s, self._count(s)) for s in self.sections.values() if s.count and s.menu and self._for_me(s)]
         return [{'url': '%s/%s' % (self.area, s.key), 'icon': s.icon, 'text': s.label, 'note': '%d waiting' % n} for s, n in counts if n]
 
     def _search(self, text, limit):
@@ -346,7 +378,7 @@ class Engine:
         for section in self.sections.values():
             if not section.menu or not self._for_me(section):
                 continue
-            found = self._model(section).search(section.domain(request.env) + words_domain(section.search, text), order=section.order, limit=limit)
+            found = self._model(section).search(section.domain(request.env) + words_domain(self._search_in(section), text), order=section.order, limit=limit)
             cards = section.cards(found) if section.cards else [{'rec': r, 'title': r.display_name, 'sub': next((r[n].display_name for n in ('customer_id', 'vehicle_id', 'shipment_id') if n in r._fields and r[n]), '')} for r in found]
             groups.append({'name': section.label, 'rows': [{'url': self._address(section, c['rec']), 'pic': c.get('pic'), 'icon': '' if c.get('pic') else section.icon,
                                                            'title': c['title'], 'sub': c.get('sub') or ''} for c in cards]})
@@ -364,7 +396,8 @@ class Engine:
         words = (q or '').strip()[:80]
         found = list(base)
         if words:
-            found += ['|'] * (len(section.search) - 1) + [(name, 'ilike', words) for name in section.search]
+            names = self._search_in(section)
+            found += ['|'] * (len(names) - 1) + [(name, 'ilike', words) for name in names]
         kind = next((f for f in section.filters if f[0] == kw.get('kind')), None)
         if kind:
             found += kind[2]
@@ -587,6 +620,7 @@ class Engine:
         values = {
             'section': section, 'rec': rec, 'groups': groups, 'tables': tables, 'error': error, 'can_save': can_save,
             'title': self._title(section, rec), 'base': '%s/%s' % (self.area, section.key), 'address': self._address(section, rec), 'actions': self._actions(section, rec),
+            'can_note': self._may(section, rec if rec.id else None, 'write' if rec.id else 'create'),
             'can_delete': bool(rec.id and section.delete and section.delete(rec) and self._may(section, rec, 'unlink')),
             'steps': section.steps(rec) if section.steps and rec.id else None, 'badge': self._badge(section, rec), 'history': self._history(section, rec), 'today': fields.Date.context_today(rec)}
         if section.values:
@@ -616,7 +650,7 @@ class Engine:
             return []
         found = []
         for act in section.actions:
-            if (act.role and not has_role(request.env.user, act.role)) or (act.when and not act.when(rec)):
+            if not self._may_act(section, act) or (act.when and not act.when(rec)):
                 continue
             found.append({'uid': '%s_%d_%s' % (section.key, rec.id, act.key), 'key': act.key, 'label': act.label, 'style': act.style, 'confirm': act.confirm,
                           'ask': act.ask(rec) if act.ask else None})
@@ -777,7 +811,7 @@ class Engine:
 
     def _do(self, section, rec, key, post):
         act = next((a for a in section.actions if a.key == key), None)
-        if not act or (act.role and not has_role(request.env.user, act.role)):
+        if not act or not self._may_act(section, act):
             raise NotFound()
         back = self._address(section, rec)
         if act.when and not act.when(rec):
@@ -865,7 +899,7 @@ class Engine:
             _result, error = self._guard(rec.unlink)
             self._tell(error or 'Removed.', 'danger' if error else 'success')
             return request.redirect('%s/%s%s' % (self.area, section.key, '/%d' % rec_id if error else ''))
-        if action == 'note' and section.history:
+        if action == 'note' and section.history and self._may(section, rec, 'write'):
             text = (post.get('text') or '').strip()[:2000]
             if text:
                 _result, error = self._guard(lambda: rec.message_post(body=text, subtype_xmlid='mail.mt_note'))

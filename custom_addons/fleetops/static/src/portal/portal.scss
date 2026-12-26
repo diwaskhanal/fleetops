@@ -26,6 +26,12 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 .fo-stat .fo-stat-label { color: $fo-muted; font-size: 0.92rem; }
 .fo-stat .fo-stat-value { font-size: 1.7rem; font-weight: 700; color: $fo-ink; }
 @media (max-width: 576px) { .fo-stats { grid-template-columns: 1fr 1fr; gap: 10px; } .fo-stat { padding: 14px; .fo-stat-value { font-size: 1.25rem; } } }
+.fo-step { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; font-weight: 700; margin: 0 0 12px; color: $fo-ink;
+    span { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: $fo-primary; color: #fff; font-size: 0.92rem; } }
+.mb-3 > .fo-step, .mb-2 > .fo-step { margin-top: 4px; }
+.row + .fo-step, .mb-3 + .fo-step { margin-top: 28px; }
+.fo-wish { display: flex; gap: 12px; align-items: flex-start; border: 1px solid $fo-line; border-radius: 12px; padding: 12px 14px; cursor: pointer;
+    .form-check-input { flex: none; margin-top: 3px; } strong, small { display: block; } small { color: $fo-muted; } }
 .fo-section-title { font-size: 1.1rem; font-weight: 700; margin: 1.8rem 0 0.9rem; color: $fo-ink; }
 
 .fo-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

@@ -108,24 +108,26 @@
                     <ul class="mb-0 mt-1"><li t-foreach="errors" t-as="e"><t t-esc="e"/></li></ul>
                 </div>
 
-                <form action="/fleet/my/requests/quote" method="post" id="booking_form" class="fo-card" t-att-data-config="config_json"><input type="hidden" name="tz_offset" id="f_tz" value="0"/>
+                <form action="/fleet/my/requests/quote" method="post" id="booking_form" class="fo-card" t-att-data-config="config_json">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
 
-                    <!-- DATES -->
+                    <!-- DATES: first, because they decide which vehicles can be chosen -->
+                    <h2 class="fo-step"><span>1</span> When do you need it?</h2>
                     <div class="row g-2 mb-3">
                         <div class="col">
-                            <label class="fw-semibold">From</label>
+                            <label class="fw-semibold" for="f_start">From</label>
                             <input type="datetime-local" name="scheduled_start" id="f_start" class="form-control" required="required"/>
                         </div>
                         <div class="col">
-                            <label class="fw-semibold">Until</label>
+                            <label class="fw-semibold" for="f_end">Until</label>
                             <input type="datetime-local" name="expected_delivery" id="f_end" class="form-control" required="required"/>
                         </div>
                     </div>
 
                     <!-- VEHICLE TYPE -->
+                    <h2 class="fo-step"><span>2</span> Which vehicle?</h2>
                     <div class="mb-2">
-                        <label class="fw-semibold">Vehicle type</label>
+                        <label class="fw-semibold" for="f_vt">Vehicle type</label>
                         <select name="vehicle_type" id="f_vt" class="form-select" required="required">
                             <t t-foreach="capacity.items()" t-as="item">
                                 <option t-att-value="item[0]"
@@ -143,14 +145,15 @@
 
                     <!-- PREFERRED VEHICLE (dynamic) -->
                     <div class="mb-3">
-                        <label class="fw-semibold">Preferred vehicle <span class="text-muted fw-normal small">(optional)</span></label>
+                        <label class="fw-semibold" for="f_pref">Preferred vehicle <span class="text-muted fw-normal small">(optional)</span></label>
                         <select name="preferred_vehicle_id" id="f_pref" class="form-select">
                             <option value="">No preference, let the manager assign one</option>
                         </select>
-                        <div id="pref_hint" class="form-text">Set dates and vehicle type to see which vehicles are free for your window.</div>
+                        <div id="pref_hint" class="form-text">Choose the times first. Then you see which vehicles are free.</div>
                     </div>
 
                     <!-- STOPS -->
+                    <h2 class="fo-step"><span>3</span> From where to where?</h2>
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="fw-semibold mb-0">Pickups and drop-offs</label>
@@ -169,8 +172,11 @@
 
                     <!-- NOTES -->
                     <div class="mb-4">
-                        <label class="fw-semibold">Notes <span class="text-muted fw-normal small">(optional)</span></label>
-                        <textarea name="notes" class="form-control" rows="2"></textarea>
+                        <h2 class="fo-step"><span>4</span> Anything we should know?</h2>
+                        <label t-if="last_trip" class="fo-wish mb-3"><input type="checkbox" class="form-check-input" name="same_driver" value="1"/>
+                            <span><strong>I would like the same driver as last time</strong><small>Your delivery of <t t-esc="last_trip.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM'}"/><t t-if="last_trip.origin_id and last_trip.destination_id">, <t t-esc="last_trip.origin_id.name"/> to <t t-esc="last_trip.destination_id.name"/></t>. We do our best, but cannot promise it.</small></span></label>
+                        <label class="fw-semibold" for="f_notes">Message to us <span class="text-muted fw-normal small">(optional)</span></label>
+                        <textarea name="notes" id="f_notes" class="form-control" rows="2" maxlength="2000" placeholder="For example: please call before you arrive"></textarea>
                     </div>
 
                     <!-- LIVE COST CARD -->
@@ -236,7 +242,8 @@
                         <dt>Book until</dt><dd><t t-esc="end_txt"/></dd>
                         <dt>Distance</dt><dd><t t-esc="distance_km"/> km</dd>
                         <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(weight or 0), 2)"/> kg</dd>
-                        <dt t-if="notes">Notes</dt><dd t-if="notes"><t t-esc="notes"/></dd>
+                        <dt t-if="same_driver">Driver</dt><dd t-if="same_driver">The same as last time, if possible</dd>
+                        <dt t-if="notes">Message</dt><dd t-if="notes"><t t-esc="notes"/></dd>
                     </dl>
                 </div>
                 <div class="fo-card mb-4">
@@ -403,7 +410,8 @@
                                 <dt>Distance</dt><dd><t t-esc="req.distance_km"/> km</dd>
                                 <dt>Book from</dt><dd><t t-esc="req.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                                 <dt>Book until</dt><dd><t t-esc="req.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
-                                <dt t-if="req.notes">Notes</dt><dd t-if="req.notes"><t t-esc="req.notes"/></dd>
+                                <dt t-if="req.wished_driver_id">Driver</dt><dd t-if="req.wished_driver_id">You asked for the same driver as last time</dd>
+                                <dt t-if="req.notes">Message</dt><dd t-if="req.notes"><t t-esc="req.notes"/></dd>
                             </dl>
                         </div>
                     </div>

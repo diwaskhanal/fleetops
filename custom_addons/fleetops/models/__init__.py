@@ -8,6 +8,7 @@ from . import vehicle
 from . import shipment
 from . import location
 from . import res_users
+from . import role
 from . import team_bulk_invite
 from . import maintenance
 from . import shipment_request

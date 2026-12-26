@@ -5,6 +5,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 from odoo.tools import format_date, format_datetime
 
+from ..models.chat import STAFF
 from .admin_engine import picture, user_zone
 
 SHOWN = 60
@@ -16,8 +17,8 @@ class FleetopsChatPages(http.Controller):
     def _chats(self):
         """The model as the system. Every method that is used here checks the person first."""
         user = request.env.user
-        role = user._get_fleetops_role()
-        known = role in ('owner', 'manager', 'marketing', 'driver') or (
+        role = user._fleetops_kind()
+        known = role in STAFF or (
             role == 'customer' and request.env['fleetops.customer'].sudo().search_count([('user_id', '=', user.id)], limit=1))
         if not known:
             raise NotFound()

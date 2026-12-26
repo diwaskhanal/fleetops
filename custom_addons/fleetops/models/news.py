@@ -99,7 +99,7 @@ class FleetopsNews(models.Model):
     def _check_audience(self):
         """Marketing writes to customers. What the team hears comes from managers and owners."""
         user = self.env.user
-        if self.env.su or user.has_group('fleetops.group_fleetops_manager'):
+        if self.env.su or user._fleetops_can('news'):
             return
         if any(rec.audience not in CUSTOMERS for rec in self):
             raise ValidationError("You can write to customers only.")

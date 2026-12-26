@@ -120,3 +120,18 @@ class TestSearch(AdminCase):
         self.assertNotIn('Alpha Truck', self._find('Alpha'))
         self.assertEqual(self.url_open('/fleet/bell').status_code, 200)
         self.assertEqual(self.url_open('/fleet/bell/count').json()['total'], 0)
+
+    def test_live_map_has_a_search(self):
+        self._login(self.a, 'manager')
+        self.assertIn('data-foa-live-find', self.url_open('/fleet/admin/map').text)
+
+
+@tagged('post_install', '-at_install')
+class TestRupee(AdminCase):
+
+    def test_rupee_comes_first(self):
+        rupee = self.env.ref('base.NPR')
+        self.assertTrue(rupee.format(1500).startswith(rupee.symbol))
+        rupee.position = 'after'
+        self.env['website']._fleetops_setup_site()
+        self.assertEqual(rupee.position, 'after', 'a later choice stays')

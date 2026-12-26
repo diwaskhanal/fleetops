@@ -314,7 +314,9 @@ a.foa-tile:hover { border-color: #b9add8; color: inherit; }
 .foa-map { height: 340px; border-radius: 12px; overflow: hidden; }
 .foa-map-big { height: #{"min(74vh, 780px)"}; }
 .foa-live { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; }
-.foa-live-list { margin: 0; max-height: #{"min(74vh, 780px)"}; overflow-y: auto; p { padding: 16px; margin: 0; } }
+.foa-live-side { margin: 0; display: flex; flex-direction: column; height: #{"min(74vh, 780px)"}; overflow: hidden; }
+.foa-live-find { padding: 12px 14px 10px; border-bottom: 1px solid $foa-line; small { display: block; margin-top: 6px; color: $foa-muted; } }
+.foa-live-list { flex: 1; overflow-y: auto; p { padding: 16px; margin: 0; } }
 .foa-live-one { border-bottom: 1px solid $foa-line; button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 14px; transition: background-color 0.15s; .foa-card-text { flex: 1; } &:hover { background: $foa-tint; } } .btn { margin: 0 14px 14px; } }
 .foa-chosen { background: $foa-tint; }
 .foa-live-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0; padding: 2px 14px 14px; font-size: 0.91rem; dt { font-weight: 400; color: $foa-muted; } dd { margin: 0; color: $foa-ink; font-weight: 600; } }
@@ -331,7 +333,7 @@ a.foa-tile:hover { border-color: #b9add8; color: inherit; }
     .foa-main { padding: 20px 16px 60px; }
     .foa-head h1 { font-size: 1.5rem; }
     .foa-live { grid-template-columns: 1fr; }
-    .foa-live-list { max-height: none; }
+    .foa-live-side { height: auto; max-height: 70vh; }
     .foa-map-big { height: 56vh; }
     .foa-search, .foa-search:has(select) { width: 100%; }
     .foa-table { @include foa-cards; }
@@ -361,3 +363,14 @@ a.foa-tile:hover { border-color: #b9add8; color: inherit; }
     .foa-panel, .foa-tile { break-inside: avoid; box-shadow: none; }
     .foa-tile-main { background: #fff; b, span, small { color: $foa-ink; } }
 }
+
+/* Switches on the page of a role, and the start page of such a role */
+.foa-switch { display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; margin: 0;
+    input { appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 13px; background: #8f8aa3; cursor: pointer; transition: background-color 0.15s;
+        &::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+        &:checked { background: $foa-primary; &::after { transform: translateX(18px); } }
+        &:focus-visible { outline: 3px solid $foa-primary; outline-offset: 2px; } } }
+.foa-own-title { font-size: 1.1rem; margin: 8px 0 12px; }
+.foa-own-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px;
+    a { display: flex; align-items: center; gap: 14px; margin: 0; padding: 18px; text-decoration: none; color: $foa-ink; &:hover { background: $foa-tint; } i { font-size: 1.4rem; color: $foa-primary; width: 28px; text-align: center; } }
+    strong, small { display: block; } small { color: $foa-muted; } }

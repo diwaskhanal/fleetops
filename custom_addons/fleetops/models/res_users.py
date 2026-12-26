@@ -22,13 +22,7 @@ OWNER_WRITEABLE = {'active', 'fleetops_role'}
 class ResUsers(models.Model):
     _inherit = 'res.users'
 
-    fleetops_role = fields.Selection([
-        ('driver', 'Driver'),
-        ('marketing', 'Marketing'),
-        ('manager', 'Fleet Manager'),
-        ('owner', 'Company Owner'),
-        ('customer', 'Customer'),
-    ], string='Fleet Ops Role', compute='_compute_fleetops_role',
+    fleetops_role = fields.Selection(lambda self: self._fleetops_role_choices() + [('customer', 'Customer')], string='Fleet Ops Role', compute='_compute_fleetops_role',
         inverse='_inverse_fleetops_role', search='_search_fleetops_role', store=False)
     fleetops_terms_accepted_at = fields.Datetime(string='Accepted terms and privacy notice', readonly=True, copy=False)
 
@@ -104,11 +98,16 @@ class ResUsers(models.Model):
         for role in ('owner', 'manager', 'marketing', 'driver'):
             if self.env.ref(ROLE_GROUPS[role]) in groups:
                 return role
+        own = self.sudo().fleetops_role_id
+        if own:
+            return 'role_%d' % own.id
         return 'customer' if self.share else False
 
     def _compute_fleetops_role(self):
+        known = dict(self._fields['fleetops_role']._description_selection(self.env))
         for u in self:
-            u.fleetops_role = u._get_fleetops_role()
+            role = u._get_fleetops_role()
+            u.fleetops_role = role if role in known else False
 
     def _search_fleetops_role(self, operator, value):
         if operator not in ('=', '!=', 'in', 'not in'):
@@ -129,11 +128,15 @@ class ResUsers(models.Model):
                     continue
                 raise UserError("Customers can't be given a staff role. Staff accounts are created with Invite Member.")
             if role == 'customer':
-                raise UserError("Customer is not a staff role. Pick Driver, Marketing, Fleet Manager or Company Owner.")
+                raise UserError("Customer is not a staff role. Pick another one.")
+            own = self._fleetops_role_from(role)
+            if role and role not in groups and (not own or own.company_id != u.company_id):
+                raise UserError("This role does not exist in your company.")
             commands = [(3, g.id) for g in groups.values()]
-            if role:
+            if role in groups:
                 commands.append((4, groups[role].id))
             u.sudo().write({'group_ids': commands})
+            u._fleetops_take_role(own)
 
     # ---------------- who may change whom ----------------
     def _fleetops_check_user_write(self, vals):

@@ -2,6 +2,7 @@ import json
 import re
 from datetime import datetime, timedelta
 
+from odoo.exceptions import ValidationError
 from odoo.tests import HttpCase, tagged
 from odoo.tools import mute_logger
 
@@ -59,7 +60,7 @@ class TestPages(HttpCase, FleetopsCommon):
         stops = [{'kind': 'pickup', 'location_id': self.loc_a.id, 'weight': 100, 'boxes': 2, 'leg_km': '', 'note': '', 'from_no': ''},
                  {'kind': 'dropoff', 'location_id': self.loc_b.id, 'weight': 100, 'boxes': 2, 'leg_km': 1, 'note': '<b>gate</b>', 'from_no': 1}]
         data = {'scheduled_start': start.strftime(fmt), 'expected_delivery': (start + timedelta(days=2)).strftime(fmt), 'vehicle_type': 'truck',
-                'stops_json': json.dumps(stops), 'origin_id': self.loc_a.id, 'destination_id': self.loc_b.id, 'weight': 100, 'distance_km': 1, 'tz_offset': 0,
+                'stops_json': json.dumps(stops), 'origin_id': self.loc_a.id, 'destination_id': self.loc_b.id, 'weight': 100, 'distance_km': 1,
                 'notes': '<script>alert(1)</script>', 'csrf_token': self._token('/fleet/my/requests/new')}
         data.update(changes)
         return data
@@ -93,6 +94,61 @@ class TestPages(HttpCase, FleetopsCommon):
         self.a.shipment.action_confirm()   # days 10 to 12
         self.assertEqual([v['name'] for v in free(20)], ['Alpha Truck'])
         self.assertEqual(free(11), [])
+
+    def test_a_booked_vehicle_cannot_be_chosen(self):
+        truck = self.a.vehicle
+        first = self._first_booking(truck)
+        self._login(self.a, 'customer')
+        data = self._booking(preferred_vehicle_id=truck.id)
+        times = 'vehicle_type=truck&scheduled_start=%s&expected_delivery=%s' % (data['scheduled_start'], data['expected_delivery'])
+        answer = self.url_open('/fleet/my/availability?' + times).json()
+        self.assertEqual((answer['vehicles'], answer['taken']), ([], [{'name': truck.name, 'why': 'already booked'}]), 'it waits for its answer, but the truck is asked for')
+        self.assertNotIn('Review your booking', self.url_open('/fleet/my/requests/quote', data=data).text)
+        self.url_open('/fleet/my/requests/confirm', data=data)
+        self.assertEqual(self.env['fleetops.shipment.request'].search([('customer_id', '=', self.a.customer.id)]), first, 'nothing was saved')
+        with self.assertRaises(ValidationError):
+            first.copy({'preferred_vehicle_id': truck.id})
+        first.action_reject()
+        self.assertEqual([v['id'] for v in self.url_open('/fleet/my/availability?' + times).json()['vehicles']], [truck.id])
+
+    def _first_booking(self, truck):
+        start = datetime.now() + timedelta(days=20)
+        return self.env['fleetops.shipment.request'].create({
+            'customer_id': self.a.customer.id, 'company_id': self.a.company.id, 'vehicle_type': 'truck', 'origin_id': self.loc_a.id, 'destination_id': self.loc_b.id,
+            'weight': 10, 'distance_km': 5, 'scheduled_start': start, 'expected_delivery': start + timedelta(days=2), 'preferred_vehicle_id': truck.id})
+
+    def test_office_form_knows_what_is_taken(self):
+        first = self._first_booking(self.a.vehicle)
+        self._login(self.a, 'manager')
+        self.assertIn('data-foa-booking', self.url_open('/fleet/admin/requests/new').text)
+        times = 'kind=truck&start=%s&end=%s' % tuple((datetime.now() + timedelta(days=d)).strftime('%Y-%m-%dT%H:%M') for d in (21, 22))
+        busy = self.url_open('/fleet/admin/shipments/free?booking=new&' + times).json()['busy']['preferred_vehicle_id']
+        self.assertEqual(busy[str(self.a.vehicle.id)], 'already booked')
+        busy = self.url_open('/fleet/admin/shipments/free?booking=%d&%s' % (first.id, times)).json()['busy']['preferred_vehicle_id']
+        self.assertNotIn(str(self.a.vehicle.id), busy, 'its own booking does not count')
+        self.assertFalse(self.url_open('/fleet/admin/shipments/free?booking=new&kind=truck').json()['known'])
+
+    def test_times_are_in_the_zone_of_the_person(self):
+        self.a.portal.tz = 'Asia/Kathmandu'
+        self._login(self.a, 'customer')
+        data = self._booking()
+        self.url_open('/fleet/my/requests/confirm', data=data)
+        req = self.env['fleetops.shipment.request'].search([('customer_id', '=', self.a.customer.id)])
+        typed = datetime.strptime(data['scheduled_start'], '%Y-%m-%dT%H:%M')
+        self.assertEqual(req.scheduled_start, typed - timedelta(hours=5, minutes=45))
+
+    def test_same_driver_as_last_time(self):
+        self._login(self.a, 'customer')
+        self.assertNotIn('name="same_driver"', self.url_open('/fleet/my/requests/new').text, 'nothing was delivered yet')
+        self.a.shipment.with_context(skip=1).sudo().write({'status': 'delivered'})
+        page = self.url_open('/fleet/my/requests/new').text
+        self.assertIn('name="same_driver"', page)
+        self.assertNotIn(self.a.driver.name, page, 'customers do not see names of drivers')
+        self.url_open('/fleet/my/requests/confirm', data=self._booking(same_driver='1'))
+        req = self.env['fleetops.shipment.request'].search([('customer_id', '=', self.a.customer.id)])
+        self.assertEqual(req.wished_driver_id, self.a.driver)
+        self._login(self.a, 'manager')
+        self.assertIn('Asks for %s' % self.a.driver.name, self.url_open('/fleet/admin/approvals').text)
 
     def test_foreign_place_cannot_be_booked(self):
         secret = self.env['fleetops.location'].create({'name': 'Beta depot', 'company_id': self.b.company.id})

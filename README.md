@@ -66,9 +66,9 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
 **Admin on the website**
 - `/fleet/admin`: overview, approvals, live map, shipments (with bookings and problems), vehicles (with service, checks and documents),
   people (drivers, loading crew, team), customers, money (invoices, payments, costs), reports and settings. Vehicles, drivers and crew have photos.
-- The live map shows where a vehicle goes: click it for its route, stops and arrival time.
+- The live map shows where a vehicle goes: search by vehicle, plate or driver, and click one for its route, stops and arrival time.
 - Shipments, bookings, service and announcements can be shown as a list or as a board with columns. Cards move by dragging, or with the menu on the card.
-- Task board (owners only): plans of the company, from "To do" to "Done".
+- Task board (owners only): plans of the company, from "To do" to "Done", with "On hold" and "Blocked".
 - `/fleet/platform`: companies, subscription invoices, plans and settings of the service.
 - Every page runs with the rights of the person who is signed in, so the access rules of the models decide, not the page.
 
@@ -88,6 +88,8 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
 
 **Booking and approval**
 - Customer portal booking with live price, preferred vehicle, and multi-stop routes (up to 10 stops).
+- The times come first. Vehicles that are booked, asked for by another waiting booking, or in the workshop at those times cannot be chosen, by customers or by staff.
+- Customers do not choose a driver, but can ask for the same one as last time. The manager sees the wish and decides.
 - Each drop-off is linked to the pickup its cargo came from; kg (and boxes when given) must balance per pickup.
 - Past dates blocked in the browser and on the server. Review page before anything is submitted.
 - Staff approve a request in a dialog; the customer's preferred vehicle is locked; only free, licensed drivers are offered.

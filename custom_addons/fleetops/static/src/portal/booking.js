@@ -39,17 +39,18 @@ class BookingForm {
         this.config = JSON.parse(form.dataset.config);
         this.places = this.config.locations;
         this.field = Object.fromEntries(
-            ["start", "end", "vt", "pref", "weight", "dist", "stops", "origin", "dest", "tz"].map((k) => [k, document.getElementById("f_" + k)])
+            ["start", "end", "vt", "pref", "weight", "dist", "stops", "origin", "dest"].map((k) => [k, document.getElementById("f_" + k)])
         );
         const prefill = this.config.prefill;
         for (const [key, value] of Object.entries(prefill)) {
             const input = form.elements[key];
-            if (input && value !== "") {
+            if (input?.type === "checkbox") {
+                input.checked = Boolean(value);
+            } else if (input && value !== "") {
                 input.value = value;
             }
         }
         this.wantedVehicle = prefill.preferred_vehicle_id || "";
-        this.field.tz.value = new Date().getTimezoneOffset();
         this.freeVehicles = null;
         try {
             this.stops = JSON.parse(prefill.stops_json || "[]");
@@ -136,21 +137,29 @@ class BookingForm {
         const { start, end, vt } = this.field;
         const hint = document.getElementById("pref_hint");
         clearTimeout(this.vehicleTimer);
-        if (!start.value || !end.value || new Date(start.value) >= new Date(end.value)) {
+        const known = Boolean(start.value && end.value);
+        const ready = known && new Date(start.value) < new Date(end.value);
+        end.setCustomValidity(known && !ready ? "This must be after the start." : "");
+        // The times decide what is free, so they come first
+        vt.disabled = this.field.pref.disabled = !ready;
+        if (!ready) {
             this.freeVehicles = null;
-            this.fillVehicles([]);
-            hint.textContent = "Set dates and vehicle type to see which vehicles are free.";
+            hint.textContent = known ? "\"Until\" must be after \"From\"." : "Choose the times first. Then you see which vehicles are free.";
             this.showFree();
             return;
         }
         this.vehicleTimer = setTimeout(async () => {
             const query = new URLSearchParams({ vehicle_type: vt.value, scheduled_start: start.value, expected_delivery: end.value });
             try {
+                const turn = (this.turn = (this.turn || 0) + 1);
                 const data = await (await fetch("/fleet/my/availability?" + query, { credentials: "same-origin" })).json();
+                if (turn !== this.turn) {
+                    return;
+                }
                 this.freeVehicles = data.vehicles || [];
-                this.fillVehicles(this.freeVehicles);
-                hint.textContent = this.freeVehicles.length
-                    ? "Only vehicles that are free on your dates are listed."
+                const lost = this.fillVehicles(this.freeVehicles, data.taken || []);
+                hint.textContent = lost ? `${lost} is not free at these times. Choose another one or other times.` : this.freeVehicles.length
+                    ? "Vehicles that are already booked at your times cannot be chosen."
                     : "No vehicle of this type is free on your dates. A manager will look at your request.";
                 this.showFree();
             } catch {
@@ -159,18 +168,25 @@ class BookingForm {
         }, 400);
     }
 
-    fillVehicles(vehicles) {
+    /** Fills the list. Gives back the name of the chosen vehicle when it is no longer free. */
+    fillVehicles(vehicles, taken) {
         const select = this.field.pref;
         const keep = select.value || this.wantedVehicle;
+        const before = select.value ? select.selectedOptions[0].dataset.name : "";
         select.length = 1;
         for (const v of vehicles) {
             const option = new Option(`${v.name} (up to ${v.capacity} kg)`, v.id);
+            option.dataset.name = v.name;
             option.selected = String(v.id) === String(keep);
             select.add(option);
         }
-        if (vehicles.length) {
-            this.wantedVehicle = "";
+        for (const v of taken) {
+            const option = new Option(`${v.name} (${v.why})`, "");
+            option.disabled = true;
+            select.add(option);
         }
+        this.wantedVehicle = "";
+        return select.value ? "" : taken.some((v) => v.name === before) ? before : "";
     }
 
     showFree() {

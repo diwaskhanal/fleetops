@@ -6,7 +6,7 @@ from .admin_engine import has_role
 OFFICE = [
     ('Plan a shipment', 'Open Shipments and choose New shipment. Pick the customer, the times and the stops. Leave vehicle and driver empty and the best free ones are chosen for you. A vehicle or driver that is busy at that time cannot be chosen. Save, then Confirm.', '/fleet/admin/shipments/new'),
     ('Approve a booking', 'Customers book online. They wait under Approvals with the best vehicle and driver already chosen. One click on Approve is enough, or choose others.', '/fleet/admin/approvals'),
-    ('See where everybody is', 'The live map shows vehicles that share their position. Click one to see where it is going, its stops and when it arrives.', '/fleet/admin/map'),
+    ('See where everybody is', 'The live map shows vehicles that share their position. Search for a vehicle, a plate or a driver, and click it to see where it is going, its stops and when it arrives.', '/fleet/admin/map'),
     ('Solve a delivery problem', 'When a driver cannot deliver, it shows up under Approvals. Choose what should happen and the driver sees it at once.', '/fleet/admin/issues'),
     ('Who loaded which boxes', 'Add your loading crew once, under People, with their photo and the place where they work. Drivers then tick who loaded and count the boxes. You see it on the shipment, and you get a reminder when a count is different.', '/fleet/admin/crew'),
     ('Say yes to costs', 'Drivers pay for fuel and tolls and send the receipt from their phone. You find them under Money, Costs. We point out what looks unusual, for example a high price per litre. Compare the receipt with the amount, then approve.', '/fleet/admin/costs'),
@@ -28,8 +28,9 @@ MARKETING = [
     ('Tell many people at once', 'Announcements go to the team or to customers, as a message here, as an email, or both. Send them now or plan them, for example for a festival. AI can write the words if an owner adds an OpenAI key in Settings.', '/fleet/admin/news'),
     ('See how deliveries go', 'Deliveries shows the busiest routes, the best customers and how many trips were on time.', '/fleet/admin/reports?view=deliveries'),
 ]
-OWNER = [('Invite your team', 'Send an invitation to managers and drivers under People, Team. They choose their own password.', '/fleet/admin/team'),
-         ('Plan what your company wants to do', 'The task board is only for owners. Add a card for every plan and move it when it goes on.', '/fleet/admin/tasks')]
+OWNER = [('Make your own roles', 'Under People, Roles you add a role such as Engineer and switch on what it can see and do. Everything else stays closed. Then give it to somebody under Team, or choose it in an invitation.', '/fleet/admin/roles'),
+         ('Invite your team', 'Send an invitation to managers and drivers under People, Team. They choose their own password.', '/fleet/admin/team'),
+         ('Plan what your company wants to do', 'The task board is for owners, and for own roles that may use it. Add a card for every plan and move it when it goes on.', '/fleet/admin/tasks')]
 DRIVER = [
     ('Start a trip', 'Open the trip on your start page and check the vehicle first. Then choose Start.', '/fleet/driver'),
     ('At a stop', 'Choose "I have arrived". At a pickup, tick who loaded and count the boxes. At a drop-off, take the photo and the signature.', None),
@@ -51,7 +52,7 @@ class FleetopsHelp(http.Controller):
     @http.route('/fleet/help', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
     def help(self, **kw):
         user = request.env.user
-        if has_role(user, 'manager') or has_role(user, 'marketing'):
+        if any(has_role(user, r) for r in ('manager', 'marketing', 'custom')):
             return request.redirect('/fleet/admin/help')
         driver = has_role(user, 'driver')
         return request.render('fleetops.help_page', {'topics': DRIVER if driver else CUSTOMER})

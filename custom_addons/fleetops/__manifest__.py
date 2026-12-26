@@ -1,6 +1,6 @@
 {
     'name': 'Fleet & Logistics Operations',
-    'version': '19.0.2.7.0',
+    'version': '19.0.2.9.0',
     'summary': 'Fleet and delivery management as a service, for many companies',
     'category': 'Operations/Fleet',
     'author': 'FleetOps',
@@ -8,6 +8,7 @@
     'data': [
         'security/fleetops_security.xml',
         'security/driver_only.xml',
+        'security/own_roles.xml',
         'security/ir.model.access.csv',
         'security/team_access.xml',
         'security/company_isolation.xml',
@@ -17,6 +18,7 @@
         'security/delivery_rules.xml',
         'security/phase3_rules.xml',
         'security/saas_rules.xml',
+        'security/own_roles_rules.xml',
         'data/sequence_data.xml',
         'data/website_menu_data.xml',
         'data/currency_data.xml',

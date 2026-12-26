@@ -37,6 +37,8 @@ class FleetopsShipmentRequest(models.Model):
     extra_hours = fields.Float(string='Extra Hours', compute='_compute_duration', store=True)
     scheduled_start = fields.Datetime(string='Book From', default=fields.Datetime.now, required=True, tracking=True)
     expected_delivery = fields.Datetime(string='Book Until', required=True, tracking=True)
+    wished_driver_id = fields.Many2one('fleetops.driver', string='Driver asked for', check_company=True, copy=False,
+                                       help="The customer would like this driver again. The manager decides.")
     notes = fields.Text()
     currency_id = fields.Many2one('res.currency')
     estimated_cost = fields.Monetary(compute='_compute_estimated_cost', store=True, currency_field='currency_id')
@@ -182,6 +184,38 @@ class FleetopsShipmentRequest(models.Model):
             ]):
                 busy_ids.add(v.id)
         return candidates.filtered(lambda v: v.id not in busy_ids)
+
+    def _taken_vehicles(self, vehicle_type, start, end, company):
+        """{vehicle id: why it cannot be chosen}. A booking that still waits for its answer keeps the vehicle it asks for."""
+        start, end = fields.Datetime.to_datetime(start), fields.Datetime.to_datetime(end)
+        every = self.env['fleetops.vehicle'].sudo().search([('company_id', '=', company.id), ('vehicle_type', '=', vehicle_type)])
+        free = self._get_available_vehicles(vehicle_type, start, end, company)
+        Shipment = self.env['fleetops.shipment'].sudo()
+        booked = Shipment.search([('vehicle_id', 'in', every.ids)] + Shipment._busy_domain(start, end)).vehicle_id
+        taken = {v.id: 'already booked' if v in booked else 'in the workshop' for v in every if v not in free or v.status == 'maintenance'}
+        asked = self.sudo().search([('status', '=', 'submitted'), ('preferred_vehicle_id', 'in', every.ids), ('id', 'not in', self.ids),
+                                    ('scheduled_start', '<', end), ('expected_delivery', '>', start)])
+        for vehicle in asked.preferred_vehicle_id:
+            taken.setdefault(vehicle.id, 'already booked')
+        return taken
+
+    @api.constrains('preferred_vehicle_id', 'vehicle_type', 'scheduled_start', 'expected_delivery')
+    def _check_preferred_vehicle(self):
+        for rec in self:
+            vehicle = rec.preferred_vehicle_id
+            if rec.status != 'submitted' or not vehicle or not rec.scheduled_start or not rec.expected_delivery:
+                continue
+            if vehicle.sudo().vehicle_type != rec.vehicle_type:
+                raise ValidationError("%s is another type of vehicle. Choose one that fits the booking." % vehicle.sudo().name)
+            why = rec._taken_vehicles(rec.vehicle_type, rec.scheduled_start, rec.expected_delivery, rec.company_id).get(vehicle.id)
+            if why:
+                raise ValidationError("%s is %s at these times. Choose another vehicle or other times." % (vehicle.sudo().name, why))
+
+    def _last_trip(self, customer):
+        """The latest delivery of this customer whose driver still works here."""
+        return self.env['fleetops.shipment'].sudo().search([
+            ('customer_id', '=', customer.id), ('status', '=', 'delivered'), ('driver_id.company_id', '=', customer.company_id.id)],
+            order='expected_delivery desc, id desc', limit=1)
 
     def _get_available_drivers(self, vehicle_type, start, end, company):
         Driver = self.env['fleetops.driver'].sudo()

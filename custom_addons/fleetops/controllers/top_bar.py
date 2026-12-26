@@ -15,7 +15,7 @@ class FleetopsTopBar(http.Controller):
     def _engine(self):
         """The office or the team that runs the service. Nothing for drivers and customers."""
         user = request.env.user
-        if has_role(user, 'manager') or has_role(user, 'marketing'):
+        if any(has_role(user, r) for r in ('manager', 'marketing', 'custom')):
             return FleetopsAdmin()
         return FleetopsPlatform() if has_role(user, 'platform') else None
 
