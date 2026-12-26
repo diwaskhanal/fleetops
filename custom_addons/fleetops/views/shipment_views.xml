@@ -70,17 +70,19 @@
                         </field>
                     </group>
 
-                    <div class="alert alert-success text-center my-3" role="alert" invisible="not is_manager">
+                    <div class="alert alert-success text-center my-3" role="status" groups="fleetops.group_fleetops_manager">
                         <div class="text-muted">4. Estimated total</div>
                         <div style="font-size:2.2rem; font-weight:700;"><field name="estimated_cost" widget="monetary" nolabel="1"/></div>
                         <div class="small text-muted"><field name="cost_breakdown" nolabel="1"/></div>
-                        <div class="small mt-2" style="color:#dc2626; font-weight:600;">If the delivery runs past the booked time, a late charge can be added after delivery (capped, see Fleet &gt; Settings). Delays on our side can be waived.</div>
+                        <field name="tax_percent" invisible="1"/>
+                        <div class="small mt-2" style="color:#dc2626; font-weight:600;">If the delivery runs past the booked time, a late charge can be added after delivery (capped, see Settings). Delays on our side can be waived.</div>
                     </div>
 
                     <group name="final_billing" string="Final billing" invisible="status != 'delivered'" groups="fleetops.group_fleetops_manager">
                         <group>
                             <field name="overrun_hours"/>
                             <field name="overrun_charge" widget="monetary"/>
+                            <field name="tax_amount" widget="monetary" invisible="not tax_amount"/>
                             <field name="final_cost" widget="monetary"/>
                         </group>
                         <group>
@@ -135,6 +137,7 @@
                 <field name="driver_id"/>
                 <field name="currency_id" column_invisible="1"/>
                 <field name="estimated_cost" widget="monetary"/>
+                <field name="payment_state" optional="hide"/>
                 <field name="status" widget="badge" decoration-info="status == 'draft'" decoration-warning="status == 'in_transit'" decoration-success="status == 'delivered'" decoration-danger="status == 'cancelled'"/>
             </list>
         </field>
@@ -207,7 +210,7 @@
                        filter_domain="['|', '|', ('customer_id.name', 'ilike', self), ('customer_id.phone', 'ilike', self), ('customer_id.email', 'ilike', self)]"/>
                 <field name="vehicle_id"/>
                 <field name="driver_id"/>
-                <filter string="In Transit" name="in_transit" domain="[('status','=','in_transit')]"/>
+                <filter string="On the road" name="in_transit" domain="[('status','=','in_transit')]"/>
                 <filter string="Delivered" name="delivered" domain="[('status','=','delivered')]"/>
                 <filter string="Vehicle" name="group_vehicle" context="{'group_by':'vehicle_id'}"/>
                 <filter string="Driver" name="group_driver" context="{'group_by':'driver_id'}"/>

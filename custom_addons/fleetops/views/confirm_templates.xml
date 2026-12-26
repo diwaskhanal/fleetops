@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="confirm_page" name="Fleet: Confirm Email">
+        <t t-call="website.layout">
+            <t t-set="title">Confirm your email</t>
+            <div class="container py-5 fo-auth" style="max-width:520px;">
+                <t t-if="step == 'done'">
+                    <h1>Your email is confirmed</h1>
+                    <p>You can sign in now.</p>
+                    <a href="/web/login" class="btn btn-primary w-100">Sign in</a>
+                </t>
+                <t t-elif="step == 'button'">
+                    <h1>Confirm your email</h1>
+                    <p>Is <strong t-esc="email"/> your email address?</p>
+                    <form t-attf-action="/fleet/confirm/#{token}" method="post">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <button type="submit" class="btn btn-primary w-100">Yes, confirm my email</button>
+                    </form>
+                </t>
+                <t t-else="">
+                    <h1 t-esc="'Check your email' if step in ('sent', 'again') else 'Get a new link'"/>
+                    <p t-if="step == 'sent'">We sent a link to <strong t-esc="email"/>. Open it to finish signing up. It works for 48 hours.</p>
+                    <p t-if="step == 'again'" role="status">If <strong t-esc="email"/> has an account that is not confirmed yet, a new link is on its way.</p>
+                    <p t-if="step == 'invalid'" class="alert alert-warning" role="alert">This link no longer works. Ask for a new one below.</p>
+                    <p class="text-muted small">Nothing there? Look in the spam folder, or ask for a new link.</p>
+                    <form action="/fleet/confirm/again" method="post">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <label class="form-label fw-semibold" for="fo_confirm_email">Email</label>
+                        <input type="email" id="fo_confirm_email" name="email" class="form-control mb-3" required="required" t-att-value="email" autocomplete="email"/>
+                        <button type="submit" class="btn btn-outline-primary w-100">Send a new link</button>
+                    </form>
+                </t>
+            </div>
+        </t>
+    </template>
+
+    <!-- one click per role; only in the demo database, see demo/seed_demo.py -->
+    <template id="login_demo" inherit_id="web.login" name="Fleet: demo accounts">
+        <xpath expr="//form[@data-captcha='login']" position="after">
+            <t t-set="demo_people" t-value="request.env['website']._fleetops_demo_accounts()"/>
+            <div t-if="demo_people" class="fo-demo-people">
+                <p>This is a demo. Look around as:</p>
+                <button t-foreach="demo_people" t-as="p" type="button" t-att-data-fo-demo="p['login']" t-att-data-fo-word="p['word']"><strong t-esc="p['label']"/><small t-esc="p['text']"/></button>
+            </div>
+        </xpath>
+    </template>
+
+    <template id="login_confirm_link" inherit_id="web.login" name="Fleet: link for a new confirmation email">
+        <xpath expr="//div[hasclass('oe_login_buttons')]" position="after">
+            <p class="text-center small mt-2 mb-0"><a href="/fleet/confirm">Did not get the confirmation email?</a></p>
+        </xpath>
+    </template>
+</odoo>

@@ -3,11 +3,12 @@ import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { user } from "@web/core/user";
+import { formatCurrency } from "@web/core/currency";
 
 const STATUS_LABELS = {
     draft: "Draft",
     confirmed: "Confirmed",
-    in_transit: "In Transit",
+    in_transit: "On the road",
     delivered: "Delivered",
     cancelled: "Cancelled",
 };
@@ -28,10 +29,7 @@ export class FleetopsKpiDashboard extends Component {
         this.action = useService("action");
         this.state = useState({
             tab: "overview",
-            total: 0,
-            in_transit: 0,
-            delivered_this_month: 0,
-            revenue_this_month: 0,
+            numbers: {},
             isManager: false,
             upcoming: [],
             todos: [],
@@ -89,92 +87,36 @@ export class FleetopsKpiDashboard extends Component {
     async loadTodos() {
         const rows = await this.orm.searchRead(
             "mail.activity",
-            [["user_id", "=", user.userId], ["res_model", "in", ["fleetops.maintenance", "fleetops.shipment", "fleetops.inspection"]]],
+            [["user_id", "=", user.userId], ["res_model", "in", ["fleetops.maintenance", "fleetops.shipment", "fleetops.inspection", "fleetops.document", "fleetops.customer", "fleetops.stop"]]],
             ["summary", "date_deadline", "res_id", "res_model"],
             { order: "date_deadline asc, id desc", limit: 10 }
         );
         this.state.todos = rows.map((r) => {
             const days = this.daysFrom(r.date_deadline);
-            return { id: r.id, res_id: r.res_id, res_model: r.res_model, summary: r.summary || "Maintenance reminder",
+            return { id: r.id, res_id: r.res_id, res_model: r.res_model, summary: r.summary || "To do",
                      label: this.dayLabel(days), cls: this.dayClass(days) };
         });
     }
 
-    async loadAnalytics() {
-        const rows = await this.orm.searchRead(
-            "fleetops.shipment",
-            [],
-            ["status", "final_cost", "vehicle_id", "pod_delivered_at", "write_date"],
-            { limit: 1000 }
-        );
-        const counts = {};
-        for (const r of rows) {
-            counts[r.status] = (counts[r.status] || 0) + 1;
-        }
-        const maxCount = Math.max(1, ...Object.values(counts));
-        this.state.statusRows = Object.keys(STATUS_LABELS).map((k) => ({
-            key: k, label: STATUS_LABELS[k], value: counts[k] || 0, color: STATUS_COLORS[k],
-            pct: Math.round(((counts[k] || 0) / maxCount) * 100),
+    showNumbers(data) {
+        const share = (value, max) => Math.round((value / Math.max(1, max)) * 100);
+        const counts = Object.keys(STATUS_LABELS).map((k) => data.by_status[k] || 0);
+        this.state.statusRows = Object.keys(STATUS_LABELS).map((k, i) => ({
+            key: k, label: STATUS_LABELS[k], value: counts[i], color: STATUS_COLORS[k], pct: share(counts[i], Math.max(...counts)),
         }));
+        const best = Math.max(...data.months.map((m) => m.value));
+        this.state.monthRows = data.months.map((m) => ({ ...m, pct: share(m.value, best), text: this.money(m.value) }));
+        const most = Math.max(0, ...data.busiest.map((v) => v.value));
+        this.state.vehicleRows = data.busiest.map((v) => ({ ...v, pct: share(v.value, most) }));
+    }
 
-        const now = new Date();
-        const months = [];
-        for (let i = 5; i >= 0; i--) {
-            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            months.push({
-                key: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"),
-                label: d.toLocaleString("en-US", { month: "short" }),
-                value: 0,
-            });
-        }
-        for (const r of rows) {
-            if (r.status !== "delivered") {
-                continue;
-            }
-            const stamp = (r.pod_delivered_at || r.write_date || "").substring(0, 7);
-            const m = months.find((x) => x.key === stamp);
-            if (m) {
-                m.value += r.final_cost || 0;
-            }
-        }
-        const maxRev = Math.max(1, ...months.map((m) => m.value));
-        this.state.monthRows = months.map((m) => ({
-            ...m, pct: Math.round((m.value / maxRev) * 100), text: Math.round(m.value).toLocaleString(),
-        }));
-
-        const perVehicle = {};
-        for (const r of rows) {
-            if (r.vehicle_id) {
-                const name = r.vehicle_id[1];
-                perVehicle[name] = (perVehicle[name] || 0) + 1;
-            }
-        }
-        const top = Object.entries(perVehicle).sort((a, b) => b[1] - a[1]).slice(0, 5);
-        const maxVeh = Math.max(1, ...top.map((t) => t[1]));
-        this.state.vehicleRows = top.map((t) => ({
-            label: t[0], value: t[1], pct: Math.round((t[1] / maxVeh) * 100),
-        }));
+    money(amount) {
+        return formatCurrency(amount || 0, this.state.numbers.currency_id);
     }
 
     async loadData() {
-        const total = await this.orm.searchCount("fleetops.shipment", []);
-        const in_transit = await this.orm.searchCount("fleetops.shipment", [["status", "=", "in_transit"]]);
-
-        const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
-
-        const delivered_this_month = await this.orm.searchCount("fleetops.shipment", [
-            ["status", "=", "delivered"],
-            ["write_date", ">=", monthStart],
-        ]);
-
-        const deliveredRecords = await this.orm.searchRead(
-            "fleetops.shipment",
-            [["status", "=", "delivered"], ["write_date", ">=", monthStart]],
-            ["final_cost"]
-        );
-        const revenue_this_month = deliveredRecords.reduce((sum, r) => sum + (r.final_cost || 0), 0);
-        const isManager = await user.hasGroup("fleetops.group_fleetops_manager");
+        const numbers = await this.orm.call("fleetops.dashboard", "get_data", []);
+        const isManager = numbers.manager;
 
         let upcoming = [];
         try {
@@ -193,7 +135,7 @@ export class FleetopsKpiDashboard extends Component {
             upcoming = [];
         }
 
-        Object.assign(this.state, { total, in_transit, delivered_this_month, revenue_this_month, isManager, upcoming });
+        Object.assign(this.state, { numbers, isManager, upcoming });
         try {
             await this.loadTodos();
         } catch (e) {
@@ -205,11 +147,7 @@ export class FleetopsKpiDashboard extends Component {
             } catch (e) {
                 console.error("Attention failed", e);
             }
-            try {
-                await this.loadAnalytics();
-            } catch (e) {
-                console.error("Analytics failed", e);
-            }
+            this.showNumbers(numbers);
         }
     }
 
@@ -265,6 +203,10 @@ export class FleetopsKpiDashboard extends Component {
     async markDone(todo) {
         await this.orm.call("mail.activity", "action_feedback", [[todo.id]], {});
         await this.loadTodos();
+    }
+
+    open(action) {
+        this.action.doAction(action);
     }
 
     openShipments() {

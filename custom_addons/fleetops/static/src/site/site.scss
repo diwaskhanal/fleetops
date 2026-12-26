@@ -1,0 +1,167 @@
+$fos-violet: #6b5b95;
+$fos-ink: #241d3b;
+$fos-text: #3d3850;
+$fos-tint: #f4f1fa;
+$fos-line: #e2dcef;
+$fos-green: #15803d;
+
+/* one violet everywhere, also on the pages that come from Odoo */
+#wrapwrap .btn-primary { background-color: $fos-violet; border-color: $fos-violet; color: #fff; &:hover, &:focus-visible { background-color: #5a4b82; border-color: #5a4b82; color: #fff; } }
+#wrapwrap .btn-outline-primary { color: #5a4b82; border-color: $fos-violet; &:hover { background-color: $fos-violet; color: #fff; } }
+#wrapwrap header .navbar-brand.logo img, #wrapwrap header .navbar-brand.logo span { height: 40px; width: auto; }
+
+.fos { color: $fos-text; font-size: 1.05rem; line-height: 1.6;
+    h1, h2, h3 { color: $fos-ink; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+    h2 { font-size: #{"clamp(1.5rem, 1.1rem + 1.4vw, 2.1rem)"}; margin-bottom: 1rem; }
+    p { max-width: 62ch; }
+}
+.fos-hero { background: $fos-ink; color: #d9d2ea; padding: 72px 0 0; margin-bottom: 72px; overflow: visible;
+    h1 { color: #fff; font-size: #{"clamp(2.1rem, 1.3rem + 2.8vw, 3.5rem)"}; line-height: 1.1; margin-bottom: 1.1rem; }
+    p { font-size: 1.2rem; margin-bottom: 1.7rem; }
+}
+.fos-hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; > div { padding-bottom: 56px; } .fos-shot { transform: translateY(48px); box-shadow: 0 24px 60px rgba(20, 12, 45, 0.45); } }
+.fos-shot { width: 100%; height: auto; border-radius: 12px; border: 1px solid $fos-line; display: block; }
+.fos-buttons { display: flex; flex-wrap: wrap; gap: 12px; .btn { border-radius: 10px; font-weight: 600; padding: 11px 22px; font-size: 1.05rem; } }
+.fos-btn-main { background: #fff; color: $fos-ink; &:hover { background: #e9e2f8; color: $fos-ink; } }
+.fos-btn-second { color: #fff; border: 1px solid #8c7fb3; &:hover { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: #fff; } }
+.fos-section { padding: 72px 0; }
+.fos-tint { background: $fos-tint; }
+.fos-narrow > * { max-width: 760px; }
+.fos-link { font-weight: 600; color: #5a4b82; text-decoration: underline; text-underline-offset: 4px; }
+
+/* the trip as a route: a line with stops */
+.fos-route { list-style: none; margin: 36px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+    li { position: relative; padding: 34px 18px 0 0; }
+    li::before { content: ""; position: absolute; top: 9px; left: 0; right: 0; height: 4px; background: $fos-violet; }
+    li:last-child::before { display: none; }
+    li::after { content: ""; position: absolute; top: 0; left: 0; width: 22px; height: 22px; border-radius: 50%; background: $fos-violet; border: 5px solid #fff; box-shadow: 0 0 0 3px $fos-violet; box-sizing: border-box; }
+    li:last-child::after { background: $fos-green; box-shadow: 0 0 0 3px $fos-green; }
+    b { display: block; color: $fos-ink; font-size: 1.15rem; }
+    span { font-size: 0.98rem; }
+}
+.fos-pair { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 64px; align-items: center; }
+.fos-pair-turn { grid-template-columns: 300px minmax(0, 1fr); }
+.fos-pair-wide { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.fos-phone { width: 100%; height: 520px; object-fit: cover; object-position: top; border-radius: 28px; border: 8px solid $fos-ink; }
+.fos-prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin: 24px 0; border-top: 2px solid $fos-ink;
+    a { display: flex; flex-direction: column; padding: 20px 24px 20px 0; color: $fos-text; text-decoration: none; b { color: $fos-ink; font-size: 1.2rem; } span { flex: 1; } strong { color: $fos-ink; font-size: 1.4rem; margin-top: 12px; } small { font-size: 0.9rem; font-weight: 400; } &:hover b { text-decoration: underline; } } }
+.fos details { border-bottom: 1px solid #cfc6e2; summary { padding: 16px 0; font-weight: 600; color: $fos-ink; cursor: pointer; } p { margin-bottom: 18px; } }
+.fos-end { background: $fos-ink; color: #d9d2ea; padding: 72px 0; h2 { color: #fff; } p { margin-bottom: 1.6rem; } }
+.fos-top { background: $fos-tint; padding: 64px 0 52px; h1 { font-size: #{"clamp(2rem, 1.4rem + 2vw, 3rem)"}; } p { font-size: 1.2rem; margin: 0; } }
+
+.fos-services { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 56px; padding-top: 48px; padding-bottom: 72px;
+    section { padding-bottom: 36px; margin-bottom: 36px; border-bottom: 1px solid $fos-line; scroll-margin-top: 90px; &:last-child { border: 0; margin: 0; padding: 0; } }
+    h2 { font-size: 1.5rem; margin-bottom: 0.3rem; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { position: relative; padding: 5px 0 5px 28px; &::before { content: ""; position: absolute; left: 2px; top: 13px; width: 11px; height: 11px; border-radius: 50%; border: 3px solid $fos-green; } }
+    em { font-style: normal; font-size: 0.82rem; font-weight: 600; background: #ebe6f5; color: #4b3f70; border-radius: 999px; padding: 2px 10px; margin-left: 6px; white-space: nowrap; }
+}
+.fos-index { position: sticky; top: 90px; align-self: start; display: flex; flex-direction: column; a { color: $fos-text; text-decoration: none; padding: 6px 0; &:hover { color: #5a4b82; text-decoration: underline; } } }
+.fos-values { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px 56px; h3 { font-size: 1.2rem; margin-bottom: 4px; } p { margin: 0; } }
+
+.fos-banner { background: $fos-ink center / cover; background-image: linear-gradient(115deg, rgba(36, 29, 59, 0.94), rgba(107, 91, 149, 0.74)), url("/fleetops/static/src/img/map.jpg"); padding: 64px 0; h1 { color: #fff; margin: 0; font-size: #{"clamp(2rem, 1.4rem + 2vw, 3rem)"}; } }
+.fos-contact { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 64px; padding-top: 44px; padding-bottom: 72px; label { font-weight: 600; font-size: 0.95rem; margin-bottom: 4px; color: $fos-ink; }
+    .form-control, .form-select { border-radius: 10px; padding: 11px 14px; transition: border-color 0.2s, box-shadow 0.2s; &:hover { border-color: $fos-violet; } &:focus { border-color: $fos-violet; box-shadow: 0 0 0 4px rgba(107, 91, 149, 0.2); } }
+    aside { h2 { font-size: 1.3rem; } p { margin-bottom: 0.7rem; } a { color: #5a4b82; } .fa { color: $fos-violet; } } }
+.fos-contact .fos-fields { grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 260px)"}, 1fr)); }
+.fos-contact-alone .fos-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 600px) { grid-template-columns: 1fr; } }
+.fos-contact-alone { grid-template-columns: minmax(0, 760px); justify-content: center; }
+.fos-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; }
+.fos-trap { position: absolute; left: -9999px; }
+
+#wrapwrap .fos-footer { background: #1b1530; color: #c9c0de; padding: 52px 0 24px; font-size: 0.97rem;
+    h2 { font-size: 0.95rem; color: #fff; font-weight: 700; margin-bottom: 8px; }
+    a { display: block; color: #c9c0de; text-decoration: none; padding: 4px 0; &:hover { color: #fff; text-decoration: underline; } }
+}
+.fos-footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 32px; p { max-width: 32ch; } }
+.fos-footer-name { color: #fff; font-size: 1.2rem; display: block; margin-bottom: 6px; }
+.fos-footer-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 36px; padding-top: 18px; border-top: 1px solid #3b3259; font-size: 0.88rem; }
+
+@media (max-width: 860px) {
+    .fos-hero { padding-top: 44px; margin-bottom: 40px; }
+    .fos-hero-grid { grid-template-columns: 1fr; gap: 0; > div { padding-bottom: 28px; } .fos-shot { transform: translateY(24px); } }
+    .fos-section { padding: 48px 0; }
+    .fos-pair, .fos-pair-turn, .fos-pair-wide { grid-template-columns: 1fr; gap: 28px; }
+    .fos-pair-turn .fos-phone { order: 2; }
+    .fos-phone { max-width: 300px; height: 460px; margin: 0 auto; }
+    .fos-route { grid-template-columns: 1fr;
+        li { padding: 0 0 26px 42px; }
+        li::before { top: 11px; bottom: -11px; left: 9px; right: auto; width: 4px; height: auto; }
+    }
+    .fos-services, .fos-contact { grid-template-columns: 1fr; gap: 32px; }
+    .fos-index { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 18px; }
+    .fos-values { grid-template-columns: 1fr; }
+    .fos-footer-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* the page you are on, in the menu */
+#wrapwrap header .navbar .nav-link { position: relative; transition: color 0.2s;
+    &::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 2px; height: 3px; border-radius: 3px; background: $fos-violet; transform: scaleX(0); transform-origin: left; transition: transform 0.25s ease; }
+    &:hover { color: $fos-violet; }
+    &:hover::after { transform: scaleX(0.5); }
+    &.active { color: #4b3f70; font-weight: 700; }
+    &.active::after { transform: scaleX(1); }
+}
+
+/* things answer when you point at them; $fos-pop goes a little too far and comes back */
+$fos-pop: cubic-bezier(0.34, 1.7, 0.5, 1);
+#wrapwrap .btn, .fo-dialog .btn { transition: transform 0.28s $fos-pop, box-shadow 0.28s ease, background-color 0.2s, border-color 0.2s, color 0.2s;
+    &:hover:not(:disabled), &:focus-visible { transform: translateY(-3px) scale(1.05); box-shadow: 0 10px 22px rgba(36, 29, 59, 0.22); }
+    &:active:not(:disabled) { transform: translateY(0) scale(0.97); box-shadow: none; transition-duration: 0.08s; }
+}
+#wrapwrap .btn.w-100, #wrapwrap .foa-row-tools button { &:hover:not(:disabled), &:focus-visible { transform: translateY(-2px) scale(1.015); } }
+a.fo-card, .fo-plan, a.foa-tile, .fo-stat { transition: transform 0.28s $fos-pop, box-shadow 0.28s ease, border-color 0.2s; }
+a.fo-card:hover, .fo-plan:hover, a.foa-tile:hover { transform: translateY(-5px); box-shadow: 0 14px 30px rgba(107, 91, 149, 0.2); }
+.foa-row, .foa-hbar, .foa-table tbody tr { transition: background-color 0.15s; }
+a.foa-row:hover, a.foa-hbar:hover, .foa-table tbody tr:hover { background-color: $fos-tint; }
+.foa-link { transition: background-color 0.15s, color 0.15s; .fa { transition: transform 0.25s $fos-pop; } &:hover .fa { transform: scale(1.25); } }
+.fos-shot, .fos-phone { transition: transform 0.45s $fos-pop, box-shadow 0.45s ease; }
+.fos-phone:hover { transform: translateY(-8px) rotate(-1.5deg); box-shadow: 0 24px 44px rgba(36, 29, 59, 0.3); }
+.fos-shot:hover { transform: scale(1.02); box-shadow: 0 20px 44px rgba(36, 29, 59, 0.25); }
+.fos-hero-grid .fos-shot:hover { transform: translateY(40px) scale(1.02); }
+.fos-prices a { transition: transform 0.28s $fos-pop, background-color 0.2s, padding 0.25s ease; border-radius: 0 0 14px 14px; &:hover { transform: translateY(6px); background: $fos-tint; padding-left: 20px; } }
+.fos-route li { transition: transform 0.28s $fos-pop; &::after { transition: transform 0.28s $fos-pop; } &:hover::after { transform: scale(1.4); } }
+.fos-services li { transition: transform 0.25s $fos-pop; &::before { transition: background-color 0.2s, transform 0.25s $fos-pop; } &:hover { transform: translateX(6px); } &:hover::before { background: $fos-green; transform: scale(1.15); } }
+.fos-index a, .fos-footer a { transition: color 0.2s, transform 0.25s $fos-pop; &:hover { transform: translateX(5px); } }
+.fos details summary { transition: color 0.2s, padding 0.25s ease; &:hover { color: $fos-violet; padding-left: 8px; } }
+.fos-values > div { border-left: 4px solid $fos-line; padding-left: 18px; transition: border-color 0.25s, transform 0.28s $fos-pop; &:hover { border-color: $fos-violet; transform: translateX(6px); } }
+
+@media (prefers-reduced-motion: no-preference) {
+    /* arriving on the page */
+    @keyframes fos-rise { from { opacity: 0; transform: translateY(26px); } }
+    @keyframes fos-screen { from { opacity: 0; transform: translateY(110px) scale(0.95); } }
+    .fos-hero-grid > div > * { animation: fos-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+    .fos-hero-grid > div > :nth-child(2) { animation-delay: 0.1s; }
+    .fos-hero-grid > div > :nth-child(3) { animation-delay: 0.2s; }
+    .fos-hero-grid .fos-shot { animation: fos-screen 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s backwards; }
+    .fos-top .container > * { animation: fos-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; & + * { animation-delay: 0.1s; } }
+
+    /* scrolling down (site.js adds these names) */
+    .fos-wait { opacity: 0; transform: translateY(34px); }
+    .fos-wait.fos-seen { opacity: 1; transform: none; transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    /* the trip draws itself from stop to stop */
+    .fos-route.fos-wait { transform: none; opacity: 1; li { opacity: 0; } li::before { transform: scaleX(0); transform-origin: left; } }
+    .fos-route.fos-seen { @for $i from 1 through 5 { li:nth-child(#{$i}) { opacity: 1; transition: opacity 0.3s ease #{($i - 1) * 0.2}s; &::before { transform: none; transition: transform 0.25s linear #{($i - 1) * 0.2 + 0.05}s; } } } }
+
+    .fos details[open] p, .fo-help details[open] p { animation: fos-rise 0.3s ease; }
+    .foa-plot i { animation: fos-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; transform-origin: bottom; }
+    .foa-track i { animation: fos-widen 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; transform-origin: left; }
+    @keyframes fos-grow { from { transform: scaleY(0); } }
+    @keyframes fos-widen { from { transform: scaleX(0); } }
+    dialog.fo-dialog[open] { animation: fos-dialog 0.28s $fos-pop; }
+    @keyframes fos-dialog { from { opacity: 0; transform: scale(0.92); } }
+}
+@media (prefers-reduced-motion: reduce) {
+    #wrapwrap .btn, #wrapwrap a, .fos *, .fo-card, .foa-tile, .fo-plan { transition: none !important; &:hover { transform: none !important; } }
+    .fos-hero-grid .fos-shot, .fos-hero-grid .fos-shot:hover { transform: translateY(48px) !important; }
+}
+
+/* the menu simply stays where it is */
+#wrapwrap > header.fos-stay { position: sticky; top: 0; z-index: 1030; box-shadow: 0 1px 0 $fos-line; }
+/* the account button */
+#wrapwrap .fos-me { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: $fos-tint; border: 1px solid $fos-line; transition: transform 0.28s $fos-pop, background-color 0.2s, box-shadow 0.28s; svg { fill: $fos-violet; transition: fill 0.2s; }
+    &::after { display: none; } &:hover, &.show { background: $fos-violet; transform: scale(1.1); box-shadow: 0 8px 18px rgba(107, 91, 149, 0.35); svg { fill: #fff; } } }
+.js_usermenu a[href="/my/home"] { display: none; }
+.js_usermenu.dropdown-menu { min-width: 250px; border-radius: 16px; border: 1px solid $fos-line; box-shadow: 0 18px 40px rgba(36, 29, 59, 0.18); padding: 8px; margin-top: 8px;
+    .dropdown-item { border-radius: 10px; padding: 9px 12px !important; transition: background-color 0.15s, padding 0.2s; .fa { color: $fos-violet; margin-right: 6px; } &:hover, &:focus { background: $fos-tint; color: $fos-ink; } } }
+.fos-me-who { padding: 8px 12px 12px; margin-bottom: 6px; border-bottom: 1px solid $fos-line; strong, small { display: block; } small { color: $fos-text; } }

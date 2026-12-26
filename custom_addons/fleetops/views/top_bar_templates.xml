@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="bell_panel" name="Fleet: What the bell shows">
+        <t t-if="waiting"><h2>Waiting for you</h2>
+            <a t-foreach="waiting" t-as="w" t-att-href="w['url']" class="foa-news-row"><i t-attf-class="fa #{w['icon']}" aria-hidden="true"/><span class="foa-card-text"><strong t-esc="w['text']"/><small t-esc="w['note']"/></span></a>
+            <a t-if="in_all &gt; len(waiting) and request.env.user._get_fleetops_role() in ('owner', 'manager')" href="/fleet/admin/approvals" class="foa-news-all">See all <t t-esc="in_all"/></a></t>
+        <t t-if="chats"><h2>New messages</h2>
+            <a t-foreach="chats" t-as="c" t-att-href="c['url']" class="foa-news-row"><i class="fa fa-comments-o" aria-hidden="true"/><span class="foa-card-text"><strong t-esc="c['text']"/><small t-esc="c['note']"/></span><b class="foa-count" t-esc="c['count']"/></a></t>
+        <t t-if="news"><h2>News</h2>
+            <a t-foreach="news" t-as="n" t-att-href="n['url']" t-attf-class="foa-news-row #{'foa-news-new' if n['new'] else ''}"><i t-attf-class="fa #{n['icon']}" aria-hidden="true"/><span class="foa-card-text"><strong><t t-esc="n['text']"/><span t-if="n['new']" class="visually-hidden"> (new)</span></strong><small><t t-if="n['note']"><t t-esc="n['note']"/>, </t><t t-esc="n['when']"/></small></span></a></t>
+        <div t-if="not waiting and not chats and not news" class="foa-news-none"><i class="fa fa-bell-o" aria-hidden="true"/><p>Nothing new. Good.</p></div>
+    </template>
+
+    <template id="search_results" name="Fleet: Search Results">
+        <section t-foreach="groups" t-as="g"><h2 t-esc="g['name']"/>
+            <a t-foreach="g['rows']" t-as="r" t-att-href="r['url']" class="foa-news-row"><i t-if="r.get('icon')" t-attf-class="fa #{r['icon']}" aria-hidden="true"/><t t-else="" t-call="fleetops.admin_picture"><t t-set="pic" t-value="r['pic']"/><t t-set="size" t-value="'foa-pic-small'"/></t><span class="foa-card-text"><strong t-esc="r['title']"/><small t-if="r['sub']" t-esc="r['sub']"/></span></a>
+        </section>
+        <div t-if="q and not groups" class="foa-news-none"><i class="fa fa-search" aria-hidden="true"/><p><t t-if="short">Type at least two letters.</t><t t-else="">Nothing found for “<t t-esc="q"/>”.</t></p></div>
+    </template>
+
+    <template id="search_page" name="Search">
+        <t t-call="fleetops.person_layout">
+            <t t-set="title">Search</t>
+            <div class="foa-head"><div><h1>Search</h1><p class="fo-sub">Find a page, a person, a place or a number.</p></div></div>
+            <form action="/fleet/search" method="get" role="search" class="foa-find-page"><input type="search" name="q" class="form-control" t-att-value="q" maxlength="80" placeholder="Search" aria-label="Search" autofocus="autofocus"/><button type="submit" class="btn btn-primary">Search</button></form>
+            <div t-if="q" class="foa-panel foa-found"><t t-call="fleetops.search_results"/></div>
+        </t>
+    </template>
+</odoo>

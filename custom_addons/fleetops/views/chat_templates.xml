@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="chat_face" name="Fleet: Face in a conversation">
+        <span t-if="icon" class="foa-pic foa-person foa-pic-small foa-face-room" aria-hidden="true"><i t-attf-class="fa #{icon}"/></span>
+        <t t-else="" t-call="fleetops.admin_picture"><t t-set="pic" t-value="face"/><t t-set="size" t-value="'foa-pic-small'"/></t>
+    </template>
+
+    <template id="chat_page" name="Messages">
+        <t t-call="fleetops.person_layout">
+            <t t-set="title">Messages</t>
+            <div class="foa-head"><div><h1>Messages</h1></div>
+                <div class="foa-buttons" t-if="people"><button type="button" class="btn btn-primary" data-foa-dialog="chat_new"><i class="fa fa-plus" aria-hidden="true"/> New message</button></div></div>
+            <div t-if="chat_error" class="alert alert-danger" role="alert" t-esc="chat_error"/>
+            <div t-attf-class="foa-panel foa-chat #{'foa-chat-open' if chat else ''} #{'foa-chat-single' if len(rows) == 1 and not people else ''}">
+                <nav class="foa-chat-list" aria-label="Conversations">
+                    <a t-foreach="rows" t-as="r" t-attf-href="/fleet/chat/#{r['id']}" class="foa-chat-row" t-att-aria-current="'page' if chat.id == r['id'] else None">
+                        <t t-call="fleetops.chat_face"><t t-set="icon" t-value="r['icon']"/><t t-set="face" t-value="r['pic']"/></t>
+                        <span class="foa-card-text"><strong t-esc="r['title']"/><small t-esc="r['last']"/></span>
+                        <span class="foa-chat-when"><small t-esc="r['when']"/><b class="foa-count" t-att-hidden="None if r['unread'] else 'hidden'" t-att-data-foa-chat-new="r['id']" t-esc="r['unread']"/></span>
+                    </a>
+                </nav>
+                <section t-if="chat" class="foa-chat-room" t-att-data-foa-chat="chat.id" t-att-data-last="lines[-1]['id'] if lines else 0">
+                    <header><a href="/fleet/chat" class="foa-chat-back" aria-label="All conversations"><i class="fa fa-angle-left" aria-hidden="true"/></a>
+                        <span class="foa-card-text"><strong t-esc="chat_title"/><small t-esc="chat_note"/></span>
+                        <a t-if="phone" t-attf-href="tel:#{phone}" class="btn btn-outline-secondary btn-sm"><i class="fa fa-phone" aria-hidden="true"/> Call</a></header>
+                    <div class="foa-chat-lines" data-foa-chat-lines="1" role="log" aria-live="polite" tabindex="0" aria-label="Messages">
+                        <p t-if="not lines" class="foa-chat-none">Nothing written yet. Say hello.</p>
+                        <t t-foreach="lines" t-as="l">
+                            <p t-if="l_first or lines[l_index - 1]['day'] != l['day']" class="foa-chat-day" t-att-data-day="l['day']" t-esc="l['day']"/>
+                            <div t-attf-class="foa-say #{'foa-say-mine' if l['mine'] else ''} #{'foa-say-news' if l['news'] else ''}"><small><t t-if="not l['mine']"><b t-esc="l['name']"/> </t><t t-esc="l['time']"/></small><p t-esc="l['text']"/></div>
+                        </t>
+                    </div>
+                    <form method="post" t-attf-action="/fleet/chat/#{chat.id}/send" class="foa-chat-write" data-foa-chat-form="1">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <textarea name="text" class="form-control" rows="1" maxlength="2000" required="required" placeholder="Write a message" aria-label="Message"/>
+                        <button type="submit" class="btn btn-primary" aria-label="Send"><i class="fa fa-paper-plane" aria-hidden="true"/></button>
+                    </form>
+                </section>
+                <div t-else="" class="foa-chat-room foa-chat-choose"><i class="fa fa-comments-o" aria-hidden="true"/><p>Choose a conversation.</p></div>
+            </div>
+            <dialog t-if="people" id="chat_new" class="fo-dialog foa-ask" aria-label="New message">
+                <form method="post" action="/fleet/chat/new">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <h2>Who do you want to write to?</h2>
+                    <div class="foa-chat-people"><label t-foreach="people" t-as="p"><input type="checkbox" name="people" t-att-value="p['id']"/><t t-call="fleetops.chat_face"><t t-set="icon" t-value="None"/><t t-set="face" t-value="p['pic']"/></t><span class="foa-card-text"><strong t-esc="p['name']"/><small t-esc="p['role']"/></span></label></div>
+                    <label class="foa-label" for="chat_name">Name of the group</label>
+                    <input type="text" id="chat_name" name="name" class="form-control" maxlength="60" placeholder="Only for several people"/>
+                    <div class="foa-ask-end mt-3"><button type="button" class="btn btn-light" data-foa-close="1">Back</button><button type="submit" class="btn btn-primary">Start</button></div>
+                </form>
+            </dialog>
+        </t>
+    </template>
+
+    <!-- under an announcement: who gets it, how it looks, and the AI -->
+    <template id="admin_news_extra" name="Fleet Admin: Announcement">
+        <section class="foa-panel foa-pad" t-if="rec.id and rec.body">
+            <h2>What people see</h2>
+            <div class="foa-say foa-say-news foa-news-look"><small><b t-esc="rec.name"/></small><p t-esc="rec._text('Sita')"/></div>
+            <p class="foa-hint mb-0" t-if="rec.state != 'sent'"><t t-esc="reach[0]"/> can get it as a message here, <t t-esc="reach[1]"/> as an email.<t t-if="rec.audience.startswith('customers')"> Customers who want no news are left out.</t></p>
+            <a t-if="rec.state != 'sent'" t-att-href="rec._whatsapp_link()" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm mt-3"><i class="fa fa-whatsapp" aria-hidden="true"/> Open in WhatsApp</a>
+        </section>
+        <p t-if="not ai_ready and rec.state != 'sent'" class="foa-hint">Want AI to write it? An owner can add an OpenAI key under Settings, AI writing.</p>
+    </template>
+
+    <template id="admin_reviews" name="Fleet Admin: Reviews">
+        <t t-call="fleetops.admin_layout">
+            <t t-set="title">Reviews</t>
+            <div class="foa-head"><div><h1>Reviews</h1><p class="fo-sub">What customers said after their delivery, last 12 months.</p></div></div>
+            <div class="foa-reviews">
+                <section class="foa-panel foa-pad"><h2>Average</h2><p class="foa-review-big"><b t-esc="'%.1f' % average if average else '–'"/> <span class="foa-stars" aria-hidden="true" t-esc="'★' * round(average or 0)"/></p>
+                    <a t-foreach="counts" t-as="c" t-attf-href="/fleet/admin/reviews?stars=#{c[0]}" class="foa-hbar" t-att-aria-current="'page' if stars == c[0] else None"><span><t t-esc="c[0]"/> stars</span><span class="foa-track"><i t-attf-style="width:#{c[1] * 100 // most}%"/></span><b t-esc="c[1]"/></a>
+                    <a t-if="stars" href="/fleet/admin/reviews" class="d-block mt-2">Show all</a></section>
+                <div>
+                    <div t-if="not ratings" class="foa-none"><i class="fa fa-star-o" aria-hidden="true"/><p>No reviews here yet. Customers can give stars after a delivery.</p></div>
+                    <article t-foreach="ratings" t-as="r" class="foa-panel foa-pad foa-review"><span class="foa-stars" role="img" t-attf-aria-label="#{r['stars']} of 5" t-esc="'★' * r['stars']"/><p t-if="r['note']">“<t t-esc="r['note']"/>”</p><small><b t-esc="r['customer']"/> · <t t-esc="r['route']"/> · <t t-esc="r['date']"/></small></article>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="admin_keep" name="Fleet Admin: Keep in touch">
+        <t t-call="fleetops.admin_layout">
+            <t t-set="title">Keep in touch</t>
+            <div class="foa-head"><div><h1>Keep in touch</h1><p class="fo-sub">Who has been quiet, and who never ordered. A short message often brings them back.</p></div></div>
+            <section t-foreach="groups" t-as="g" class="foa-block">
+                <div class="foa-block-head"><h2><t t-esc="g['name']"/> <small class="text-muted" t-esc="len(g['rows'])"/></h2><a t-if="g['rows'] and g['write']" t-attf-href="/fleet/admin/news/new?audience=#{g['write']}" class="btn btn-outline-primary btn-sm">Write to them</a></div>
+                <p t-if="not g['rows']" class="text-muted" t-esc="g['none']"/>
+                <div class="foa-cards foa-look-lines">
+                    <a t-foreach="g['rows'][:20]" t-as="c" t-attf-href="/fleet/admin/customers/#{c['rec'].id}" class="foa-card">
+                        <t t-call="fleetops.admin_picture"><t t-set="pic" t-value="c['pic']"/><t t-set="size" t-value="''"/></t>
+                        <span class="foa-card-text"><strong t-esc="c['rec'].name"/><small t-esc="c['rec'].phone or c['rec'].email or 'No phone or email'"/></span>
+                        <span class="foa-card-side" t-esc="c['when']"/>
+                        <span t-if="c['rec'].no_news" class="foa-badge foa-grey">Wants no news</span>
+                    </a>
+                </div>
+                <p t-if="len(g['rows']) &gt; 20" class="foa-hint">and <t t-esc="len(g['rows']) - 20"/> more</p>
+            </section>
+        </t>
+    </template>
+
+    <template id="no_news_page" name="No more news">
+        <t t-call="website.layout">
+            <div class="fo-wrap"><div class="container fo-page fo-narrow"><div class="fo-card text-center">
+                <t t-if="not known"><h1 class="h3">This link does not work any more</h1><p class="mb-0">Please ask the company to stop sending you news.</p></t>
+                <t t-elif="done"><h1 class="h3">Done</h1><p class="mb-0"><t t-esc="company"/> sends you no more news. You still get messages about your own deliveries.</p></t>
+                <form t-else="" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><h1 class="h3">No more news?</h1><p><t t-esc="company"/> will then only write to you about your own deliveries.</p><button type="submit" class="btn btn-primary">Yes, no more news</button></form>
+            </div></div></div>
+        </t>
+    </template>
+</odoo>

@@ -3,12 +3,12 @@ __pycache__/
 .DS_Store
 *.log
 *.swp
+*.bak*
 .env
 test.csv
-
-deploy/.env
-deploy/odoo.conf
-deploy/backups/
+.claude/
+skills-lock.json
+.tmux.conf
 
 deploy/.env
 deploy/odoo.conf

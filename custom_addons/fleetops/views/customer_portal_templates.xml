@@ -1,95 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Purple nav strip shown on all portal pages -->
-    <!-- Portal navigation -->
-    <template id="portal_nav_strip" name="Fleet Portal Nav">
-        <t t-set="fo_path" t-value="request.httprequest.path"/>
-        <t t-set="fo_new" t-value="fo_path in ('/fleet/my/requests/new', '/fleet/my/requests/quote', '/fleet/my/requests/confirm')"/>
-        <t t-set="fo_list" t-value="fo_path == '/fleet/my/requests' or (fo_path.startswith('/fleet/my/requests/') and not fo_new)"/>
-        <div class="fo-nav">
-            <div class="container d-flex gap-1 align-items-center">
-                <a href="/fleet/my" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/my' else ''}">Dashboard</a>
-                <a href="/fleet/my/requests" t-attf-class="fo-nav-link #{'active' if fo_list else ''}">My Requests</a>
-                <a href="/fleet/my/requests/new" t-attf-class="fo-nav-link #{'active' if fo_new else ''}">New Request</a>
-            </div>
-        </div>
-    </template>
-
     <!-- Route text: first location to last location, plus number of extra stops -->
     <template id="portal_route" name="Fleet Portal Route">
         <t t-if="tr.stop_ids">
-            <t t-esc="tr.stop_ids[0].location_id.name"/> → <t t-esc="tr.stop_ids[-1].location_id.name"/>
-            <span class="fo-chip" t-if="len(tr.stop_ids) &gt; 2">+<t t-esc="len(tr.stop_ids) - 2"/> stop(s)</span>
+            <t t-esc="tr.stop_ids[0].location_id.name"/> to <t t-esc="tr.stop_ids[-1].location_id.name"/>
+            <span class="fo-chip" t-if="len(tr.stop_ids) &gt; 2">+<t t-esc="len(tr.stop_ids) - 2"/> <t t-esc="'stop' if len(tr.stop_ids) == 3 else 'stops'"/></span>
         </t>
-        <t t-else=""><t t-esc="tr.origin_id.name"/> → <t t-esc="tr.destination_id.name"/></t>
+        <t t-else=""><t t-esc="tr.origin_id.name"/> to <t t-esc="tr.destination_id.name"/></t>
     </template>
 
     <!-- Progress tracker -->
     <template id="portal_tracker" name="Fleet Portal Tracker">
         <t t-set="fo_step" t-value="4 if tr.shipment_id.status == 'delivered' else 3 if tr.shipment_id.status == 'in_transit' else 2 if tr.status == 'approved' else 1"/>
-        <div class="fo-tracker" t-if="tr.status in ('submitted', 'approved')">
-            <t t-foreach="[(1, 'Submitted'), (2, 'Approved'), (3, 'In transit'), (4, 'Delivered')]" t-as="st">
-                <div t-attf-class="fo-step #{'done' if (st[0] &lt; fo_step or fo_step == 4) else 'current' if st[0] == fo_step else ''}">
-                    <span class="fo-dot"><t t-if="st[0] &lt; fo_step or fo_step == 4">✓</t><t t-else="" t-esc="st[0]"/></span>
-                    <span class="fo-step-label"><t t-esc="st[1]"/></span>
-                </div>
-            </t>
-        </div>
-        <div class="fo-closed-note" t-if="tr.status not in ('submitted', 'approved')">This request was <t t-esc="tr.status"/>.</div>
+        <t t-set="fo_names" t-value="[('fa-paper-plane-o', 'Sent'), ('fa-check', 'Approved'), ('fa-truck', 'On the road'), ('fa-flag-checkered', 'Delivered')]"/>
+        <ol class="foa-steps mb-0" t-if="tr.status in ('submitted', 'approved')">
+            <li t-foreach="fo_names" t-as="st" t-att-class="'done' if (st_index + 1 &lt; fo_step or fo_step == 4) else 'now' if st_index + 1 == fo_step else None" t-att-aria-current="'step' if st_index + 1 == fo_step else None"><i t-attf-class="fa #{st[0]}" aria-hidden="true"/><span t-esc="st[1]"/></li>
+        </ol>
+        <div class="fo-closed-note" t-if="tr.status not in ('submitted', 'approved')">This booking was <t t-esc="tr.status"/>.</div>
     </template>
 
-    <!-- Request card -->
-    <template id="portal_request_card" name="Fleet Portal Request Card">
-        <a t-attf-href="/fleet/my/requests/#{tr.id}" class="fo-card" t-att-data-fo-status="tr.status">
-            <div class="fo-row">
-                <span class="fo-ref"><t t-esc="tr.name"/></span>
-                <span t-attf-class="fo-badge fo-badge-#{tr.status}"><t t-esc="dict(tr._fields['status'].selection).get(tr.status)"/></span>
-            </div>
-            <div class="fo-route"><t t-call="fleetops.portal_route"/></div>
-            <div class="fo-meta">
-                <span><t t-esc="dict(tr._fields['vehicle_type'].selection).get(tr.vehicle_type)"/></span>
-                <span t-if="tr.scheduled_start"><t t-esc="tr.scheduled_start" t-options="{'widget': 'date'}"/> – <t t-esc="tr.expected_delivery" t-options="{'widget': 'date'}"/></span>
-                <span t-if="tr.shipment_id"><t t-esc="tr.shipment_id.name"/></span>
-            </div>
-            <div class="fo-cost"><t t-esc="'{:,.2f}'.format(tr.estimated_cost)"/> Rs</div>
+    <!-- One trip in a list. Customers and drivers see the same card as the office:
+         tr, link, kind (picture), badge = (words, colour), facts = [text], when, price, state (for the filter) -->
+    <template id="portal_trip" name="Fleet Trip Card">
+        <a t-att-href="link" class="foa-card" t-att-data-fo-status="state or None">
+            <span class="foa-pic" aria-hidden="true"><img t-attf-src="/fleetops/static/src/img/#{kind or 'truck'}.svg" alt="" loading="lazy"/></span>
+            <span class="foa-card-text"><strong><t t-call="fleetops.portal_route"/></strong><small t-esc="' · '.join(f for f in facts if f)"/></span>
+            <span class="foa-card-side"><t t-if="price"><span t-esc="price"/><small t-esc="when"/></t><t t-else="" t-esc="when"/></span>
+            <span t-att-class="'foa-badge foa-' + {'submitted': 'amber', 'confirmed': 'blue', 'approved': 'green', 'rejected': 'red', 'cancelled': 'red'}.get(badge[1], 'grey')" t-esc="badge[0]"/>
         </a>
     </template>
+    <template id="portal_when" name="Fleet Trip Days"><t t-if="tr.scheduled_start"><t t-esc="tr.scheduled_start" t-options="{'widget': 'date', 'format': 'd MMM'}"/> to <t t-esc="tr.expected_delivery" t-options="{'widget': 'date', 'format': 'd MMM yyyy'}"/></t></template>
+
+    <template id="portal_request_card" name="Fleet Portal Request Card">
+        <t t-call="fleetops.portal_trip">
+            <t t-set="link" t-value="'/fleet/my/requests/%s' % tr.id"/><t t-set="kind" t-value="tr.vehicle_type"/><t t-set="state" t-value="tr.status"/>
+            <t t-set="badge" t-value="(dict(tr._fields['status'].selection).get(tr.status), tr.status)"/>
+            <t t-set="facts" t-value="[tr.name, tr.shipment_id.name, dict(tr._fields['vehicle_type'].selection).get(tr.vehicle_type)]"/>
+            <t t-set="when"><t t-call="fleetops.portal_when"/></t><t t-set="price" t-value="tr.currency_id.format(tr.estimated_cost)"/>
+        </t>
+    </template>
 
 
     <!-- DASHBOARD -->
-    <!-- DASHBOARD -->
-    <template id="portal_dashboard" name="Customer Dashboard">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <div class="fo-head">
+    <template id="portal_dashboard" name="Overview">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <div class="foa-head">
                     <div>
                         <h1>Welcome, <t t-esc="customer.name"/></h1>
                         <p class="fo-sub">Your shipments with <t t-esc="customer.company_id.name"/>.</p>
                     </div>
-                    <a href="/fleet/my/requests/new" class="btn btn-primary">+ New Request</a>
+                    <a href="/fleet/my/requests/new" class="btn btn-primary">New booking</a>
                 </div>
 
-                <div class="fo-stats">
-                    <div class="fo-card fo-stat">
-                        <div class="fo-stat-label">Active requests</div>
-                        <div class="fo-stat-value"><t t-esc="len(active)"/></div>
-                    </div>
-                    <div class="fo-card fo-stat">
-                        <div class="fo-stat-label">Total approved</div>
-                        <div class="fo-stat-value"><t t-esc="'{:,.2f}'.format(total_spent)"/> <small class="fs-6"><t t-esc="currency.symbol"/></small></div>
-                    </div>
-                    <div class="fo-card fo-stat">
-                        <div class="fo-stat-label">Recently closed</div>
-                        <div class="fo-stat-value"><t t-esc="len(past)"/></div>
-                    </div>
+                <div class="foa-tiles">
+                    <div class="foa-tile"><span>Active bookings</span><b><t t-esc="len(active)"/></b></div>
+                    <div class="foa-tile"><span>Total approved</span><b><t t-esc="currency.format(total_spent)"/></b></div>
+                    <div class="foa-tile"><span>Recently closed</span><b><t t-esc="len(past)"/></b></div>
                 </div>
 
                 <t t-if="active">
                     <div class="fo-card mb-4">
                         <div class="fo-row mb-3">
                             <div>
-                                <div class="fo-ref"><t t-esc="active[0].name"/> — latest request</div>
+                                <div class="fo-ref"><t t-esc="active[0].name"/>, your latest booking</div>
                                 <div class="fo-meta"><t t-set="tr" t-value="active[0]"/><t t-call="fleetops.portal_route"/></div>
                             </div>
                             <a t-attf-href="/fleet/my/requests/#{active[0].id}" class="btn btn-sm btn-outline-primary">View</a>
@@ -99,62 +73,61 @@
                     </div>
                 </t>
 
-                <div class="fo-section-title">Active requests</div>
-                <div class="fo-grid" t-if="active">
+                <div class="fo-section-title">Active bookings</div>
+                <div class="foa-cards foa-look-lines" t-if="active">
                     <t t-foreach="active" t-as="r"><t t-set="tr" t-value="r"/><t t-call="fleetops.portal_request_card"/></t>
                 </div>
-                <div class="fo-empty" t-if="not active">No active requests. <a href="/fleet/my/requests/new">Create one →</a></div>
+                <div class="fo-empty" t-if="not active"><i class="fa fa-cube" aria-hidden="true"/><strong>Nothing on the way</strong>Book a delivery and follow it here.<br/><a href="/fleet/my/requests/new" class="btn btn-primary">New booking</a></div>
 
                 <t t-if="direct">
                     <div class="fo-section-title">Shipments arranged for you</div>
-                    <div class="fo-grid">
+                    <div class="foa-cards foa-look-lines">
                         <t t-foreach="direct[:6]" t-as="sh"><t t-set="tr" t-value="sh"/><t t-call="fleetops.portal_shipment_card"/></t>
                     </div>
                 </t>
-                <div class="fo-section-title">Recently closed</div>
-                <div class="fo-grid" t-if="past">
+                <div class="fo-section-title" t-if="past">Recently closed</div>
+                <div class="foa-cards foa-look-lines" t-if="past">
                     <t t-foreach="past" t-as="r"><t t-set="tr" t-value="r"/><t t-call="fleetops.portal_request_card"/></t>
                 </div>
-                <div class="fo-empty" t-if="not past">Nothing here yet.</div>
-            </div></div>
+            </div>
         </t>
     </template>
 
 
     <!-- NEW REQUEST FORM (single page, dynamic) -->
-    <template id="portal_request_form" name="New Request Form">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow fo-form">
-                <h1 class="mb-1">Book a Shipment</h1>
-                <p class="text-muted mb-4">Fill in the details below. The estimated total updates as you type.</p>
+    <template id="portal_request_form" name="New booking">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page fo-narrow fo-form">
+                <div class="foa-head"><div><h1>New booking</h1><p class="fo-sub">Fill in the details. The estimated total updates as you type.</p></div></div>
 
                 <t t-if="error == 'invalid'"><div class="alert alert-danger">Please check your entries.</div></t>
                 <t t-if="error == 'same_location'"><div class="alert alert-danger">Origin and destination must be different.</div></t>
-                <t t-if="error == 'bad_dates'"><div class="alert alert-danger">Book Until must be after Book From.</div></t>
+                <t t-if="error == 'bad_dates'"><div class="alert alert-danger">The end must be after the start.</div></t>
                 <div t-if="errors" class="alert alert-danger">
                     <strong>Please fix the following:</strong>
                     <ul class="mb-0 mt-1"><li t-foreach="errors" t-as="e"><t t-esc="e"/></li></ul>
                 </div>
 
-                <form action="/fleet/my/requests/quote" method="post" id="booking_form"><input type="hidden" name="tz_offset" id="f_tz" value="0"/>
+                <form action="/fleet/my/requests/quote" method="post" id="booking_form" class="fo-card" t-att-data-config="config_json">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
 
-                    <!-- DATES -->
+                    <!-- DATES: first, because they decide which vehicles can be chosen -->
+                    <h2 class="fo-step"><span>1</span> When do you need it?</h2>
                     <div class="row g-2 mb-3">
                         <div class="col">
-                            <label class="fw-semibold">Book From</label>
+                            <label class="fw-semibold" for="f_start">From</label>
                             <input type="datetime-local" name="scheduled_start" id="f_start" class="form-control" required="required"/>
                         </div>
                         <div class="col">
-                            <label class="fw-semibold">Book Until</label>
+                            <label class="fw-semibold" for="f_end">Until</label>
                             <input type="datetime-local" name="expected_delivery" id="f_end" class="form-control" required="required"/>
                         </div>
                     </div>
 
                     <!-- VEHICLE TYPE -->
+                    <h2 class="fo-step"><span>2</span> Which vehicle?</h2>
                     <div class="mb-2">
-                        <label class="fw-semibold">Vehicle Type</label>
+                        <label class="fw-semibold" for="f_vt">Vehicle type</label>
                         <select name="vehicle_type" id="f_vt" class="form-select" required="required">
                             <t t-foreach="capacity.items()" t-as="item">
                                 <option t-att-value="item[0]"
@@ -166,27 +139,29 @@
                                 </option>
                             </t>
                         </select>
-                        <div id="cap_hint" class="form-text text-info mt-1" style="min-height:1.4em;"></div>
+                        <div id="cap_hint" class="form-text mt-1" style="min-height:1.4em;"></div>
                         <div id="avail_msg" class="form-text fw-semibold mt-1"></div>
                     </div>
 
                     <!-- PREFERRED VEHICLE (dynamic) -->
                     <div class="mb-3">
-                        <label class="fw-semibold">Preferred Vehicle <span class="text-muted fw-normal small">(optional)</span></label>
+                        <label class="fw-semibold" for="f_pref">Preferred vehicle <span class="text-muted fw-normal small">(optional)</span></label>
                         <select name="preferred_vehicle_id" id="f_pref" class="form-select">
-                            <option value="">No preference — let the manager assign one</option>
+                            <option value="">No preference, let the manager assign one</option>
                         </select>
-                        <div id="pref_hint" class="form-text">Set dates and vehicle type to see which vehicles are free for your window.</div>
+                        <div id="pref_hint" class="form-text">Choose the times first. Then you see which vehicles are free.</div>
                     </div>
 
                     <!-- STOPS -->
+                    <h2 class="fo-step"><span>3</span> From where to where?</h2>
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="fw-semibold mb-0">Pickups and drop-offs</label>
                             <button type="button" class="btn btn-sm btn-outline-primary" id="add_stop">+ Add stop</button>
                         </div>
-                        <div class="form-text mb-2">List the stops in the order the vehicle will visit them. The distance on each stop is measured from the previous stop.</div>
+                        <div class="form-text mb-2">List the stops in the order the vehicle will visit them. Distances are filled in for you when the places are on the map.</div>
                         <div id="stops_box"></div>
+                        <div id="route_map_box" class="d-none mt-2"><div id="route_map" class="fo-map" style="height:260px;" aria-label="Your route on the map"></div></div>
                         <div id="stops_total" class="small fw-semibold mt-2"></div>
                         <input type="hidden" name="stops_json" id="f_stops"/>
                         <input type="hidden" name="origin_id" id="f_origin"/>
@@ -197,352 +172,67 @@
 
                     <!-- NOTES -->
                     <div class="mb-4">
-                        <label class="fw-semibold">Notes <span class="text-muted fw-normal small">(optional)</span></label>
-                        <textarea name="notes" class="form-control" rows="2"></textarea>
+                        <h2 class="fo-step"><span>4</span> Anything we should know?</h2>
+                        <label t-if="last_trip" class="fo-wish mb-3"><input type="checkbox" class="form-check-input" name="same_driver" value="1"/>
+                            <span><strong>I would like the same driver as last time</strong><small>Your delivery of <t t-esc="last_trip.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM'}"/><t t-if="last_trip.origin_id and last_trip.destination_id">, <t t-esc="last_trip.origin_id.name"/> to <t t-esc="last_trip.destination_id.name"/></t>. We do our best, but cannot promise it.</small></span></label>
+                        <label class="fw-semibold" for="f_notes">Message to us <span class="text-muted fw-normal small">(optional)</span></label>
+                        <textarea name="notes" id="f_notes" class="form-control" rows="2" maxlength="2000" placeholder="For example: please call before you arrive"></textarea>
                     </div>
 
                     <!-- LIVE COST CARD -->
-                    <div id="cost_card" class="card border-0 shadow-sm p-4 mb-4">
+                    <div id="cost_card" class="fo-total p-4 mb-4">
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-semibold fs-5">Estimated Total</span>
-                            <span id="cost_value" class="fw-bold fs-4" style="color:#6b5b95;"></span>
+                            <span class="fw-semibold fs-5">Estimated total</span>
+                            <span id="cost_value" class="fw-bold fs-4" ></span>
                         </div>
-                        <p class="text-muted small mb-0 mt-1">This is an estimate. Final price is confirmed when a manager approves your request.</p>
+                        <p class="text-muted small mb-0 mt-1">This is an estimate. Final price is confirmed when a manager approves your booking.</p>
                     </div>
 
-                    <div class="small fw-bold mb-3" style="color:#dc2626;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra can be added to the price. Delays on our side are never charged.</div>
-                        <button type="submit" class="btn btn-success w-100 py-2 fs-5">Proceed →</button>
+                    <div class="small fw-bold mb-3" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="'%g' % overrun_pct"/>% extra can be added to the price. Delays on our side are never charged.</div>
+                    <button type="submit" class="btn btn-primary w-100 py-2 fs-5">Continue</button>
                 </form>
-            </div></div>
 
-            <script type="text/javascript">
-            (function () {
-                var RATES    = <t t-out="rates_json"/>;
-                var CAPACITY = <t t-out="capacity_json"/>;
-                var PREFILL  = <t t-out="prefill_json"/>;
-                var FUEL = 170, HANDLING = 1;
-                var TIERS = [[30,0.20],[15,0.15],[7,0.10],[3,0.05]];
+                <dialog id="place_dialog" class="fo-dialog" aria-labelledby="place_title">
+                    <form method="dialog" id="place_form">
+                        <h4 id="place_title">Add a place</h4>
+                        <p class="small text-muted mb-2">Tap the map to put the pin at the exact spot. Only you and the transport company can see it.</p>
+                        <div class="alert alert-danger d-none" role="alert" id="place_error"/>
+                        <div id="place_map" class="fo-map fo-map-pick mb-2" style="height:260px;"/>
+                        <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="place_here">Use my current position</button>
+                        <div class="row g-2">
+                            <div class="col-12"><label class="fw-semibold" for="p_name">Name</label><input id="p_name" name="name" class="form-control" maxlength="80" placeholder="e.g. My shop"/></div>
+                            <div class="col-12"><label class="fw-semibold" for="p_addr">Address or landmark</label><input id="p_addr" name="address" class="form-control" maxlength="200"/></div>
+                            <div class="col-6"><label class="fw-semibold" for="p_contact">Contact person</label><input id="p_contact" name="contact_name" class="form-control" maxlength="80"/></div>
+                            <div class="col-6"><label class="fw-semibold" for="p_phone">Phone</label><input id="p_phone" name="contact_phone" type="tel" class="form-control" maxlength="40"/></div>
+                        </div>
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="button" class="btn btn-outline-secondary flex-fill" id="place_close">Close</button>
+                            <button type="submit" class="btn btn-primary flex-fill">Save place</button>
+                        </div>
+                    </form>
+                </dialog>
+            </div>
 
-                var fStart  = document.getElementById('f_start');
-                var fEnd    = document.getElementById('f_end');
-                var fVt     = document.getElementById('f_vt');
-                var fPref   = document.getElementById('f_pref');
-                var fWeight = document.getElementById('f_weight');
-                var fDist   = document.getElementById('f_dist');
-                var capHint = document.getElementById('cap_hint');
-                var prefHint= document.getElementById('pref_hint');
-                var costCard= document.getElementById('cost_card');
-                var costVal = document.getElementById('cost_value');
-
-                function updateHint() {
-                    var opt = fVt.options[fVt.selectedIndex];
-                    capHint.textContent = opt ? (opt.getAttribute('data-hint') || '') : '';
-                }
-
-                function computeEstimate() {
-                    var vt   = fVt.value;
-                    var w    = parseFloat(fWeight.value) || 0;
-                    var d    = parseFloat(fDist.value)   || 0;
-                    var s    = fStart.value;
-                    var e    = fEnd.value;
-                    if (!s || !e || w &lt;= 0) { costVal.textContent = '—'; return; }
-                    var ms   = new Date(s) - new Date(e);
-                    if (ms >= 0) { costVal.textContent = '—'; return; }
-                    var totalH = (new Date(e) - new Date(s)) / 3600000;
-                    var days   = Math.floor(totalH / 24);
-                    var exH    = totalH - days * 24;
-                    var r      = RATES[vt] || RATES['truck'];
-                    var fuel   = r.fuel_efficiency ? d / r.fuel_efficiency * FUEL : 0;
-                    var time   = days * r.daily_rate + exH * r.hourly_rate;
-                    var disc   = 0;
-                    for (var i = 0; i &lt; TIERS.length; i++) {
-                        if (days >= TIERS[i][0]) { disc = TIERS[i][1]; break; }
-                    }
-                    var total = fuel + time * (1 - disc) + w * HANDLING;
-                    costVal.textContent = total.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' Rs';
-                    costCard.style.removeProperty('display');
-                }
-
-                var lastVeh = null;
-                var availMsg = document.getElementById('avail_msg');
-                function showAvail(v) {
-                    if (v !== undefined) { lastVeh = v; }
-                    var opt = fVt.options[fVt.selectedIndex];
-                    var lbl = opt ? opt.text.trim().toLowerCase() : 'vehicle';
-                    var w = parseFloat(fWeight.value) || 0;
-                    var mx = opt ? (parseFloat(opt.getAttribute('data-max')) || 0) : 0;
-                    var cls = 'form-text fw-semibold mt-1 ';
-                    var msg = '';
-                    if (mx > 0 ? w > mx : false) {
-                        cls += 'text-danger';
-                        msg = 'Too heavy: our largest ' + lbl + ' carries up to ' + mx + ' kg.';
-                    } else if (lastVeh === null) {
-                        msg = '';
-                    } else if (lastVeh.length === 0) {
-                        cls += 'text-danger';
-                        msg = 'No ' + lbl + 's are available during this time. Try different dates or another vehicle type.';
-                    } else if (w > 0 ? !lastVeh.some(function (x) { return (x.capacity || 0) >= w; }) : false) {
-                        cls += 'text-danger';
-                        msg = 'No free ' + lbl + ' can carry ' + w + ' kg in this window. Reduce the weight or change the dates.';
-                    } else {
-                        cls += 'text-success';
-                        msg = lastVeh.length + ' ' + lbl + '(s) available for your dates.';
-                    }
-                    availMsg.className = cls;
-                    availMsg.textContent = msg;
-                }
-
-                var _avTimer = null;
-                function fetchAvailability() {
-                    var vt = fVt.value;
-                    var s  = fStart.value;
-                    var e  = fEnd.value;
-                    if (!s || !e || new Date(s) >= new Date(e)) {
-                        fPref.innerHTML = '<option value="">No preference — let the manager assign one</option>';
-                        prefHint.textContent = 'Set dates and vehicle type to see which vehicles are free.'; lastVeh = null; showAvail();
-                        return;
-                    }
-                    clearTimeout(_avTimer);
-                    _avTimer = setTimeout(function () {
-                        fetch('/fleet/my/availability?vehicle_type=' + encodeURIComponent(vt) + '&amp;scheduled_start=' + encodeURIComponent(s) + '&amp;expected_delivery=' + encodeURIComponent(e), {credentials: 'same-origin'})
-                        .then(function(r){ return r.json(); })
-                        .then(function(data){
-                            var vehicles = data.vehicles || (data.result || {}).vehicles || [];
-                            showAvail(vehicles);
-                            var prev = fPref.value || wantPref; wantPref = '';
-                            fPref.innerHTML = '<option value="">No preference — let the manager assign one</option>';
-                            vehicles.forEach(function(v){
-                                var opt = document.createElement('option');
-                                opt.value = v.id;
-                                opt.textContent = v.name + ' (up to ' + v.capacity + ' kg)';
-                                if (String(v.id) === String(prev)) opt.selected = true;
-                                fPref.appendChild(opt);
-                            });
-                            prefHint.textContent = vehicles.length
-                                ? 'Only vehicles free for your window are listed.'
-                                : 'No vehicles of this type are free for this window — a manager will review.';
-                        })
-                        .catch(function(){ prefHint.textContent = 'Could not load availability.'; });
-                    }, 500);
-                }
-
-                function onAny() { computeEstimate(); fetchAvailability(); }
-
-                fVt.addEventListener('change', function(){ updateHint(); onAny(); });
-
-                var bookingForm = document.getElementById('booking_form');
-                var wantPref = '';
-                function pad2(n) { return n > 9 ? '' + n : '0' + n; }
-                function nowLocal() {
-                    var d = new Date();
-                    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
-                        'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-                }
-                function setMins() {
-                    fStart.min = nowLocal();
-                    fEnd.min = fStart.value || fStart.min;
-                }
-                Object.keys(PREFILL).forEach(function (k) {
-                    var el = bookingForm.elements[k];
-                    if (el) { if (PREFILL[k] !== '') { el.value = PREFILL[k]; } }
-                });
-                wantPref = PREFILL.preferred_vehicle_id || '';
-                document.getElementById('f_tz').value = new Date().getTimezoneOffset();
-                var LOCATIONS = <t t-out="locations_json"/>;
-                var stopsBox = document.getElementById('stops_box');
-                var stopsTotal = document.getElementById('stops_total');
-                var fStops = document.getElementById('f_stops');
-                var fOrigin = document.getElementById('f_origin');
-                var fDest = document.getElementById('f_dest');
-                var stops = [];
-
-                function blankStop(kind) { return {kind: kind, location_id: '', weight: '', boxes: '', leg_km: '', note: '', from_no: ''}; }
-                function el(tag, cls, text) {
-                    var n = document.createElement(tag);
-                    if (cls) { n.className = cls; }
-                    if (text) { n.textContent = text; }
-                    return n;
-                }
-                function numberField(label, value, step, onInput) {
-                    var wrap = el('div', 'col');
-                    wrap.appendChild(el('label', 'small text-muted', label));
-                    var inp = el('input', 'form-control form-control-sm');
-                    inp.type = 'number';
-                    inp.step = step;
-                    inp.min = '0';
-                    inp.value = value;
-                    inp.addEventListener('input', function () { onInput(inp.value); syncStops(); });
-                    wrap.appendChild(inp);
-                    return wrap;
-                }
-
-                function fixLinks() {
-                    var lastPick = 0;
-                    stops.forEach(function (s, i) {
-                        if (s.kind === 'pickup') { lastPick = i + 1; s.from_no = ''; return; }
-                        var n = parseInt(s.from_no, 10) || 0;
-                        var ok = n >= 1 ? ((i - n) >= 0 ? stops[n - 1].kind === 'pickup' : false) : false;
-                        if (!ok) { s.from_no = lastPick || ''; }
-                    });
-                }
-
-                function syncStops() {
-                    fixLinks();
-                    var pick = 0, drop = 0, dist = 0, problems = [], perPick = {};
-                    stops.forEach(function (s, i) {
-                        var w = parseFloat(s.weight) || 0;
-                        if (s.kind === 'pickup') { pick += w; perPick[i + 1] = perPick[i + 1] || 0; }
-                        else { drop += w; if (s.from_no) { perPick[s.from_no] = (perPick[s.from_no] || 0) + w; } }
-                        if (i > 0) { dist += parseFloat(s.leg_km) || 0; }
-                    });
-                    stops.forEach(function (s, i) {
-                        if (s.kind === 'pickup') {
-                            var w = parseFloat(s.weight) || 0, got = perPick[i + 1] || 0;
-                            if (Math.abs(w - got) > 0.01) { problems.push('Stop ' + (i + 1) + ' picks up ' + w + ' kg but its drop-offs add up to ' + got + ' kg'); }
-                        }
-                    });
-                    fStops.value = JSON.stringify(stops);
-                    fOrigin.value = stops.length ? stops[0].location_id : '';
-                    fDest.value = stops.length ? stops[stops.length - 1].location_id : '';
-                    fWeight.value = pick > 0 ? String(pick) : '';
-                    fDist.value = dist > 0 ? String(dist) : '';
-                    var bad = problems.length > 0;
-                    var msg = 'Pickup ' + pick + ' kg · Drop-off ' + drop + ' kg · Distance ' + dist + ' km';
-                    stopsTotal.className = 'small fw-semibold mt-2 ' + (bad ? 'text-danger' : 'text-muted');
-                    stopsTotal.textContent = bad ? msg + ' — ' + problems.join('; ') + '.' : msg;
-                    computeEstimate();
-                    showAvail();
-                }
-
-                function renderStops() {
-                    stopsBox.innerHTML = '';
-                    stops.forEach(function (s, i) {
-                        var card = el('div', 'border rounded p-2 mb-2');
-                        var head = el('div', 'd-flex justify-content-between align-items-center mb-2');
-                        head.appendChild(el('span', 'small fw-semibold', 'Stop ' + (i + 1)));
-                        if (stops.length > 2) {
-                            var rm = el('button', 'btn btn-sm btn-outline-danger py-0', '✕');
-                            rm.type = 'button';
-                            rm.addEventListener('click', function () {
-                                stops.forEach(function (x) {
-                                    var n = parseInt(x.from_no, 10) || 0;
-                                    if (n === i + 1) { x.from_no = ''; } else if (n > i + 1) { x.from_no = n - 1; }
-                                });
-                                stops.splice(i, 1); renderStops(); syncStops();
-                            });
-                            head.appendChild(rm);
-                        }
-                        card.appendChild(head);
-
-                        var row1 = el('div', 'row g-2 mb-2');
-                        var c1 = el('div', 'col-4');
-                        var kind = el('select', 'form-select form-select-sm');
-                        [['pickup', 'Pickup'], ['dropoff', 'Drop-off']].forEach(function (o) {
-                            var op = el('option', '', o[1]);
-                            op.value = o[0];
-                            if (s.kind === o[0]) { op.selected = true; }
-                            kind.appendChild(op);
-                        });
-                        kind.addEventListener('change', function () { s.kind = kind.value; syncStops(); renderStops(); });
-                        c1.appendChild(kind);
-                        var c2 = el('div', 'col');
-                        var loc = el('select', 'form-select form-select-sm');
-                        var ph = el('option', '', 'Select location…');
-                        ph.value = '';
-                        loc.appendChild(ph);
-                        LOCATIONS.forEach(function (l) {
-                            var op = el('option', '', l.name);
-                            op.value = l.id;
-                            if (String(s.location_id) === String(l.id)) { op.selected = true; }
-                            loc.appendChild(op);
-                        });
-                        loc.addEventListener('change', function () { s.location_id = loc.value; syncStops(); renderStops(); });
-                        c2.appendChild(loc);
-                        row1.appendChild(c1);
-                        row1.appendChild(c2);
-                        card.appendChild(row1);
-
-                        if (s.kind === 'dropoff') {
-                            var fromRow = el('div', 'mb-2');
-                            fromRow.appendChild(el('label', 'small text-muted', 'Cargo comes from'));
-                            var fromSel = el('select', 'form-select form-select-sm');
-                            stops.forEach(function (p, pi) {
-                                if (p.kind === 'pickup' ? (i - pi) > 0 : false) {
-                                    var locName = '';
-                                    LOCATIONS.forEach(function (l) { if (String(l.id) === String(p.location_id)) { locName = l.name; } });
-                                    var po = el('option', '', 'Stop ' + (pi + 1) + ' pickup' + (locName ? ' — ' + locName : ''));
-                                    po.value = pi + 1;
-                                    if (String(s.from_no) === String(pi + 1)) { po.selected = true; }
-                                    fromSel.appendChild(po);
-                                }
-                            });
-                            fromSel.addEventListener('change', function () { s.from_no = parseInt(fromSel.value, 10) || ''; syncStops(); });
-                            fromRow.appendChild(fromSel);
-                            card.appendChild(fromRow);
-                        }
-                        var row2 = el('div', 'row g-2 mb-2');
-                        row2.appendChild(numberField('Weight (kg)', s.weight, '0.01', function (v) { s.weight = v; }));
-                        row2.appendChild(numberField('Boxes', s.boxes, '1', function (v) { s.boxes = v; }));
-                        if (i > 0) {
-                            row2.appendChild(numberField('km from previous stop', s.leg_km, '0.01', function (v) { s.leg_km = v; }));
-                        }
-                        card.appendChild(row2);
-
-                        var note = el('input', 'form-control form-control-sm');
-                        note.type = 'text';
-                        note.placeholder = 'Note (contact person, fragile, gate number…)';
-                        note.value = s.note;
-                        note.addEventListener('input', function () { s.note = note.value; syncStops(); });
-                        card.appendChild(note);
-                        stopsBox.appendChild(card);
-                    });
-                }
-
-                try { stops = JSON.parse(PREFILL.stops_json || '[]'); } catch (e) { stops = []; }
-                if (!stops.length) { stops = [blankStop('pickup'), blankStop('dropoff')]; }
-                document.getElementById('add_stop').addEventListener('click', function () {
-                    if (stops.length >= 10) { return; }
-                    stops.push(blankStop('dropoff'));
-                    renderStops();
-                    syncStops();
-                });
-                renderStops();
-                syncStops();
-
-                fStart.addEventListener('change', setMins);
-                setMins();
-                updateHint();
-                computeEstimate();
-                fetchAvailability();
-                showAvail();
-                fStart.addEventListener('change', onAny);
-                fEnd.addEventListener('change', onAny);
-                fWeight.addEventListener('input', function(){ computeEstimate(); showAvail(); });
-                fDist.addEventListener('input', computeEstimate);
-
-                updateHint();
-            })();
-            </script>
         </t>
     </template>
 
     <!-- REVIEW / CONFIRM PAGE -->
-    <!-- REVIEW / CONFIRM PAGE -->
-    <template id="portal_request_quote" name="Review Request">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <div class="fo-head">
+    <template id="portal_request_quote" name="Review your booking">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page fo-narrow">
+                <div class="foa-head">
                     <div>
-                        <h1>Review your request</h1>
+                        <h1>Review your booking</h1>
                         <p class="fo-sub">Nothing is submitted until you confirm below.</p>
                     </div>
                 </div>
                 <div class="fo-card fo-price mb-3">
                     <div class="text-muted">Estimated total</div>
-                    <div class="fo-price-value"><t t-esc="'{:,.2f}'.format(estimate)"/> Rs</div>
-                    <div class="text-muted small">Booked for <t t-esc="booked_days"/> day(s) and <t t-esc="extra_hours"/> hour(s). The final price is confirmed when a manager approves your request.</div>
-                    <div class="mt-2 fw-bold" style="color:#dc2626;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra (at most <t t-esc="'{:,.2f}'.format(estimate * overrun_pct / 100)"/> Rs) can be added. Delays on our side are never charged.</div>
+                    <div class="fo-price-value"><t t-esc="currency.format(estimate)"/></div>
+                    <div class="text-muted small">Booked for <t t-esc="booked_days"/> <t t-esc="'day' if booked_days == 1 else 'days'"/> and <t t-esc="'%.10g' % round(float(extra_hours or 0), 2)"/> hours. The final price is confirmed when a manager approves your booking.</div>
+                    <div class="text-muted small" t-if="tax_percent"><t t-esc="tax_name"/> of <t t-esc="'%.10g' % tax_percent"/>% is added on the invoice.</div>
+                    <div class="text-muted small" t-if="route_source"><t t-esc="'Distance by road.' if route_source == 'road' else 'Distance estimated from the map.'"/></div>
+                    <div class="mt-2 fw-bold" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra (at most <t t-esc="currency.format(estimate * overrun_pct / 100)"/>) can be added. Delays on our side are never charged.</div>
                 </div>
                 <div class="fo-card mb-3">
                     <dl class="fo-kv">
@@ -551,8 +241,9 @@
                         <dt>Book from</dt><dd><t t-esc="start_txt"/></dd>
                         <dt>Book until</dt><dd><t t-esc="end_txt"/></dd>
                         <dt>Distance</dt><dd><t t-esc="distance_km"/> km</dd>
-                        <dt>Cargo weight</dt><dd><t t-esc="weight"/> kg</dd>
-                        <dt t-if="notes">Notes</dt><dd t-if="notes"><t t-esc="notes"/></dd>
+                        <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(weight or 0), 2)"/> kg</dd>
+                        <dt t-if="same_driver">Driver</dt><dd t-if="same_driver">The same as last time, if possible</dd>
+                        <dt t-if="notes">Message</dt><dd t-if="notes"><t t-esc="notes"/></dd>
                     </dl>
                 </div>
                 <div class="fo-card mb-4">
@@ -561,13 +252,13 @@
                         <li t-foreach="stops_view" t-as="s" t-attf-class="fo-stop fo-stop-#{s['kind']}">
                             <span class="fo-pin"/>
                             <strong><t t-esc="'Pickup' if s['kind'] == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s['location']"/><t t-if="s.get('from_name')"> <span class="text-muted">(cargo from <t t-esc="s['from_name']"/>)</span></t>
-                            <span class="text-muted">(<t t-esc="s['weight']"/> kg<t t-if="s['boxes']">, <t t-esc="s['boxes']"/> box(es)</t><t t-if="s['leg_km']">, +<t t-esc="s['leg_km']"/> km</t>)</span>
+                            <span class="text-muted">(<t t-esc="'%.10g' % round(float(s['weight'] or 0), 2)"/> kg<t t-if="s['boxes']">, <t t-esc="s['boxes']"/> box(es)</t><t t-if="s['leg_km']">, +<t t-esc="'%.10g' % round(float(s['leg_km'] or 0), 2)"/> km</t>)</span>
                             <div class="fo-stop-note" t-if="s['note']"><t t-esc="s['note']"/></div>
                         </li>
                     </ol>
-                    <div t-if="not stops_view"><t t-esc="origin.name"/> → <t t-esc="destination.name"/></div>
+                    <div t-if="not stops_view"><t t-esc="origin.name"/> to <t t-esc="destination.name"/></div>
                 </div>
-                <p class="fw-semibold">Are you sure you want to submit this request?</p>
+                <p class="fw-semibold">Are you sure you want to send this booking?</p>
                 <div class="d-flex gap-2">
                     <form method="post" action="/fleet/my/requests/new" class="flex-fill">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -577,43 +268,41 @@
                     <form method="post" action="/fleet/my/requests/confirm" class="flex-fill">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                         <t t-foreach="hidden.items()" t-as="kv"><input type="hidden" t-att-name="kv[0]" t-att-value="kv[1]"/></t>
-                        <button type="submit" class="btn btn-success w-100 py-2">Yes, submit request</button>
+                        <button type="submit" class="btn btn-primary w-100 py-2">Yes, send it</button>
                     </form>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 
 
     <!-- MY REQUESTS LIST -->
-    <!-- MY REQUESTS LIST -->
-    <template id="portal_requests_list" name="My Requests">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <div class="fo-head">
+    <template id="portal_requests_list" name="My bookings">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <div class="foa-head">
                     <div>
-                        <h1>My Requests</h1>
+                        <h1>My bookings</h1>
                         <p class="fo-sub">Everything you have asked for, in one place.</p>
                     </div>
-                    <a href="/fleet/my/requests/new" class="btn btn-primary">+ New Request</a>
+                    <a href="/fleet/my/requests/new" class="btn btn-primary">New booking</a>
                 </div>
-                <div class="fo-chips" t-if="requests">
-                    <button type="button" class="fo-chipbtn active" data-fo-filter="all">All</button>
-                    <button type="button" class="fo-chipbtn" data-fo-filter="active">Active</button>
-                    <button type="button" class="fo-chipbtn" data-fo-filter="closed">Closed</button>
+                <div class="foa-tabs mb-3" t-if="requests">
+                    <button type="button" class="foa-tab active" data-fo-filter="all">All</button>
+                    <button type="button" class="foa-tab" data-fo-filter="active">Active</button>
+                    <button type="button" class="foa-tab" data-fo-filter="closed">Closed</button>
                 </div>
-                <div class="fo-grid" t-if="requests">
+                <div class="foa-cards foa-look-lines" t-if="requests">
                     <t t-foreach="requests" t-as="r"><t t-set="tr" t-value="r"/><t t-call="fleetops.portal_request_card"/></t>
                 </div>
                 <t t-if="direct">
                     <div class="fo-section-title">Shipments arranged for you</div>
-                    <div class="fo-grid">
+                    <div class="foa-cards foa-look-lines">
                         <t t-foreach="direct" t-as="sh"><t t-set="tr" t-value="sh"/><t t-call="fleetops.portal_shipment_card"/></t>
                     </div>
                 </t>
-                <div class="fo-empty" t-if="not requests">No requests yet. <a href="/fleet/my/requests/new">Make your first one →</a></div>
-            </div></div>
+                <div class="fo-empty" t-if="not requests"><i class="fa fa-cube" aria-hidden="true"/><strong>No bookings yet</strong>See the price before you send anything.<br/><a href="/fleet/my/requests/new" class="btn btn-primary">Make your first one</a></div>
+            </div>
             <script type="text/javascript">
             (function () {
                 var chips = document.querySelectorAll('[data-fo-filter]');
@@ -638,13 +327,11 @@
 
 
     <!-- DETAIL -->
-    <!-- DETAIL -->
-    <template id="portal_request_detail" name="Request Detail">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <a href="/fleet/my/requests" class="text-muted small">← Back to My Requests</a>
-                <div class="fo-head mt-2">
+    <template id="portal_request_detail" name="Booking">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <a href="/fleet/my/requests" class="foa-back">← Back to my bookings</a>
+                <div class="foa-head">
                     <div>
                         <h1><t t-esc="req.name"/></h1>
                         <p class="fo-sub"><t t-esc="dict(req._fields['vehicle_type'].selection).get(req.vehicle_type)"/> booking</p>
@@ -659,15 +346,15 @@
 
                 <div class="fo-card mb-3" t-if="req.shipment_id.eta_final">
                     <div class="fo-ref mb-1">Estimated arrival</div>
-                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="req.shipment_id.eta_final" t-options="{'widget': 'datetime'}"/></div>
-                    <div class="small text-muted" t-if="req.shipment_id.eta_next">Next: <t t-esc="req.shipment_id.eta_next_name"/> at about <t t-esc="req.shipment_id.eta_next" t-options="{'widget': 'datetime'}"/></div>
-                    <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="req.shipment_id.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
+                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="req.shipment_id.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
+                    <div class="small text-muted" t-if="req.shipment_id.eta_next">Next: <t t-esc="req.shipment_id.eta_next_name"/> at about <t t-esc="req.shipment_id.eta_next" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
+                    <div class="small fw-bold mt-1" style="color:#a3262b;" t-if="req.shipment_id.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
                     <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
                 </div>
-                <div class="fo-card mb-3" t-if="req.shipment_id.live_embed_url">
-                    <div class="fo-ref mb-2">Where is my delivery?</div>
-                    <div class="small text-muted mb-2"><t t-esc="req.shipment_id.live_seen"/></div>
-                    <iframe t-att-src="req.shipment_id.live_embed_url" width="100%" height="260" style="border:0;border-radius:10px;" loading="lazy"></iframe>
+                <div class="fo-card mb-3 fo-mapcard" t-if="req._route_places() and (req.stop_ids.location_id | req.origin_id | req.destination_id).filtered('has_position')">
+                    <div class="fo-ref mb-2" t-esc="'Where is my delivery?' if req.shipment_id.live_map_url else 'Route on the map'"/>
+                    <div class="small text-muted mb-2" t-if="req.shipment_id.live_map_url" t-esc="req.shipment_id.live_seen"/>
+                    <div class="fo-map" t-attf-data-fo-map="/fleet/my/requests/#{req.id}/map" t-att-data-live="'1' if req.shipment_id.live_map_url else None"/>
                 </div>
                 <div class="fo-card mb-3" t-if="req.shipment_id and req.shipment_id.stop_ids and req.shipment_id.status in ('in_transit', 'delivered')">
                     <div class="fo-ref mb-3">Live progress</div>
@@ -675,13 +362,13 @@
                         <li class="fo-stop" t-if="req.shipment_id.started_at">
                             <span class="fo-pin"/>
                             <strong>Trip started</strong>
-                            <span class="text-muted"><t t-esc="req.shipment_id.started_at" t-options="{'widget': 'datetime'}"/></span>
+                            <span class="text-muted"><t t-esc="req.shipment_id.started_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </li>
                         <li t-foreach="req.shipment_id.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                             <span class="fo-pin"/>
                             <t t-if="s.state == 'done'">
                                 <strong><t t-esc="'Picked up at' if s.kind == 'pickup' else 'Delivered at'"/> <t t-esc="s.location_id.name"/></strong>
-                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime'}"/></span>
+                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                             </t>
                             <t t-elif="s.state == 'arrived'">
                                 <strong>Driver arrived at <t t-esc="s.location_id.name"/></strong>
@@ -711,30 +398,33 @@
                                 <li t-foreach="req.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                                     <span class="fo-pin"/>
                                     <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/><t t-if="s.kind == 'dropoff' and s.pickup_id"> <span class="text-muted">(cargo from <t t-esc="s.pickup_id.location_id.name"/>)</span></t>
-                                    <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t><t t-if="s.leg_km">, +<t t-esc="s.leg_km"/> km</t>)</span>
+                                    <span class="text-muted">(<t t-esc="'%.10g' % round(float(s.weight or 0), 2)"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t><t t-if="s.leg_km">, +<t t-esc="'%.10g' % round(float(s.leg_km or 0), 2)"/> km</t>)</span>
                                     <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
                                 </li>
                             </ol>
-                            <div t-if="not req.stop_ids"><t t-esc="req.origin_id.name"/> → <t t-esc="req.destination_id.name"/></div>
+                            <div t-if="not req.stop_ids"><t t-esc="req.origin_id.name"/> to <t t-esc="req.destination_id.name"/></div>
                         </div>
                         <div class="fo-card">
                             <dl class="fo-kv">
-                                <dt>Cargo weight</dt><dd><t t-esc="req.weight"/> kg</dd>
+                                <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(req.weight or 0), 2)"/> kg</dd>
                                 <dt>Distance</dt><dd><t t-esc="req.distance_km"/> km</dd>
-                                <dt>Book from</dt><dd><t t-esc="req.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
-                                <dt>Book until</dt><dd><t t-esc="req.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
-                                <dt t-if="req.notes">Notes</dt><dd t-if="req.notes"><t t-esc="req.notes"/></dd>
+                                <dt>Book from</dt><dd><t t-esc="req.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                                <dt>Book until</dt><dd><t t-esc="req.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                                <dt t-if="req.wished_driver_id">Driver</dt><dd t-if="req.wished_driver_id">You asked for the same driver as last time</dd>
+                                <dt t-if="req.notes">Message</dt><dd t-if="req.notes"><t t-esc="req.notes"/></dd>
                             </dl>
                         </div>
                     </div>
                     <div>
                         <div class="fo-card fo-price mb-3">
                             <div class="text-muted">Estimated cost</div>
-                            <div class="fo-price-value"><t t-esc="'{:,.2f}'.format(req.estimated_cost)"/> Rs</div>
+                            <div class="fo-price-value"><t t-esc="req.currency_id.format(req.estimated_cost)"/></div>
                             <div class="small mt-2" t-if="req.shipment_id and req.shipment_id.overrun_charge">
-                                <span style="color:#dc2626;">Late charge: <t t-esc="'{:,.2f}'.format(req.shipment_id.overrun_charge)"/> Rs</span><br/>
-                                <strong>Final cost: <t t-esc="'{:,.2f}'.format(req.shipment_id.final_cost)"/> Rs</strong>
+                                <span style="color:#a3262b;">Late charge: <t t-esc="req.currency_id.format(req.shipment_id.overrun_charge)"/></span><br/>
+                                <strong>Final cost: <t t-esc="req.currency_id.format(req.shipment_id.final_cost)"/></strong>
                             </div>
+                            <t t-set="pay_now" t-value="req.shipment_id._online_payment_due() if req.shipment_id else 0"/>
+                            <a t-if="pay_now" t-attf-href="/fleet/my/shipments/#{req.shipment_id.id}/pay" class="btn btn-primary w-100 mt-3">Pay <t t-esc="req.shipment_id.currency_id.format(pay_now)"/></a>
                             <div class="mt-3" t-if="req.shipment_id and req.shipment_id.status == 'delivered'"><a t-attf-href="/fleet/my/shipments/#{req.shipment_id.id}/invoice" class="btn btn-outline-primary btn-sm w-100">Download invoice (PDF)</a></div>
                         </div>
                         <div class="fo-card" t-if="req.shipment_id">
@@ -746,67 +436,70 @@
                         </div>
                     </div>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 
 
     <template id="portal_shipment_card" name="Fleet Portal Shipment Card">
-        <a t-attf-href="/fleet/my/shipments/#{tr.id}" class="fo-card">
-            <div class="fo-row">
-                <span class="fo-ref"><t t-esc="tr.name"/></span>
-                <span t-attf-class="fo-badge #{'fo-badge-rejected' if tr.status == 'cancelled' else 'fo-badge-approved' if tr.status in ('in_transit', 'delivered') else 'fo-badge-submitted'}">
-                    <t t-esc="{'draft': 'Being prepared', 'confirmed': 'Scheduled', 'in_transit': 'On the road', 'delivered': 'Delivered', 'cancelled': 'Cancelled'}.get(tr.status)"/>
-                </span>
-            </div>
-            <div class="fo-route"><t t-call="fleetops.portal_route"/></div>
-            <div class="fo-meta">
-                <span t-if="tr.scheduled_start"><t t-esc="tr.scheduled_start" t-options="{'widget': 'date'}"/> – <t t-esc="tr.expected_delivery" t-options="{'widget': 'date'}"/></span>
-                <span t-if="tr.vehicle_id"><t t-esc="tr.vehicle_id.name"/></span>
-            </div>
-            <div class="fo-cost" t-if="tr.status not in ('draft', 'cancelled')"><t t-esc="'{:,.2f}'.format(tr.final_cost if tr.status == 'delivered' else tr.estimated_cost)"/> Rs</div>
-        </a>
+        <t t-call="fleetops.portal_trip">
+            <t t-set="link" t-value="'/fleet/my/shipments/%s' % tr.id"/><t t-set="kind" t-value="tr.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/>
+            <t t-set="badge" t-value="{'draft': ('Planned', 'plain'), 'confirmed': ('Confirmed', 'confirmed'), 'in_transit': ('On the road', 'submitted'), 'delivered': ('Delivered', 'approved')}.get(tr.status, ('Cancelled', 'cancelled'))"/>
+            <t t-set="facts" t-value="[tr.name, tr.vehicle_id.name]"/><t t-set="when"><t t-call="fleetops.portal_when"/></t>
+            <t t-set="price" t-value="tr.currency_id.format(tr.final_cost if tr.status == 'delivered' else tr.estimated_cost) if tr.status not in ('draft', 'cancelled') else ''"/>
+        </t>
     </template>
 
     <template id="portal_shipment_detail" name="Shipment Detail">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
+        <t t-call="fleetops.person_layout">
             <t t-set="fo_step" t-value="4 if ship.status == 'delivered' else 3 if ship.status == 'in_transit' else 2 if ship.status == 'confirmed' else 1"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <a href="/fleet/my" class="text-muted small">← Back to dashboard</a>
-                <div class="fo-head mt-2">
+            <t t-set="fo_names" t-value="[('fa-pencil', 'Planned'), ('fa-check', 'Confirmed'), ('fa-truck', 'On the road'), ('fa-flag-checkered', 'Delivered')]"/>
+            <div class="fo-page">
+                <a href="/fleet/my" class="foa-back">← Back to overview</a>
+                <div class="foa-head">
                     <div>
                         <h1><t t-esc="ship.name"/></h1>
                         <p class="fo-sub">Arranged for you by <t t-esc="ship.company_id.name"/></p>
                     </div>
-                    <span t-attf-class="fo-badge #{'fo-badge-rejected' if ship.status == 'cancelled' else 'fo-badge-approved' if ship.status in ('in_transit', 'delivered') else 'fo-badge-submitted'}">
-                        <t t-esc="{'draft': 'Being prepared', 'confirmed': 'Scheduled', 'in_transit': 'On the road', 'delivered': 'Delivered', 'cancelled': 'Cancelled'}.get(ship.status)"/>
+                    <span t-attf-class="fo-badge #{'fo-badge-rejected' if ship.status == 'cancelled' else 'fo-badge-approved' if ship.status == 'delivered' else 'fo-badge-submitted' if ship.status == 'in_transit' else 'fo-badge-confirmed'}">
+                        <t t-esc="{'draft': 'Planned', 'confirmed': 'Confirmed', 'in_transit': 'On the road', 'delivered': 'Delivered', 'cancelled': 'Cancelled'}.get(ship.status)"/>
                     </span>
                 </div>
 
                 <div class="fo-card mb-3">
-                    <div class="fo-tracker" t-if="ship.status != 'cancelled'">
-                        <t t-foreach="[(1, 'Being prepared'), (2, 'Scheduled'), (3, 'In transit'), (4, 'Delivered')]" t-as="st">
-                            <div t-attf-class="fo-step #{'done' if (st[0] &lt; fo_step or fo_step == 4) else 'current' if st[0] == fo_step else ''}">
-                                <span class="fo-dot"><t t-if="st[0] &lt; fo_step or fo_step == 4">✓</t><t t-else="" t-esc="st[0]"/></span>
-                                <span class="fo-step-label"><t t-esc="st[1]"/></span>
-                            </div>
-                        </t>
-                    </div>
+                    <ol class="foa-steps mb-0" t-if="ship.status != 'cancelled'">
+            <li t-foreach="fo_names" t-as="st" t-att-class="'done' if (st_index + 1 &lt; fo_step or fo_step == 4) else 'now' if st_index + 1 == fo_step else None" t-att-aria-current="'step' if st_index + 1 == fo_step else None"><i t-attf-class="fa #{st[0]}" aria-hidden="true"/><span t-esc="st[1]"/></li>
+        </ol>
                     <div class="fo-closed-note" t-if="ship.status == 'cancelled'">This shipment was cancelled. Please contact us if you have questions.</div>
+                </div>
+
+                <div class="fo-card mb-3" t-if="ship.status == 'delivered'" id="rate">
+                    <t t-if="ship.rating and not rate_error">
+                        <strong>Thank you for your rating: <t t-esc="ship.rating"/> of 5 stars.</strong>
+                        <div class="text-muted" t-if="ship.rating_note">“<t t-esc="ship.rating_note"/>”</div>
+                    </t>
+                    <form t-else="" method="post" t-attf-action="/fleet/my/shipments/#{ship.id}/rate">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <h2 class="h5">How did it go?</h2>
+                        <div class="alert alert-danger" role="alert" t-if="rate_error" t-esc="rate_error"/>
+                        <fieldset class="fo-stars"><legend class="visually-hidden">Stars</legend>
+                            <label t-foreach="[(5, 'Very good'), (4, 'Good'), (3, 'Okay'), (2, 'Bad'), (1, 'Very bad')]" t-as="s"><input type="radio" name="stars" t-att-value="s[0]" required="required"/> <t t-esc="s[0]"/> ★ <span class="text-muted" t-esc="s[1]"/></label></fieldset>
+                        <input type="text" name="note" maxlength="500" class="form-control mb-2" placeholder="Anything to add? (optional)" aria-label="Your comment"/>
+                        <button type="submit" class="btn btn-primary">Send</button>
+                    </form>
                 </div>
 
                 <div class="fo-card mb-3" t-if="ship.eta_final">
                     <div class="fo-ref mb-1">Estimated arrival</div>
-                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime'}"/></div>
-                    <div class="small text-muted" t-if="ship.eta_next">Next: <t t-esc="ship.eta_next_name"/> at about <t t-esc="ship.eta_next" t-options="{'widget': 'datetime'}"/></div>
-                    <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="ship.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
+                    <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
+                    <div class="small text-muted" t-if="ship.eta_next">Next: <t t-esc="ship.eta_next_name"/> at about <t t-esc="ship.eta_next" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
+                    <div class="small fw-bold mt-1" style="color:#a3262b;" t-if="ship.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
                     <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
                 </div>
-                <div class="fo-card mb-3" t-if="ship.live_embed_url">
-                    <div class="fo-ref mb-2">Where is my delivery?</div>
-                    <div class="small text-muted mb-2"><t t-esc="ship.live_seen"/></div>
-                    <iframe t-att-src="ship.live_embed_url" width="100%" height="260" style="border:0;border-radius:10px;" loading="lazy"></iframe>
+                <div class="fo-card mb-3 fo-mapcard" t-if="ship._route_places() and (ship.stop_ids.location_id | ship.origin_id | ship.destination_id).filtered('has_position')">
+                    <div class="fo-ref mb-2" t-esc="'Where is my delivery?' if ship.live_map_url else 'Route on the map'"/>
+                    <div class="small text-muted mb-2" t-if="ship.live_map_url" t-esc="ship.live_seen"/>
+                    <div class="fo-map" t-attf-data-fo-map="/fleet/my/shipments/#{ship.id}/map" t-att-data-live="'1' if ship.live_map_url else None"/>
                 </div>
                 <div class="fo-card mb-3" t-if="ship.stop_ids and ship.status in ('in_transit', 'delivered')">
                     <div class="fo-ref mb-3">Live progress</div>
@@ -814,13 +507,13 @@
                         <li class="fo-stop" t-if="ship.started_at">
                             <span class="fo-pin"/>
                             <strong>Trip started</strong>
-                            <span class="text-muted"><t t-esc="ship.started_at" t-options="{'widget': 'datetime'}"/></span>
+                            <span class="text-muted"><t t-esc="ship.started_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                         </li>
                         <li t-foreach="ship.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                             <span class="fo-pin"/>
                             <t t-if="s.state == 'done'">
                                 <strong><t t-esc="'Picked up at' if s.kind == 'pickup' else 'Delivered at'"/> <t t-esc="s.location_id.name"/></strong>
-                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime'}"/></span>
+                                <span class="text-muted"><t t-esc="s.done_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
                             </t>
                             <t t-elif="s.state == 'arrived'"><strong>Driver arrived at <t t-esc="s.location_id.name"/></strong></t>
                             <t t-elif="s.state == 'failed_wait'"><strong><t t-esc="s.location_id.name"/>:</strong> <span class="text-muted">there was a problem at this stop and we are sorting it out.</span></t>
@@ -839,17 +532,19 @@
                                 <li t-foreach="ship.stop_ids" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                                     <span class="fo-pin"/>
                                     <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/><t t-if="s.kind == 'dropoff' and s.pickup_id"> <span class="text-muted">(cargo from <t t-esc="s.pickup_id.location_id.name"/>)</span></t>
-                                    <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
+                                    <span class="text-muted">(<t t-esc="'%.10g' % round(float(s.weight or 0), 2)"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
                                     <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
                                 </li>
                             </ol>
-                            <div t-if="not ship.stop_ids"><t t-esc="ship.origin_id.name"/> → <t t-esc="ship.destination_id.name"/></div>
+                            <div t-if="not ship.stop_ids"><t t-esc="ship.origin_id.name"/> to <t t-esc="ship.destination_id.name"/></div>
                         </div>
                         <div class="fo-card">
                             <dl class="fo-kv">
-                                <dt>Cargo weight</dt><dd><t t-esc="ship.weight"/> kg</dd>
-                                <dt>Pickup time</dt><dd><t t-esc="ship.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
-                                <dt>Expected delivery</dt><dd><t t-esc="ship.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
+                                <dt>Cargo weight</dt><dd><t t-esc="'%.10g' % round(float(ship.weight or 0), 2)"/> kg</dd>
+                                <dt t-if="ship.boxes">Boxes</dt><dd t-if="ship.boxes" t-esc="ship.boxes"/>
+                                <dt t-if="ship.delivery_type">Delivery</dt><dd t-if="ship.delivery_type" t-esc="dict(ship._fields['delivery_type'].selection)[ship.delivery_type]"/>
+                                <dt>Pickup time</dt><dd><t t-esc="ship.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                                <dt>Expected delivery</dt><dd><t t-esc="ship.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
                                 <dt t-if="ship.vehicle_id">Vehicle</dt><dd t-if="ship.vehicle_id"><t t-esc="ship.vehicle_id.name"/> (<t t-esc="ship.vehicle_id.license_plate"/>)</dd>
                                 <dt t-if="ship.driver_id">Driver</dt><dd t-if="ship.driver_id"><t t-esc="ship.driver_id.name"/></dd>
                             </dl>
@@ -858,16 +553,19 @@
                     <div t-if="ship.status not in ('draft', 'cancelled')">
                         <div class="fo-card fo-price">
                             <div class="text-muted"><t t-esc="'Final cost' if ship.status == 'delivered' else 'Estimated cost'"/></div>
-                            <div class="fo-price-value"><t t-esc="'{:,.2f}'.format(ship.final_cost if ship.status == 'delivered' else ship.estimated_cost)"/> Rs</div>
-                            <div class="small mt-1 text-muted" t-if="ship.status == 'delivered'">Payment: <strong><t t-esc="dict(ship._fields['payment_state'].selection).get(ship.payment_state)"/></strong><t t-if="ship.balance &gt; 0"> (balance <t t-esc="'{:,.2f}'.format(ship.balance)"/> Rs)</t></div>
+                            <div class="fo-price-value"><t t-esc="ship.currency_id.format(ship.final_cost if ship.status == 'delivered' else ship.estimated_cost)"/></div>
+                            <div class="small mt-1 text-muted" t-if="ship.status == 'delivered'">Payment: <strong><t t-esc="dict(ship._fields['payment_state'].selection).get(ship.payment_state)"/></strong><t t-if="ship.balance &gt; 0"> (balance <t t-esc="ship.currency_id.format(ship.balance)"/>)</t></div>
                             <div class="small mt-2" t-if="ship.overrun_charge">
-                                <span style="color:#dc2626;">Includes a late charge of <t t-esc="'{:,.2f}'.format(ship.overrun_charge)"/> Rs</span>
+                                <span style="color:#a3262b;">Includes a late charge of <t t-esc="ship.currency_id.format(ship.overrun_charge)"/></span>
                             </div>
+                            <div class="small mt-1 text-muted" t-if="ship.tax_amount">Includes <t t-esc="ship.currency_id.format(ship.tax_amount)"/> tax</div>
+                            <t t-set="pay_now" t-value="ship._online_payment_due()"/>
+                            <a t-if="pay_now" t-attf-href="/fleet/my/shipments/#{ship.id}/pay" class="btn btn-primary w-100 mt-3">Pay <t t-esc="ship.currency_id.format(pay_now)"/></a>
                             <div class="mt-3" t-if="ship.status == 'delivered'"><a t-attf-href="/fleet/my/shipments/#{ship.id}/invoice" class="btn btn-outline-primary btn-sm w-100">Download invoice (PDF)</a></div>
                         </div>
                     </div>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 </odoo>

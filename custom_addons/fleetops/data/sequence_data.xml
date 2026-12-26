@@ -14,4 +14,12 @@
         <field name="padding">5</field>
         <field name="company_id" eval="False"/>
     </record>
+    <record id="seq_fleetops_subscription_invoice" model="ir.sequence">
+        <field name="name">Subscription Invoice</field>
+        <field name="code">fleetops.subscription.invoice</field>
+        <field name="prefix">SUB-%(year)s-</field>
+        <field name="padding">5</field>
+        <field name="implementation">no_gap</field>
+        <field name="company_id" eval="False"/>
+    </record>
 </odoo>

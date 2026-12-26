@@ -22,6 +22,8 @@
                     <field name="user_id" invisible="1"/>
                     <button name="action_send_invitation" type="object" string="Send Invitation"
                             class="oe_highlight" invisible="user_id or not id"/>
+                    <button name="action_erase_personal_data" type="object" string="Erase personal data" invisible="not id" groups="fleetops.group_fleetops_owner"
+                            confirm="This removes the name, contact details, login, saved places and delivery signatures of this customer for good. Shipments and amounts stay for your books. Continue?"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -36,10 +38,7 @@
                         <field name="address"/>
                     </group>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids"/>
-                    <field name="message_ids"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>

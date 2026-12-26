@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleetops_location_form" model="ir.ui.view">
+        <field name="name">fleetops.location.form</field>
+        <field name="model">fleetops.location</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="e.g. Main warehouse"/></h1></div>
+                    <div class="alert alert-info" role="status" invisible="company_id or not id">This is a shared example place. Create your own place to add an address and a contact.</div>
+                    <group>
+                        <group>
+                            <field name="address"/>
+                            <field name="contact_name"/>
+                            <field name="contact_phone" widget="phone"/>
+                        </group>
+                        <group>
+                            <field name="lat"/>
+                            <field name="lng"/>
+                            <field name="customer_id" readonly="1" invisible="not customer_id"/>
+                            <field name="company_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <widget name="fleetops_place_picker"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_fleetops_location_list" model="ir.ui.view">
+        <field name="name">fleetops.location.list</field>
+        <field name="model">fleetops.location</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="address"/>
+                <field name="contact_phone"/>
+                <field name="has_position"/>
+                <field name="customer_id" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_fleetops_live_map" model="ir.actions.client">
+        <field name="name">Live map</field>
+        <field name="tag">fleetops_live_map</field>
+    </record>
+
+    <record id="view_fleetops_shipment_form_map" model="ir.ui.view">
+        <field name="name">fleetops.shipment.form.map</field>
+        <field name="model">fleetops.shipment</field>
+        <field name="inherit_id" ref="view_fleetops_shipment_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='stop_ids'][@nolabel='1']/.." position="after">
+                <field name="route_line" invisible="1"/>
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-3" invisible="not is_manager">
+                    <button name="action_calculate_distances" type="object" string="Calculate distances" class="btn-secondary" icon="fa-road"
+                            invisible="status not in ('draft', 'confirmed')"/>
+                    <button name="action_suggest_order" type="object" string="Suggest best order" class="btn-secondary" icon="fa-magic"
+                            invisible="status not in ('draft', 'confirmed') or not stop_ids"/>
+                    <span class="text-muted small" invisible="not route_source">Distance: <field name="route_source" class="d-inline"/></span>
+                </div>
+                <widget name="fleetops_trip_map"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_fleetops_request_form_map" model="ir.ui.view">
+        <field name="name">fleetops.shipment.request.form.map</field>
+        <field name="model">fleetops.shipment.request</field>
+        <field name="inherit_id" ref="view_fleetops_shipment_request_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='stop_ids'][@nolabel='1']/.." position="after">
+                <field name="route_line" invisible="1"/>
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-3" invisible="status != 'submitted'">
+                    <button name="action_calculate_distances" type="object" string="Calculate distances" class="btn-secondary" icon="fa-road"/>
+                    <button name="action_suggest_order" type="object" string="Suggest best order" class="btn-secondary" icon="fa-magic" invisible="not stop_ids"/>
+                    <span class="text-muted small" invisible="not route_source">Distance: <field name="route_source" class="d-inline"/></span>
+                </div>
+                <widget name="fleetops_trip_map"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

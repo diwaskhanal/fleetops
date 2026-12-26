@@ -1,12 +1,14 @@
 from odoo import fields, http
 from odoo.http import request
 
+from .common import account_error, allow_attempt, finish_signup, too_many_attempts
+
 ROLE_GROUPS = {
     'driver': 'fleetops.group_fleetops_driver',
+    'marketing': 'fleetops.group_fleetops_marketing',
     'manager': 'fleetops.group_fleetops_manager',
     'owner': 'fleetops.group_fleetops_owner',
 }
-ROLE_LABELS = {'driver': 'Driver', 'manager': 'Fleet Manager', 'owner': 'Company Owner'}
 
 
 class FleetopsTeamSignup(http.Controller):
@@ -28,34 +30,33 @@ class FleetopsTeamSignup(http.Controller):
         return request.render('fleetops.team_signup_template', {
             'invite': invite,
             'company': invite.company_id,
-            'role_label': ROLE_LABELS.get(invite.fleetops_role, ''),
+            'role_label': dict(invite._fields['fleetops_role']._description_selection(invite.env)).get(invite.fleetops_role, ''),
             'error': kw.get('error'),
         })
 
     @http.route('/fleet/team/join/<string:token>/submit', type='http', auth='public', website=True,
                 methods=['POST'], csrf=True)
     def team_join_submit(self, token, **post):
+        if not allow_attempt('join', 30, 60):
+            return too_many_attempts()
         invite = self._get_valid_invite(token)
         if not invite:
             return request.render('fleetops.team_invite_invalid_template')
         back = '/fleet/team/join/%s?error=' % token
         name = (post.get('name') or invite.name or '').strip()
-        email = (invite.email or '').strip()
+        email = (invite.email or '').strip().lower()
         password = post.get('password') or ''
-        if not name or not email or not password:
-            return request.redirect(back + 'missing')
-        if len(password) < 8:
-            return request.redirect(back + 'short')
-        if password != post.get('password_confirm'):
-            return request.redirect(back + 'mismatch')
+        error = account_error(name, email, password, post.get('password_confirm'), post.get('terms'))
+        if error:
+            return request.redirect(back + error)
         Users = request.env['res.users'].sudo()
-        if Users.with_context(active_test=False).search([('login', '=', email)], limit=1):
-            return request.redirect(back + 'exists')
 
         company = invite.company_id
-        role_group = request.env.ref(ROLE_GROUPS[invite.fleetops_role])
+        own = Users._fleetops_role_from(invite.fleetops_role)
+        if invite.fleetops_role not in ROLE_GROUPS and own.company_id != company:
+            return request.render('fleetops.team_invite_invalid_template')
+        role_group = request.env.ref(ROLE_GROUPS.get(invite.fleetops_role) or 'fleetops.group_fleetops_custom')
         internal_group = request.env.ref('base.group_user')
-        home_action = request.env.ref('fleetops.action_fleetops_shipment')
         user = Users.with_context(no_reset_password=True).create({
             'name': name,
             'login': email,
@@ -63,10 +64,12 @@ class FleetopsTeamSignup(http.Controller):
             'password': password,
             'company_id': company.id,
             'company_ids': [(6, 0, [company.id])],
+            'fleetops_terms_accepted_at': fields.Datetime.now(),
             'group_ids': [(4, internal_group.id), (4, role_group.id)],
-            'action_id': home_action.id,
         })
-        redirect_to = '/odoo'
+        if own:
+            user._fleetops_take_role(own)
+        redirect_to = '/fleet/admin'
         if invite.fleetops_role == 'driver':
             Driver = request.env['fleetops.driver'].sudo()
             existing = Driver.search([('email', '=', email), ('company_id', '=', company.id),
@@ -77,6 +80,5 @@ class FleetopsTeamSignup(http.Controller):
                 Driver.create({'name': name, 'license_number': 'TO BE ADDED', 'email': email,
                                'user_id': user.id, 'company_id': company.id})
             redirect_to = '/fleet/driver'
-            user.write({'action_id': request.env.ref('fleetops.action_fleetops_driver_app').id})
         invite.write({'state': 'used', 'user_id': user.id})
-        return request.redirect('/web/login?redirect=' + redirect_to)
+        return finish_signup(user, redirect_to)

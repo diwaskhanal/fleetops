@@ -65,45 +65,99 @@
         <field name="arch" type="xml">
             <form create="0" delete="0">
                 <sheet>
-                    <div class="oe_title"><h1>Delivery Proof Settings</h1></div>
-                    <p class="text-muted">Choose what drivers must capture at each drop-off. Anything you switch off is hidden from the driver. Pickups only ask for an optional photo.</p>
-                    <group>
-                        <field name="company_id" readonly="1"/>
-                        <field name="require_signature"/>
-                        <field name="require_photo"/>
-                        <field name="require_name"/>
-                        <field name="require_phone"/>
-                        <field name="require_barcode"/>
-                        <field name="overrun_cap_pct"/>
-                        <field name="overrun_grace_minutes"/>
-                        <field name="notify_customers"/>
-                        <field name="avg_speed_kmh"/>
-                        <field name="stop_minutes"/>
-                        <field name="route_history_days"/>
-                        <field name="sms_enabled"/>
-                        <field name="sms_mode" invisible="not sms_enabled"/>
-                        <field name="sms_country_code" invisible="not sms_enabled"/>
-                        <field name="twilio_sid" invisible="not sms_enabled or sms_mode != 'twilio'"/>
-                        <field name="twilio_token" password="True" invisible="not sms_enabled or sms_mode != 'twilio'"/>
-                        <field name="twilio_from" invisible="not sms_enabled or sms_mode != 'twilio'"/>
-                        <field name="sms_url" invisible="not sms_enabled or sms_mode != 'http'"/>
-                        <field name="sms_http_method" invisible="not sms_enabled or sms_mode != 'http'"/>
-                        <field name="sms_token" password="True" invisible="not sms_enabled or sms_mode != 'http'"/>
-                        <field name="tracking_mode"/>
-                        <field name="tracker_token" invisible="tracking_mode != 'tracker'"/>
-                        <button name="action_new_tracker_token" type="object" string="Generate new access key" class="btn-secondary" invisible="tracking_mode != 'tracker'"/>
-                    </group>
+                    <div class="oe_title"><h1>Settings</h1><field name="company_id" readonly="1"/></div>
+                    <notebook>
+                        <page string="Prices" name="prices">
+                            <p class="text-muted">Used for the price a customer sees while booking. After approval, the rates of the chosen vehicle count. Existing shipments keep their price until their route, weight, dates or vehicle change.</p>
+                            <group>
+                                <group string="General">
+                                    <field name="currency_id" options="{'no_create': True}"/>
+                                    <field name="fuel_price"/>
+                                    <field name="handling_rate"/>
+                                </group>
+                                <group string="Tax">
+                                    <field name="tax_name"/>
+                                    <field name="tax_percent"/>
+                                </group>
+                            </group>
+                            <separator string="Price per vehicle type"/>
+                            <field name="rate_ids">
+                                <list editable="bottom">
+                                    <field name="vehicle_type"/>
+                                    <field name="daily_rate" width="160px"/>
+                                    <field name="hourly_rate" width="180px"/>
+                                    <field name="fuel_efficiency" width="180px"/>
+                                </list>
+                            </field>
+                            <separator string="Discount for long bookings" class="mt-4"/>
+                            <field name="tier_ids">
+                                <list editable="bottom">
+                                    <field name="min_days"/>
+                                    <field name="percent"/>
+                                </list>
+                            </field>
+                            <group string="Late deliveries" class="mt-4">
+                                <field name="overrun_cap_pct"/>
+                                <field name="overrun_grace_minutes"/>
+                            </group>
+                        </page>
+                        <page string="Online payments" name="payments">
+                            <group>
+                                <field name="online_payment" widget="radio"/>
+                            </group>
+                            <button name="%(fleetops.action_fleetops_payment_setup)d" type="action" string="Connect a payment provider" class="btn-primary"
+                                    groups="fleetops.group_fleetops_owner"/>
+                            <p class="text-muted mt-2">The money goes straight to your own account with the provider. Only the company owner can connect one.</p>
+                        </page>
+                        <page string="Delivery proof" name="proof">
+                            <p class="text-muted">Choose what drivers must capture at each drop-off. Anything you switch off is hidden from the driver. Pickups only ask for an optional photo.</p>
+                            <group>
+                                <field name="require_signature"/>
+                                <field name="require_photo"/>
+                                <field name="require_name"/>
+                                <field name="require_phone"/>
+                                <field name="require_barcode"/>
+                            </group>
+                        </page>
+                        <page string="Live location" name="tracking">
+                            <group>
+                                <field name="tracking_mode"/>
+                                <field name="route_history_days"/>
+                                <field name="avg_speed_kmh"/>
+                                <field name="stop_minutes"/>
+                                <field name="tracker_token" invisible="tracking_mode != 'tracker'" groups="fleetops.group_fleetops_owner"/>
+                            </group>
+                            <button name="action_new_tracker_token" type="object" string="Generate new access key" class="btn-secondary" invisible="tracking_mode != 'tracker'" groups="fleetops.group_fleetops_owner"/>
+                            <p class="text-muted mt-2">Tell your drivers that their position is shared during a trip. The route history is deleted after the number of days above.</p>
+                        </page>
+                        <page string="Messages" name="messages">
+                            <group>
+                                <field name="notify_customers"/>
+                                <field name="sms_enabled"/>
+                                <field name="sms_mode" invisible="not sms_enabled"/>
+                                <field name="sms_country_code" invisible="not sms_enabled"/>
+                            </group>
+                            <group groups="fleetops.group_fleetops_owner" invisible="not sms_enabled">
+                                <field name="twilio_sid" invisible="sms_mode != 'twilio'"/>
+                                <field name="twilio_token" password="True" invisible="sms_mode != 'twilio'"/>
+                                <field name="twilio_from" invisible="sms_mode != 'twilio'"/>
+                                <field name="sms_url" invisible="sms_mode != 'http'"/>
+                                <field name="sms_http_method" invisible="sms_mode != 'http'"/>
+                                <field name="sms_token" password="True" invisible="sms_mode != 'http'"/>
+                            </group>
+                        </page>
+                    </notebook>
                 </sheet>
             </form>
         </field>
     </record>
 
     <record id="action_fleetops_proof_settings" model="ir.actions.server">
-        <field name="name">Delivery Settings</field>
+        <field name="name">Settings</field>
         <field name="model_id" ref="model_fleetops_proof_config"/>
         <field name="state">code</field>
         <field name="code">rec = env['fleetops.proof.config']._for_company(env.company)
-action = {'type': 'ir.actions.act_window', 'name': 'Delivery Proof Settings', 'res_model': 'fleetops.proof.config', 'res_id': rec.id, 'views': [(False, 'form')], 'view_mode': 'form', 'target': 'current'}</field>
+action = {'type': 'ir.actions.act_window', 'name': 'Settings', 'res_model': 'fleetops.proof.config', 'res_id': rec.id, 'views': [(False, 'form')], 'view_mode': 'form', 'target': 'current'}</field>
     </record>
 
 </odoo>

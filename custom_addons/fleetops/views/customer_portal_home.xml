@@ -1,14 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <template id="portal_my_home_fleetops" name="Fleet Requests Entry" inherit_id="portal.portal_my_home" priority="30">
-        <xpath expr="//div[hasclass('o_portal_docs')]" position="inside">
-            <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/fleetops/static/description/icon.png'"/>
-                <t t-set="title">My Shipment Requests</t>
-                <t t-set="text">Submit and track your shipment requests</t>
-                <t t-set="url" t-value="'/fleet/my'"/>
-                <t t-set="config_card" t-value="True"/>
-            </t>
+    <!-- ================= the frame of the office pages, for everybody else and for the account pages ================= -->
+    <template id="person_layout" name="Fleet: Pages of one Person">
+        <t t-set="frame" t-value="request.env.user._fleetops_frame()"/>
+        <t t-call="fleetops.admin_layout">
+            <t t-set="area" t-value="frame['area']"/><t t-set="area_name" t-value="frame['area_name']"/><t t-set="side" t-value="frame['side']"/><t t-set="beside" t-value="frame['beside']"/>
+            <t t-set="here" t-value="frame['here']"/><t t-set="waiting" t-value="frame['waiting']"/><t t-set="user_role" t-value="frame['user_role']"/><t t-set="note" t-value="None"/>
+            <t t-set="title" t-value="title or frame['title']"/>
+            <t t-out="0"/>
+        </t>
+    </template>
+
+    <template id="portal_layout_fleetops" name="Fleet: Account Pages" inherit_id="portal.portal_layout" priority="90">
+        <xpath expr="//div[@id='wrap']/div" position="replace"><div class="fo-account"><t t-out="0"/></div></xpath>
+        <xpath expr="//div[hasclass('o_portal')]" position="replace"/>
+        <xpath expr="//t[@t-call='portal.frontend_layout']" position="attributes"><attribute name="t-call">fleetops.person_layout</attribute></xpath>
+    </template>
+
+    <template id="portal_my_home_fleetops" name="Fleet: Account Start" inherit_id="portal.portal_my_home" priority="90">
+        <xpath expr="//div[hasclass('o_portal_my_home')]" position="replace">
+            <div class="foa-head"><h1>Hello, <t t-esc="request.env.user.name"/></h1></div>
+            <div class="fo-account-cards">
+                <a t-foreach="request.env.user._fleetops_account_links()[1:]" t-as="l" t-att-href="l['url']" class="fo-card">
+                    <i t-attf-class="fa fa-fw #{l['icon']}" aria-hidden="true"/><strong t-esc="l['label']"/><span t-esc="l['text']"/>
+                </a>
+            </div>
         </xpath>
+    </template>
+
+    <template id="portal_my_security_fleetops" name="Fleet: Password and Security" inherit_id="portal.portal_my_security" priority="90">
+        <xpath expr="//a[@href='/my/']/.." position="replace"><div class="foa-head"><h1>Password and security</h1></div></xpath>
+        <xpath expr="//section[@name='portal_change_password']/h4" position="replace"><h2>Change your password</h2></xpath>
+        <xpath expr="//section[@name='portal_change_password']//button[hasclass('btn-light')]" position="attributes"><attribute name="class">btn btn-primary</attribute></xpath>
+        <xpath expr="//section[@name='portal_revoke_all_devices_popup']/h4" position="replace"><h2>Signed in somewhere else?</h2><p>This signs you out on every phone and computer.</p></xpath>
+        <xpath expr="//section[@name='portal_revoke_all_devices_popup']//button" position="attributes"><attribute name="class">btn btn-outline-primary</attribute></xpath>
+        <xpath expr="//section[@name='portal_deactivate_account']/h4" position="replace"><h2>Close your account</h2><p>You will not be able to sign in again. This cannot be undone.</p></xpath>
+        <xpath expr="//section[@name='portal_deactivate_account']/button" position="attributes"><attribute name="class">btn btn-outline-danger</attribute></xpath>
+    </template>
+
+    <template id="portal_my_details_fleetops" name="Fleet: My Details" inherit_id="portal.portal_my_details" priority="90">
+        <xpath expr="//div[hasclass('o_customer_address_fill')]" position="before"><div class="foa-head"><h1>My details</h1></div></xpath>
+    </template>
+
+    <template id="payment_methods_fleetops" name="Fleet: Saved Cards" inherit_id="payment.payment_methods" priority="90">
+        <xpath expr="//div[hasclass('wrap')]" position="replace">
+            <div class="fo-account">
+                <div class="foa-head"><h1>Saved cards</h1></div>
+                <div class="fo-card"><t t-call="payment.form"/></div>
+            </div>
+        </xpath>
+        <xpath expr="//t[@t-call='portal.frontend_layout']" position="attributes"><attribute name="t-call">fleetops.person_layout</attribute></xpath>
     </template>
 </odoo>

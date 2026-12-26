@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="portal_account" name="Fleet: My Account">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-account">
+                <div class="foa-head"><h1>My details</h1></div>
+                <div class="alert alert-success" role="status" t-if="saved">Saved.</div>
+                <div class="alert alert-success" role="status" t-if="asked">Your request was sent to <t t-esc="customer.company_id.name"/>. They will contact you if something is still open.</div>
+                <div class="alert alert-danger" role="alert" t-if="error" t-esc="error"/>
+                <form method="post" action="/fleet/my/account" class="fo-card fo-form mb-3">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <div class="mb-3"><label class="fw-semibold" for="acc_name">Name</label><input id="acc_name" type="text" name="name" class="form-control" required="required" maxlength="120" t-att-value="customer.name"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="acc_mail">Email (your login)</label><input id="acc_mail" type="email" class="form-control" readonly="readonly" t-att-value="customer.email"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="acc_phone">Phone</label><input id="acc_phone" type="tel" name="phone" class="form-control" maxlength="40" t-att-value="customer.phone"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="acc_addr">Address</label><input id="acc_addr" type="text" name="address" class="form-control" maxlength="200" t-att-value="customer.address"/></div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </form>
+
+                <div class="fo-section-title">My places</div>
+                <div class="fo-card mb-3">
+                    <div class="text-muted" t-if="not places">Places you add while booking are listed here.</div>
+                    <div t-foreach="places" t-as="place" class="fo-row fo-line">
+                        <div><strong t-esc="place.name"/><div class="small text-muted" t-esc="place.address"/></div>
+                        <form method="post" t-attf-action="/fleet/my/places/#{place.id}/remove">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" t-att-aria-label="'Remove ' + place.name">Remove</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="fo-section-title">My data</div>
+                <div class="fo-card">
+                    <p>Only you and the staff of <t t-esc="customer.company_id.name"/> can see your data. <a href="/fleet/privacy">Privacy notice</a></p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="/fleet/my/account/data" class="btn btn-outline-primary">Download my data</a>
+                        <details>
+                            <summary class="btn btn-outline-danger">Erase my data</summary>
+                            <form method="post" action="/fleet/my/account/erase" class="mt-2">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <p class="small mb-2">This asks the company to remove your name, contact details, saved places and login. You will not be able to sign in afterwards.</p>
+                                <button type="submit" class="btn btn-danger btn-sm">Send the request</button>
+                            </form>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+</odoo>

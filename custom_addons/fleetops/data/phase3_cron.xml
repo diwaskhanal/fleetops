@@ -18,4 +18,28 @@
         <field name="interval_type">days</field>
         <field name="active" eval="True"/>
     </record>
+    <record id="ir_cron_subscription_daily" model="ir.cron">
+        <field name="name">Fleet Ops: subscriptions and invoices</field>
+        <field name="model_id" ref="model_fleetops_subscription"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_daily()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+    </record>
+    <record id="ir_cron_document_reminders" model="ir.cron">
+        <field name="name">Fleet Ops: remind about documents that run out</field>
+        <field name="model_id" ref="model_fleetops_document"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_remind()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+    </record>
+    <record id="ir_cron_news" model="ir.cron">
+        <field name="name">Fleet Ops: send planned announcements</field>
+        <field name="model_id" ref="model_fleetops_news"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_send()</field>
+        <field name="interval_number">10</field>
+        <field name="interval_type">minutes</field>
+    </record>
 </odoo>

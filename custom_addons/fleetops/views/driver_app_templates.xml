@@ -7,38 +7,25 @@
     </record>
 
     <template id="driver_no_profile" name="Driver - No Profile">
-        <t t-call="website.layout">
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <div class="fo-empty">
-                    <h4>No driver profile yet</h4>
-                    <p>Your login is not linked to a driver profile. Please ask your manager to link it.</p>
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page fo-narrow">
+                <div class="fo-empty"><i class="fa fa-id-card-o" aria-hidden="true"/><strong>No driver profile yet</strong>Your login is not linked to a driver profile. Please ask your manager to link it.
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 
-    <template id="driver_nav" name="Driver Navigation">
-        <t t-set="fo_path" t-value="request.httprequest.path"/>
-        <div class="fo-nav">
-            <div class="container d-flex gap-1 align-items-center">
-                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path != '/fleet/driver/history' else ''}">Dashboard</a>
-                <a href="/fleet/driver/history" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/history' else ''}">History</a>
-            </div>
-        </div>
-    </template>
-
-    <template id="driver_home" name="Driver - Dashboard">
-        <t t-call="website.layout">
-            <t t-call="fleetops.driver_nav"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <div class="fo-head">
+    <template id="driver_home" name="My trips">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <div class="foa-head">
                     <div>
                         <h1>Hello, <t t-esc="driver.name"/></h1>
-                        <p class="fo-sub"><t t-esc="today" t-options="{'widget': 'date'}"/></p>
+                        <p class="fo-sub"><t t-esc="today" t-options="{'widget': 'date', 'format': 'EEEE, d MMMM'}"/></p>
                     </div>
                 </div>
 
-                <div class="fo-card mb-4" t-if="waiting or blocked or decided" style="border-left:4px solid #ef4444;">
+                <div class="fo-card foa-urgent mb-4" t-if="waiting or blocked or decided">
                     <div class="fo-ref mb-2">Needs your attention</div>
                     <a t-foreach="blocked" t-as="b" t-attf-href="/fleet/driver/trip/#{b.shipment_id.id}/inspect" class="d-block py-1">
                         Trip <t t-esc="b.shipment_id.name"/> is blocked, waiting for your manager (<t t-esc="b.issue_summary"/>).
@@ -51,84 +38,73 @@
                     </a>
                 </div>
 
-                <div class="fo-stats">
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Active trips</div><div class="fo-stat-value"><t t-esc="n_active"/></div></div>
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Trips delivered this month</div><div class="fo-stat-value"><t t-esc="n_delivered"/></div></div>
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Stops completed this month</div><div class="fo-stat-value"><t t-esc="n_stops"/></div></div>
-                    <div class="fo-card fo-stat"><div class="fo-stat-label">Km driven this month</div><div class="fo-stat-value"><t t-esc="km_month"/></div></div>
+                <div class="fo-section-title">My trips</div>
+                <div class="fo-empty" t-if="not trips"><i class="fa fa-truck" aria-hidden="true"/><strong>No trips right now</strong>Your next trip shows up here as soon as your manager plans it.</div>
+                <div class="foa-cards foa-look-lines">
+                    <t t-foreach="trips" t-as="trip"><t t-call="fleetops.portal_trip">
+                        <t t-set="tr" t-value="trip"/><t t-set="link" t-value="'/fleet/driver/trip/%s' % trip.id"/><t t-set="kind" t-value="trip.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/><t t-set="price" t-value="''"/>
+                        <t t-set="badge" t-value="('On the road', 'submitted') if trip.status == 'in_transit' else ('Ready to start', 'confirmed')"/>
+                        <t t-set="facts" t-value="[trip.name, trip.vehicle_id.name, trip.vehicle_id.license_plate]"/>
+                        <t t-set="when"><t t-if="trip.scheduled_start" t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM, h:mm a'}"/></t>
+                    </t></t>
                 </div>
 
-                <div class="fo-section-title">My trips</div>
-                <div class="fo-empty" t-if="not trips">No trips assigned to you right now.</div>
-                <div class="fo-grid">
-                    <a t-foreach="trips" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
-                        <div class="fo-row">
-                            <span class="fo-ref"><t t-esc="trip.name"/></span>
-                            <span t-if="trip.status == 'confirmed'" class="fo-badge fo-badge-submitted">Ready to start</span>
-                            <span t-if="trip.status == 'in_transit'" class="fo-badge fo-badge-approved">On the road</span>
-                        </div>
-                        <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                        <div class="fo-meta">
-                            <span><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</span>
-                            <span t-if="trip.scheduled_start"><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime'}"/></span>
-                        </div>
-                    </a>
+                <div class="fo-section-title">My results</div>
+                <div class="foa-tiles">
+                    <div class="foa-tile"><span>Delivered this month</span><b><t t-esc="n_delivered"/></b></div>
+                    <div class="foa-tile"><span>Stops this month</span><b><t t-esc="n_stops"/></b></div>
+                    <div class="foa-tile"><span>Km this month</span><b><t t-esc="km_month"/></b></div>
+                    <div class="foa-tile" t-if="results['trips']"><span>On time, last 12 months</span><b><t t-esc="results['on_time']"/>%</b></div>
+                    <div class="foa-tile" t-if="results['rating']"><span>Rating from customers</span><b><t t-esc="results['rating']"/> of 5</b></div>
                 </div>
 
                 <t t-if="reminders">
-                    <div class="fo-section-title">Vehicle maintenance coming up</div>
+                    <div class="fo-section-title">Service or repair coming up</div>
                     <div class="fo-card">
                         <div t-foreach="reminders" t-as="m" class="fo-row py-1">
                             <span><strong><t t-esc="m.vehicle_id.name"/></strong>: <t t-esc="m.name"/></span>
-                            <span class="text-muted small"><t t-esc="m.start_date"/></span>
+                            <span class="text-muted small"><t t-esc="m.start_date" t-options="{'widget': 'date', 'format': 'd MMM yyyy'}"/></span>
                         </div>
                     </div>
                 </t>
 
                 <t t-if="recent">
                     <div class="fo-section-title">Recently completed</div>
-                    <div class="fo-grid">
-                        <a t-foreach="recent" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
-                            <div class="fo-row"><span class="fo-ref"><t t-esc="trip.name"/></span><span class="fo-badge fo-badge-approved">Delivered</span></div>
-                            <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                            <div class="fo-meta"><span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime'}"/></span></div>
-                        </a>
+                    <div class="foa-cards foa-look-lines">
+                        <t t-foreach="recent" t-as="trip"><t t-call="fleetops.portal_trip">
+                        <t t-set="tr" t-value="trip"/><t t-set="link" t-value="'/fleet/driver/trip/%s' % trip.id"/><t t-set="kind" t-value="trip.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/><t t-set="price" t-value="''"/>
+                        <t t-set="badge" t-value="('Delivered', 'approved')"/>
+                        <t t-set="facts" t-value="[trip.name, trip.customer_id.name]"/>
+                        <t t-set="when"><t t-if="trip.pod_delivered_at" t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM, h:mm a'}"/></t>
+                    </t></t>
                     </div>
                 </t>
-            </div></div>
+            </div>
         </t>
     </template>
-    <template id="driver_history" name="Driver - History">
-        <t t-call="website.layout">
-            <t t-call="fleetops.driver_nav"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <div class="fo-head"><div><h1>History</h1><p class="fo-sub">Your completed and cancelled trips.</p></div></div>
-                <div class="fo-empty" t-if="not trips">No completed trips yet.</div>
-                <div class="fo-grid">
-                    <a t-foreach="trips" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
-                        <div class="fo-row">
-                            <span class="fo-ref"><t t-esc="trip.name"/></span>
-                            <span t-if="trip.status == 'delivered'" class="fo-badge fo-badge-approved">Delivered</span>
-                            <span t-if="trip.status == 'cancelled'" class="fo-badge fo-badge-rejected">Cancelled</span>
-                        </div>
-                        <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                        <div class="fo-meta">
-                            <span><t t-esc="trip.customer_id.name or ''"/></span>
-                            <span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime'}"/></span>
-                        </div>
-                    </a>
+    <template id="driver_history" name="History">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <div class="foa-head"><div><h1>History</h1><p class="fo-sub">Your completed and cancelled trips.</p></div></div>
+                <div class="fo-empty" t-if="not trips"><i class="fa fa-history" aria-hidden="true"/><strong>No completed trips yet</strong>Trips you finish are kept here.</div>
+                <div class="foa-cards foa-look-lines">
+                    <t t-foreach="trips" t-as="trip"><t t-call="fleetops.portal_trip">
+                        <t t-set="tr" t-value="trip"/><t t-set="link" t-value="'/fleet/driver/trip/%s' % trip.id"/><t t-set="kind" t-value="trip.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/><t t-set="price" t-value="''"/>
+                        <t t-set="badge" t-value="('Cancelled', 'cancelled') if trip.status == 'cancelled' else ('Delivered', 'approved')"/>
+                        <t t-set="facts" t-value="[trip.name, trip.customer_id.name]"/>
+                        <t t-set="when"><t t-if="trip.pod_delivered_at" t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM, h:mm a'}"/></t>
+                    </t></t>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 
 
-    <template id="driver_trip" name="Driver - Trip">
-        <t t-call="website.layout">
-            <t t-call="fleetops.driver_nav"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <a href="/fleet/driver" class="text-muted small">← My trips</a>
-                <div class="fo-head mt-2">
+    <template id="driver_trip" name="Trip">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <a href="/fleet/driver" class="foa-back">← My trips</a>
+                <div class="foa-head">
                     <div>
                         <h1><t t-esc="trip.name"/></h1>
                         <p class="fo-sub"><t t-esc="trip.customer_id.name or 'No customer'"/></p>
@@ -146,15 +122,7 @@
                 <div class="alert alert-info" t-if="msg == 'skipped'">Stop skipped. Continue to the next one.</div>
                 <div class="alert alert-danger" t-if="msg == 'blocked'">A critical problem was reported. Your manager has been alerted and will decide what happens next.</div>
 
-                <div class="fo-card mb-3">
-                    <dl class="fo-kv">
-                        <dt>Vehicle</dt><dd><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</dd>
-                        <dt>Cargo</dt><dd><t t-esc="trip.weight"/> kg</dd>
-                        <dt>Start</dt><dd><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime'}"/></dd>
-                        <dt>Expected</dt><dd><t t-esc="trip.expected_delivery" t-options="{'widget': 'datetime'}"/></dd>
-                    </dl>
-                </div>
-
+                <div class="fo-trip-page"><div>
                 <t t-if="trip.status == 'confirmed'">
                     <div class="fo-card mb-3" t-if="inspection and inspection.result == 'blocked' and inspection.decision == 'pending'">
                         <strong>Blocked: waiting for your manager</strong>
@@ -173,10 +141,15 @@
                     <div class="fo-card mb-3" t-if="current">
                         <div class="text-muted small">Stop <t t-esc="current_index"/> of <t t-esc="len(stops)"/></div>
                         <h4 class="mb-1"><t t-esc="'Pick up at' if current.kind == 'pickup' else 'Deliver to'"/> <t t-esc="current.location_id.name"/></h4>
-                        <div class="text-muted"><t t-esc="current.weight"/> kg<t t-if="current.boxes">, <t t-esc="current.boxes"/> box(es)</t></div>
+                        <div class="text-muted"><t t-esc="'%.10g' % round(float(current.weight or 0), 2)"/> kg<t t-if="current.boxes">, <t t-esc="current.boxes"/> box(es)</t></div>
                         <div class="small text-muted" t-if="current.kind == 'dropoff' and current.pickup_id">Cargo picked up at <t t-esc="current.pickup_id.location_id.name"/></div>
                         <div class="fo-stop-note" t-if="current.note">Note: <t t-esc="current.note"/></div>
-                        <a t-attf-href="https://www.google.com/maps/search/?api=1&amp;query=#{current.location_id.name}" target="_blank" rel="noopener" class="small">Navigate</a>
+                        <t t-set="place" t-value="current.location_id"/>
+                        <div t-if="place.address"><t t-esc="place.address"/></div>
+                        <div class="d-flex gap-2 my-3">
+                            <a t-att-href="place._maps_url()" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary flex-fill" t-esc="'Navigate' if place.has_position else 'Find on map'"/>
+                            <a t-if="place.contact_phone" t-attf-href="tel:#{place.contact_phone}" class="btn btn-outline-primary flex-fill">Call <t t-esc="place.contact_name or ''"/></a>
+                        </div>
 
                         <t t-if="current.state == 'pending'">
                             <form method="post" t-attf-action="/fleet/driver/trip/#{trip.id}/stop/#{current.id}/arrive" class="mt-3">
@@ -216,6 +189,16 @@
                                         <input type="hidden" name="signature" id="sig_input"/>
                                     </div>
                                 </t>
+                                <div class="mb-3" t-if="current.kind == 'pickup'">
+                                    <div class="fw-semibold mb-1">Who loaded the cargo?</div>
+                                    <div class="fo-crew" t-if="crew"><label t-foreach="crew" t-as="p"><input type="checkbox" name="loader" t-att-value="p.id"/> <t t-esc="p.name"/></label></div>
+                                    <input type="text" name="loader_name" class="form-control" maxlength="80" t-att-placeholder="'Somebody else: name' if crew else 'Name'" aria-label="Name of another person"/>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="fw-semibold" for="boxes_counted">How many boxes did you count?</label>
+                                    <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="boxes_counted" id="boxes_counted" class="form-control"/>
+                                    <div class="small text-muted" t-if="current.boxes">Planned: <t t-esc="current.boxes"/></div>
+                                </div>
                                 <div class="mb-3">
                                     <label class="fw-semibold">Photo <span class="text-muted fw-normal" t-if="current.kind == 'pickup' or not config.require_photo">(optional)</span></label>
                                     <input type="file" name="photo" accept="image/*" capture="environment" class="form-control"
@@ -224,7 +207,7 @@
                                 <div class="mb-3">
                                     <input type="text" name="proof_note" class="form-control" placeholder="Note (optional)"/>
                                 </div>
-                                <button type="submit" class="btn btn-success btn-lg w-100"><t t-esc="'Picked up' if current.kind == 'pickup' else 'Delivered'"/></button>
+                                <button type="submit" class="btn btn-primary btn-lg w-100"><t t-esc="'Picked up' if current.kind == 'pickup' else 'Delivered'"/></button>
                             </form>
 
                             <details class="mt-3">
@@ -260,7 +243,7 @@
                                     <button type="submit" class="btn btn-warning w-100">No reply yet: skip this stop and continue</button>
                                 </form>
                             </t>
-                            <div t-else="" class="text-muted small">If your manager does not reply, you can skip this stop in about <t t-esc="wait_left"/> minute(s).</div>
+                            <div t-else="" class="text-muted small">If your manager does not reply, you can skip this stop in about <t t-esc="wait_left"/> min.</div>
                         </t>
                     </div>
                     <div class="fo-card mb-3" t-if="not current">
@@ -271,13 +254,26 @@
 
                 <div class="alert alert-success" t-if="trip.status == 'delivered'">This trip is complete.</div>
 
+                <div class="fo-card mb-3" t-if="(trip.stop_ids.location_id | trip.origin_id | trip.destination_id).filtered('has_position')">
+                    <div class="fo-map" t-attf-data-fo-map="/fleet/driver/trip/#{trip.id}/map" t-att-data-live="'1' if trip.status == 'in_transit' else None"/>
+                </div>
+                </div><div>
+                <div class="fo-card mb-3">
+                    <dl class="fo-kv">
+                        <dt>Vehicle</dt><dd><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</dd>
+                        <dt>Cargo</dt><dd><t t-esc="'%.10g' % round(float(trip.weight or 0), 2)"/> kg</dd>
+                        <dt>Start</dt><dd><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                        <dt>Expected</dt><dd><t t-esc="trip.expected_delivery" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></dd>
+                    </dl>
+                </div>
+                <a t-if="trip.status in ('in_transit', 'delivered')" t-attf-href="/fleet/driver/costs?trip=#{trip.id}" class="btn btn-outline-secondary w-100 mb-3">Add fuel or another cost</a>
                 <div class="fo-card">
                     <div class="fo-ref mb-3">Stops</div>
                     <ol class="fo-timeline" t-if="stops">
                         <li t-foreach="stops" t-as="s" t-attf-class="fo-stop fo-stop-#{s.kind}">
                             <span class="fo-pin"/>
                             <strong><t t-esc="'Pickup' if s.kind == 'pickup' else 'Drop-off'"/></strong>: <t t-esc="s.location_id.name"/>
-                            <span class="text-muted">(<t t-esc="s.weight"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
+                            <span class="text-muted">(<t t-esc="'%.10g' % round(float(s.weight or 0), 2)"/> kg<t t-if="s.boxes">, <t t-esc="s.boxes"/> box(es)</t>)</span>
                             <span t-if="s.state == 'done'" class="fo-badge fo-badge-approved ms-1">Done</span>
                             <span t-if="s.state == 'skipped'" class="fo-badge fo-badge-rejected ms-1"><t t-esc="'Nothing to deliver' if (s.kind == 'dropoff' and s.pickup_id and s.pickup_id.state in ('skipped', 'returned')) else 'Skipped'"/></span>
                             <span t-if="s.state == 'returned'" class="fo-badge fo-badge-rejected ms-1">Returned</span>
@@ -285,9 +281,10 @@
                             <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
                         </li>
                     </ol>
-                    <div t-if="not stops"><t t-esc="trip.origin_id.name"/> → <t t-esc="trip.destination_id.name"/></div>
+                    <div t-if="not stops"><t t-esc="trip.origin_id.name"/> to <t t-esc="trip.destination_id.name"/></div>
                 </div>
-            </div></div>
+                </div></div>
+            </div>
 
             <script type="text/javascript"><![CDATA[
             (function () {
@@ -365,7 +362,7 @@
             })();
             ]]></script>
             <t t-if="trip.status == 'in_transit' and config.tracking_mode == 'phone'">
-                <div id="gps_box" class="container fo-narrow small text-muted pb-3" t-att-data-csrf="request.csrf_token()">Sharing your location while this page is open.</div>
+                <div id="gps_box" class="small text-muted mt-3" t-att-data-csrf="request.csrf_token()">Sharing your location while this page is open.</div>
                 <script type="text/javascript"><![CDATA[
                 (function () {
                     var box = document.getElementById('gps_box');
@@ -391,12 +388,48 @@
     </template>
 
 
+    <template id="driver_costs" name="Driver - Costs">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page fo-narrow">
+                <div class="foa-head"><div><h1>Costs</h1><p class="fo-sub">Fuel, tolls and other costs you paid on the road.</p></div></div>
+                <div class="alert alert-success" role="status" t-if="saved">Sent to your manager.</div>
+                <div t-if="errors" class="alert alert-danger" role="alert"><ul class="mb-0"><li t-foreach="errors" t-as="e" t-esc="e"/></ul></div>
+                <form method="post" action="/fleet/driver/costs" enctype="multipart/form-data" class="fo-card fo-form mb-4">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <div class="mb-3"><label class="fw-semibold" for="c_cat">What for?</label>
+                        <select id="c_cat" name="category" class="form-select"><option t-foreach="categories" t-as="c" t-att-value="c[0]" t-att-selected="'selected' if values.get('category') == c[0] else None" t-esc="c[1]"/></select></div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_amount">Amount (<t t-esc="currency.symbol"/>)</label><input id="c_amount" type="number" inputmode="decimal" step="0.01" min="0.01" name="amount" class="form-control form-control-lg" required="required" t-att-value="values.get('amount')"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_trip">Trip</label>
+                        <select id="c_trip" name="trip" class="form-select"><option value="">No trip</option><option t-foreach="trips" t-as="t_" t-att-value="t_.id" t-att-selected="'selected' if values.get('trip') == str(t_.id) else None"><t t-esc="t_.name"/>, <t t-esc="t_.vehicle_id.name"/></option></select></div>
+                    <div class="mb-3" t-if="len(vehicles) &gt; 1"><label class="fw-semibold" for="c_vehicle">Vehicle (if there is no trip)</label>
+                        <select id="c_vehicle" name="vehicle" class="form-select"><option value="">Choose...</option><option t-foreach="vehicles" t-as="v" t-att-value="v.id" t-esc="v.name"/></select></div>
+                    <div class="row g-2 mb-3" data-fo-only="category:fuel">
+                        <div class="col-6"><label class="fw-semibold" for="c_litres">Litres</label><input id="c_litres" type="number" inputmode="decimal" step="0.01" min="0" name="litres" class="form-control" t-att-value="values.get('litres')"/></div>
+                        <div class="col-6"><label class="fw-semibold" for="c_odo">Odometer (km)</label><input id="c_odo" type="number" inputmode="decimal" step="0.1" min="0" name="odometer" class="form-control" t-att-value="values.get('odometer')"/></div>
+                        <div class="small text-muted">Both are on the bill and the dashboard. They show how much the vehicle uses.</div>
+                    </div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_receipt">Photo of the receipt</label><input id="c_receipt" type="file" name="receipt" accept="image/*" capture="environment" class="form-control"/></div>
+                    <div class="mb-3"><label class="fw-semibold" for="c_note">Note</label><input id="c_note" type="text" name="note" maxlength="200" class="form-control" t-att-value="values.get('note')"/></div>
+                    <button type="submit" class="btn btn-primary btn-lg w-100">Send</button>
+                </form>
+                <div class="fo-section-title" t-if="costs">Sent before</div>
+                <div class="fo-card" t-if="costs">
+                    <div t-foreach="costs" t-as="cost" class="fo-row fo-line">
+                        <div><strong t-esc="dict(categories).get(cost.category)"/><div class="small text-muted"><t t-esc="cost.date" t-options="{'widget': 'date'}"/><t t-if="cost.shipment_id">, <t t-esc="cost.shipment_id.name"/></t></div></div>
+                        <div class="text-end"><div class="fw-semibold" t-esc="cost.currency_id.format(cost.amount)"/>
+                            <span t-attf-class="fo-badge #{'fo-badge-approved' if cost.state == 'approved' else 'fo-badge-rejected' if cost.state == 'rejected' else 'fo-badge-submitted'}" t-esc="{'submitted': 'Being checked', 'approved': 'Approved', 'rejected': 'Rejected'}[cost.state]"/></div>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
     <template id="driver_inspect" name="Driver - Pre-trip Inspection">
-        <t t-call="website.layout">
-            <t t-call="fleetops.driver_nav"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <a t-attf-href="/fleet/driver/trip/#{trip.id}" class="text-muted small">← Back to trip</a>
-                <div class="fo-head mt-2">
+        <t t-call="fleetops.person_layout">
+            <t t-set="title">Vehicle check</t>
+            <div class="fo-page fo-narrow">
+                <a t-attf-href="/fleet/driver/trip/#{trip.id}" class="foa-back">← Back to trip</a>
+                <div class="foa-head">
                     <div>
                         <h1>Pre-trip inspection</h1>
                         <p class="fo-sub"><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</p>
@@ -468,7 +501,7 @@
                     })();
                     </script>
                 </t>
-            </div></div>
+            </div>
         </t>
     </template>
 </odoo>

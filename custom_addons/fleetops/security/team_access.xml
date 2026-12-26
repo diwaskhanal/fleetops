@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <record id="rule_fleetops_owner_users_same_company" model="ir.rule">
-        <field name="name">Fleet Ops Owner: only see/manage own company's users</field>
+    <!-- Odoo lets every staff member look up every other staff member and most contacts.
+         That is fine for one company, but not when unrelated companies share the system. -->
+    <record id="rule_fleetops_users_same_company" model="ir.rule">
+        <field name="name">Fleet Ops: staff see only users of their own company</field>
         <field name="model_id" ref="base.model_res_users"/>
-        <field name="groups" eval="[(4, ref('fleetops.group_fleetops_owner'))]"/>
-        <field name="domain_force">['|', ('company_id','=', user.company_id.id), ('id','in',[1,2])]</field>
+        <field name="domain_force">[(1, '=', 1)] if (user.share or user.has_group('base.group_erp_manager')) else ['|', ('id', 'in', (1, user.id)), ('company_ids', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_partners_same_company" model="ir.rule">
+        <field name="name">Fleet Ops: staff see only contacts of their own company</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="domain_force">[(1, '=', 1)] if (user.share or user.has_group('base.group_erp_manager')) else ['|', '|', ('id', 'in', user.partner_id.ids + user.company_ids.partner_id.ids + [2]), ('company_id', 'in', company_ids), '&amp;', ('company_id', '=', False), ('create_uid', '=', user.id)]</field>
     </record>
 </odoo>

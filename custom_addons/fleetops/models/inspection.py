@@ -94,8 +94,7 @@ class FleetopsInspection(models.Model):
 
     def _manager_users(self):
         self.ensure_one()
-        return self.env['res.users'].sudo().search([('share', '=', False)]).filtered(
-            lambda u: u.has_group('fleetops.group_fleetops_manager') and self.company_id in u.company_ids)
+        return self.company_id._fleet_managers()
 
     def _alert_managers(self, urgent):
         self.ensure_one()

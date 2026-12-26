@@ -1,15 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
-<odoo>
-    <record id="loc_kathmandu" model="fleetops.location"><field name="name">Kathmandu</field></record>
-    <record id="loc_thamel" model="fleetops.location"><field name="name">Thamel, Kathmandu</field></record>
-    <record id="loc_pokhara" model="fleetops.location"><field name="name">Pokhara</field></record>
-    <record id="loc_naranchowk" model="fleetops.location"><field name="name">Naranchowk, Pokhara</field></record>
-    <record id="loc_bhaktapur" model="fleetops.location"><field name="name">Bhaktapur</field></record>
-    <record id="loc_patan" model="fleetops.location"><field name="name">Patan, Lalitpur</field></record>
-    <record id="loc_chitwan" model="fleetops.location"><field name="name">Bharatpur, Chitwan</field></record>
-    <record id="loc_butwal" model="fleetops.location"><field name="name">Butwal</field></record>
-    <record id="loc_biratnagar" model="fleetops.location"><field name="name">Biratnagar</field></record>
-    <record id="loc_birgunj" model="fleetops.location"><field name="name">Birgunj</field></record>
-    <record id="loc_dharan" model="fleetops.location"><field name="name">Dharan</field></record>
-    <record id="loc_nepalgunj" model="fleetops.location"><field name="name">Nepalgunj</field></record>
+<!-- Shared example places (town centres). noupdate: an administrator may correct them. -->
+<odoo noupdate="1">
+    <record id="loc_kathmandu" model="fleetops.location">
+        <field name="name">Kathmandu</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.7172</field>
+        <field name="lng">85.324</field>
+    </record>
+    <record id="loc_thamel" model="fleetops.location">
+        <field name="name">Thamel, Kathmandu</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.7154</field>
+        <field name="lng">85.3123</field>
+    </record>
+    <record id="loc_pokhara" model="fleetops.location">
+        <field name="name">Pokhara</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">28.2096</field>
+        <field name="lng">83.9856</field>
+    </record>
+    <record id="loc_naranchowk" model="fleetops.location">
+        <field name="name">Naranchowk, Pokhara</field>
+        <field name="company_id" eval="False"/>
+    </record>
+    <record id="loc_bhaktapur" model="fleetops.location">
+        <field name="name">Bhaktapur</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.671</field>
+        <field name="lng">85.4298</field>
+    </record>
+    <record id="loc_patan" model="fleetops.location">
+        <field name="name">Patan, Lalitpur</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.6766</field>
+        <field name="lng">85.3142</field>
+    </record>
+    <record id="loc_chitwan" model="fleetops.location">
+        <field name="name">Bharatpur, Chitwan</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.6833</field>
+        <field name="lng">84.4333</field>
+    </record>
+    <record id="loc_butwal" model="fleetops.location">
+        <field name="name">Butwal</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.7</field>
+        <field name="lng">83.4483</field>
+    </record>
+    <record id="loc_biratnagar" model="fleetops.location">
+        <field name="name">Biratnagar</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">26.4525</field>
+        <field name="lng">87.2718</field>
+    </record>
+    <record id="loc_birgunj" model="fleetops.location">
+        <field name="name">Birgunj</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">27.0104</field>
+        <field name="lng">84.877</field>
+    </record>
+    <record id="loc_dharan" model="fleetops.location">
+        <field name="name">Dharan</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">26.8125</field>
+        <field name="lng">87.2835</field>
+    </record>
+    <record id="loc_nepalgunj" model="fleetops.location">
+        <field name="name">Nepalgunj</field>
+        <field name="company_id" eval="False"/>
+        <field name="lat">28.05</field>
+        <field name="lng">81.6167</field>
+    </record>
 </odoo>

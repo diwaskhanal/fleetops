@@ -2,11 +2,16 @@
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
+import { formatCurrency } from "@web/core/currency";
 
 const VEHICLE_TYPES = { truck: "Truck", van: "Van", bike: "Motorcycle" };
 const MAINT_TYPES = { preventive: "Preventive service", repair: "Repair", inspection: "Inspection" };
-const VEHICLE_STATUS = { available: ["Available", "success"], in_transit: ["In transit", "warning"], maintenance: ["In maintenance", "danger"] };
+const VEHICLE_STATUS = { available: ["Available", "success"], in_transit: ["On the road", "warning"], maintenance: ["In maintenance", "danger"] };
 const MAINT_STATUS = { planned: ["Planned", "info"], in_progress: ["In progress", "warning"], done: ["Done", "success"], cancelled: ["Cancelled", "danger"] };
+
+function money(amount, currency) {
+    return formatCurrency(amount || 0, currency ? currency[0] : false);
+}
 
 function day(value) {
     return value ? String(value).substring(0, 10) : "";
@@ -30,7 +35,7 @@ function requestCard(r, withActions) {
             { icon: "fa-road", text: route + (extra > 0 ? "  (+" + extra + " stop(s))" : "") },
             { icon: "fa-truck", text: VEHICLE_TYPES[r.vehicle_type] || "" },
             { icon: "fa-calendar", text: day(r.scheduled_start) + " to " + day(r.expected_delivery) },
-            { icon: "fa-money", text: Math.round(r.estimated_cost || 0).toLocaleString() + " Rs" },
+            { icon: "fa-money", text: money(r.estimated_cost, r.currency_id) },
             ...(r.shipment_id ? [{ icon: "fa-link", text: "Shipment " + r.shipment_id[1] }] : []),
         ],
         actions: withActions ? [{ name: "approve", label: "Approve" }, { name: "reject", label: "Reject" }] : [],
@@ -43,9 +48,9 @@ function invoiceCard(r) {
         title: "INV-" + String(r.name || "").replace("SHP-", ""), subtitle: (r.customer_id ? r.customer_id[1] : "No customer") + " \u00b7 " + r.name,
         badge: st[0], badgeClass: st[1],
         meta: [
-            { icon: "fa-money", text: "Total " + Math.round(r.final_cost || 0).toLocaleString() + " Rs" },
-            { icon: "fa-check", text: "Paid " + Math.round(r.amount_paid || 0).toLocaleString() + " Rs" },
-            { icon: "fa-exclamation-circle", text: "Balance " + Math.round(r.balance || 0).toLocaleString() + " Rs" },
+            { icon: "fa-money", text: "Total " + money(r.final_cost, r.currency_id) },
+            { icon: "fa-check", text: "Paid " + money(r.amount_paid, r.currency_id) },
+            { icon: "fa-exclamation-circle", text: "Balance " + money(r.balance, r.currency_id) },
             { icon: "fa-calendar", text: "Delivered " + day(r.pod_delivered_at) },
         ],
         actions: [{ name: "printInvoice", label: "Print invoice" }],
@@ -96,7 +101,7 @@ const HUBS = {
     },
     vehicles: {
         title: "Fleet",
-        subtitle: "Your vehicles, drivers and maintenance in one place.",
+        subtitle: "Your vehicles, drivers, maintenance, documents and costs in one place.",
         tabs: [
             {
                 key: "vehicles", label: "Vehicles", model: "fleetops.vehicle",
@@ -202,6 +207,50 @@ const HUBS = {
                 },
             },
             {
+                key: "documents", label: "Documents", model: "fleetops.document",
+                fields: ["name", "number", "expiry_date", "status", "days_left"], order: "expiry_date asc, id asc",
+                newLabel: "New Document", empty: "No documents yet. Add insurance, permits and licences to be reminded in time.",
+                card: (r) => {
+                    const st = { valid: ["Valid", "success"], soon: ["Runs out soon", "warning"], expired: ["Expired", "danger"] }[r.status];
+                    return {
+                        title: r.name, subtitle: r.number || "", badge: st[0], badgeClass: st[1],
+                        meta: [{ icon: "fa-calendar", text: r.expiry_date ? "Valid until " + day(r.expiry_date) : "No end date" }],
+                        actions: [],
+                    };
+                },
+            },
+            {
+                key: "costs", label: "Costs", model: "fleetops.expense",
+                fields: ["name", "driver_id", "shipment_id", "date", "amount", "currency_id", "state"], order: "date desc, id desc",
+                newLabel: "New Cost", empty: "No costs yet. Drivers can send fuel and other costs from their phone.",
+                card: (r) => {
+                    const st = { submitted: ["To check", "warning"], approved: ["Approved", "success"], rejected: ["Rejected", "danger"] }[r.state];
+                    return {
+                        title: money(r.amount, r.currency_id), subtitle: r.name, badge: st[0], badgeClass: st[1],
+                        meta: [
+                            { icon: "fa-calendar", text: day(r.date) },
+                            ...(r.driver_id ? [{ icon: "fa-user", text: r.driver_id[1] }] : []),
+                            ...(r.shipment_id ? [{ icon: "fa-truck", text: r.shipment_id[1] }] : []),
+                        ],
+                        actions: r.state === "submitted" ? [{ name: "approveCost", label: "Approve" }, { name: "rejectCost", label: "Reject" }] : [],
+                    };
+                },
+            },
+            {
+                key: "places", label: "Places", model: "fleetops.location",
+                fields: ["name", "address", "contact_phone", "has_position", "customer_id", "company_id"], order: "name asc",
+                newLabel: "New Place", empty: "No places yet.",
+                card: (r) => ({
+                    title: r.name, subtitle: r.address || "",
+                    badge: r.has_position ? "On the map" : "No position", badgeClass: r.has_position ? "success" : "warning",
+                    meta: [
+                        { icon: "fa-map-marker", text: r.customer_id ? "Added by " + r.customer_id[1] : r.company_id ? "Your place" : "Shared example" },
+                        ...(r.contact_phone ? [{ icon: "fa-phone", text: r.contact_phone }] : []),
+                    ],
+                    actions: [],
+                }),
+            },
+            {
                 key: "checklist", label: "Checklist", model: "fleetops.checklist.item",
                 fields: ["name", "critical", "sequence"], order: "sequence asc, id asc",
                 newLabel: "New Checklist Item", empty: "No checklist items yet.",
@@ -224,26 +273,6 @@ const HUBS = {
                     actions: [],
                 }),
             },
-            {
-                key: "settings", label: "Settings", model: "fleetops.proof.config",
-                fields: ["name", "company_id", "require_signature", "require_photo", "require_name", "require_phone", "require_barcode"],
-                order: "id asc", formViewRef: "fleetops.view_fleetops_proof_config_form", noNew: true,
-                empty: "No delivery settings yet.",
-                card: (r) => {
-                    const on = [];
-                    if (r.require_signature) { on.push("signature"); }
-                    if (r.require_photo) { on.push("photo"); }
-                    if (r.require_name) { on.push("recipient name"); }
-                    if (r.require_phone) { on.push("recipient phone"); }
-                    if (r.require_barcode) { on.push("barcode scan"); }
-                    return {
-                        title: "Delivery proof settings", subtitle: r.company_id ? r.company_id[1] : "",
-                        badge: on.length + " required", badgeClass: on.length ? "info" : "secondary",
-                        meta: [{ icon: "fa-check-square-o", text: on.length ? "Drivers capture: " + on.join(", ") : "Nothing required at drop-off" }],
-                        actions: [],
-                    };
-                },
-            },
         ],
     },
     requests: {
@@ -253,21 +282,21 @@ const HUBS = {
             {
                 key: "pending", label: "Pending approval", model: "fleetops.shipment.request",
                 domain: [["status", "=", "submitted"]],
-                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
+                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "currency_id", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
                 order: "create_date desc", newLabel: "New Request", empty: "Nothing waiting for approval.",
                 card: (r) => requestCard(r, true),
             },
             {
                 key: "approved", label: "Approved", model: "fleetops.shipment.request",
                 domain: [["status", "=", "approved"]],
-                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
+                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "currency_id", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
                 order: "create_date desc", newLabel: "New Request", empty: "No approved requests yet.",
                 card: (r) => requestCard(r, false),
             },
             {
                 key: "closed", label: "Closed", model: "fleetops.shipment.request",
                 domain: [["status", "in", ["rejected", "cancelled"]]],
-                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
+                fields: ["name", "customer_id", "vehicle_type", "status", "estimated_cost", "currency_id", "origin_id", "destination_id", "scheduled_start", "expected_delivery", "stop_ids", "shipment_id"],
                 order: "create_date desc", newLabel: "New Request", empty: "No closed requests.",
                 card: (r) => requestCard(r, false),
             },
@@ -279,19 +308,19 @@ const HUBS = {
         tabs: [
             {
                 key: "all", label: "All invoices", model: "fleetops.shipment", domain: [["status", "=", "delivered"]],
-                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                fields: ["name", "customer_id", "final_cost", "currency_id", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
                 order: "pod_delivered_at desc", noNew: true, empty: "No delivered shipments yet.", card: (r) => invoiceCard(r),
             },
             {
                 key: "unpaid", label: "Unpaid", model: "fleetops.shipment",
                 domain: [["status", "=", "delivered"], ["payment_state", "!=", "paid"]],
-                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                fields: ["name", "customer_id", "final_cost", "currency_id", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
                 order: "pod_delivered_at asc", noNew: true, empty: "Everything delivered has been paid.", card: (r) => invoiceCard(r),
             },
             {
                 key: "paid", label: "Paid", model: "fleetops.shipment",
                 domain: [["status", "=", "delivered"], ["payment_state", "=", "paid"]],
-                fields: ["name", "customer_id", "final_cost", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
+                fields: ["name", "customer_id", "final_cost", "currency_id", "amount_paid", "balance", "payment_state", "pod_delivered_at"],
                 order: "pod_delivered_at desc", noNew: true, empty: "No paid invoices yet.", card: (r) => invoiceCard(r),
             },
         ],
@@ -367,7 +396,7 @@ export class FleetopsHub extends Component {
 
     async loadAll() {
         const data = {};
-        for (const tab of this.hub.tabs) {
+        await Promise.all(this.hub.tabs.map(async (tab) => {
             try {
                 data[tab.key] = await this.orm.searchRead(tab.model, tab.domain || [], tab.fields, {
                     order: tab.order, limit: 300, context: tab.context || {},
@@ -376,7 +405,7 @@ export class FleetopsHub extends Component {
                 console.error("Hub load failed for", tab.model, e);
                 data[tab.key] = [];
             }
-        }
+        }));
         this.state.data = data;
     }
 
@@ -453,6 +482,9 @@ export class FleetopsHub extends Component {
                 await this.orm.call(this.currentTab.model, "action_reject", [[card.id]]);
                 await this.loadAll();
             }
+        } else if (act.name === "approveCost" || act.name === "rejectCost") {
+            await this.orm.call("fleetops.expense", act.name === "approveCost" ? "action_approve" : "action_reject", [[card.id]]);
+            await this.loadAll();
         } else if (act.name === "printInvoice") {
             window.open("/report/pdf/fleetops.report_shipment_invoice/" + card.id, "_blank");
         } else if (act.name === "copyLink") {

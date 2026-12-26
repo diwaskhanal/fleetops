@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="billing_page" name="Fleet: Subscription">
+        <t t-call="fleetops.admin_layout">
+            <t t-set="title">Subscription</t>
+            <div><div>
+                <div class="foa-head"><div><h1>Subscription</h1><p class="fo-sub" t-esc="company.name"/></div></div>
+                <div class="alert alert-danger" role="alert" t-if="msg" t-esc="msg"/>
+
+                <div class="fo-card" t-if="not sub">
+                    <h4>No subscription needed</h4>
+                    <p class="text-muted mb-0">This company is not limited by a plan.</p>
+                </div>
+                <t t-else="">
+                    <div class="fo-card mb-3">
+                        <div class="fo-row">
+                            <div><div class="text-muted small">Your plan</div><div class="fs-4 fw-bold" t-esc="sub.plan_id.name"/></div>
+                            <span t-attf-class="fo-badge #{'fo-badge-approved' if sub.state == 'active' else 'fo-badge-submitted' if sub.state in ('trial', 'past_due') else 'fo-badge-rejected'}"
+                                  t-esc="dict(sub._fields['state'].selection).get(sub.state)"/>
+                        </div>
+                        <p class="mt-2 mb-0">
+                            <t t-if="sub.state == 'trial'">Free until <strong t-esc="sub.date_end" t-options="{'widget': 'date'}"/>.</t>
+                            <t t-if="sub.state == 'active'">Paid until <strong t-esc="sub.date_end" t-options="{'widget': 'date'}"/>.</t>
+                            <t t-if="sub.state == 'past_due'">The free or paid time ended on <strong t-esc="sub.date_end" t-options="{'widget': 'date'}"/>. Please pay to keep adding shipments.</t>
+                            <t t-if="sub.state == 'suspended'">Paused. You can see everything and finish running trips. Pay the open invoice to add new shipments again.</t>
+                            <t t-if="sub.state == 'cancelled'">Ended. Your data is still here. Choose a plan to start again.</t>
+                            <t t-if="sub.next_plan_id"> From then on: <strong t-esc="sub.next_plan_id.name"/>.</t>
+                            <t t-if="sub.cancel_at_end and sub.state != 'cancelled'"> The subscription stops on that day.</t>
+                        </p>
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <a t-if="invoice" t-attf-href="/fleet/billing/#{invoice.id}/pay" class="btn btn-primary">Pay <t t-esc="invoice.currency_id.format(invoice.amount)"/></a>
+                            <form t-if="not invoice and not sub.cancel_at_end and sub.state in ('trial', 'past_due', 'suspended')" action="/fleet/billing/subscribe" method="post">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <button type="submit" class="btn btn-primary">Subscribe now</button>
+                            </form>
+                            <form t-if="sub.state != 'cancelled'" action="/fleet/billing/cancel" method="post">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <input type="hidden" name="stop" t-att-value="'0' if sub.cancel_at_end else '1'"/>
+                                <button type="submit" class="btn btn-outline-secondary" t-esc="'Keep my subscription' if sub.cancel_at_end else 'Stop at the end of this period'"/>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="fo-card mb-3" t-if="sub.card_name or can_save_card">
+                        <div class="fw-bold mb-1">Automatic payment: <t t-esc="'on' if sub.auto_pay else 'off'"/></div>
+                        <t t-if="sub.card_name">
+                            <p class="mb-2" t-if="sub.auto_pay">Each monthly invoice is paid on its due date with your <strong t-esc="sub.card_name"/>. You get an email a week before.<t t-if="sub.auto_next_date"> The last try did not work. Next try: <t t-esc="sub.auto_next_date" t-options="{'widget': 'date'}"/>.</t></p>
+                            <p class="mb-2" t-else="">Your saved card: <strong t-esc="sub.card_name"/>. If you turn this on, each monthly invoice is paid with it on its due date until you turn it off.</p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <form t-foreach="[('off', 'Turn off')] if sub.auto_pay else [('on', 'Turn on')]" t-as="b" action="/fleet/billing/auto" method="post">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="do" t-att-value="b[0]"/>
+                                    <button type="submit" class="btn btn-outline-secondary" t-esc="b[1]"/>
+                                </form>
+                                <form action="/fleet/billing/auto" method="post" data-foa-confirm="Forget this card? Automatic payment is then switched off.">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="do" value="forget"/>
+                                    <button type="submit" class="btn btn-outline-secondary">Forget this card</button>
+                                </form>
+                            </div>
+                        </t>
+                        <p t-else="" class="mb-0">To switch it on, tick “Pay automatically every month” the next time you pay.</p>
+                    </div>
+
+                    <div class="foa-tiles">
+                        <div class="fo-card" t-foreach="usage" t-as="u">
+                            <div class="fo-row"><span class="fw-semibold" t-esc="u['label']"/><span class="text-muted"><t t-esc="u['used']"/> of <t t-esc="u['limit'] or 'unlimited'"/></span></div>
+                            <div class="fo-meter" t-if="u['limit']"><div t-attf-style="width: #{u['pct']}%;" t-att-class="'full' if u['pct'] &gt;= 90 else ''"/></div>
+                        </div>
+                    </div>
+
+                    <div class="fo-section-title">Plans</div>
+                    <div class="fo-plans">
+                        <div t-foreach="plans" t-as="plan" t-attf-class="fo-card fo-plan #{'fo-plan-top' if plan == sub.plan_id else ''}">
+                            <h2 t-esc="plan.name"/>
+                            <div class="fo-plan-price"><t t-esc="plan.currency_id.format(plan.monthly_price)"/> <small>per month</small></div>
+                            <ul class="fo-ticks"><li t-foreach="plan._bullets()" t-as="line" t-esc="line"/></ul>
+                            <button t-if="plan == sub.plan_id and sub.state != 'cancelled' and not sub.next_plan_id" type="button" class="btn btn-light w-100" disabled="disabled">Your plan</button>
+                            <form t-elif="plan.public" action="/fleet/billing/plan" method="post">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <input type="hidden" name="plan_id" t-att-value="plan.id"/>
+                                <button type="submit" class="btn btn-outline-primary w-100">
+                                    <t t-if="sub.state == 'cancelled'">Start again</t>
+                                    <t t-elif="plan == sub.next_plan_id">Chosen</t>
+                                    <t t-elif="plan == sub.plan_id">Keep this plan</t>
+                                    <t t-else="">Change to <t t-esc="plan.name"/></t>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    <p class="text-muted small mt-2">A bigger plan starts as soon as it is paid, and the unused days of your current plan are taken off the price. A smaller plan starts with the next period.</p>
+
+                    <t t-if="sub.invoice_ids">
+                        <div class="fo-section-title">Invoices</div>
+                        <div class="fo-card">
+                            <div t-foreach="sub.invoice_ids" t-as="inv" class="fo-row fo-line">
+                                <div><strong t-esc="inv.name"/><div class="small text-muted"><t t-esc="inv.plan_id.name"/>, <t t-esc="inv.date" t-options="{'widget': 'date'}"/></div></div>
+                                <div class="text-end"><div class="fw-semibold" t-esc="inv.currency_id.format(inv.amount)"/><div class="small text-muted" t-esc="dict(inv._fields['state'].selection).get(inv.state)"/></div>
+                            </div>
+                        </div>
+                    </t>
+                </t>
+            </div></div>
+        </t>
+    </template>
+</odoo>

@@ -95,13 +95,14 @@ class FleetopsStop(models.Model):
     _name = 'fleetops.stop'
     _description = 'Pickup / Drop-off Stop'
     _order = 'sequence, id'
+    _check_company_auto = True
 
     shipment_id = fields.Many2one('fleetops.shipment', ondelete='cascade', index=True)
     request_id = fields.Many2one('fleetops.shipment.request', ondelete='cascade', index=True)
     company_id = fields.Many2one('res.company', compute='_compute_company', store=True)
     sequence = fields.Integer(default=10)
     kind = fields.Selection([('pickup', 'Pickup'), ('dropoff', 'Drop-off')], required=True, default='pickup')
-    location_id = fields.Many2one('fleetops.location', string='Location', required=True)
+    location_id = fields.Many2one('fleetops.location', string='Location', required=True, check_company=True)
     weight = fields.Float(string='Weight (kg)')
     boxes = fields.Integer(string='Boxes')
     leg_km = fields.Float(string='Distance from previous stop (km)')
@@ -174,6 +175,10 @@ class FleetopsStop(models.Model):
             if rec.request_id and rec.request_id.status != 'submitted':
                 raise UserError("Stops cannot be changed after the request is %s." % rec.request_id.status)
 
+    def _clear_route_line(self):
+        for parent in (self.sudo().shipment_id, self.sudo().request_id):
+            parent.filtered('route_line').write({'route_line': False})
+
     def _sync_parents(self):
         self.mapped('shipment_id')._sync_from_stops()
         self.mapped('request_id')._sync_from_stops()
@@ -198,6 +203,8 @@ class FleetopsStop(models.Model):
     def write(self, vals):
         self._check_parents_editable()
         res = super().write(vals)
+        if {'location_id', 'sequence'} & set(vals):
+            self._clear_route_line()
         if 'from_no' in vals and not self.env.context.get('skip_link'):
             self._resolve_links()
         self._sync_parents()
@@ -215,9 +222,7 @@ class FleetopsStop(models.Model):
     # ---------------- delivery execution (driver + manager) ----------------
     def _manager_users(self):
         self.ensure_one()
-        company = self.shipment_id.company_id
-        return self.env['res.users'].sudo().search([('share', '=', False)]).filtered(
-            lambda u: u.has_group('fleetops.group_fleetops_manager') and company in u.company_ids)
+        return self.shipment_id.sudo().company_id._fleet_managers()
 
     def _alert_failed(self):
         from odoo.tools import html_escape

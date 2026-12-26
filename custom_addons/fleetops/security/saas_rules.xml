@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="rule_fleetops_rate_company" model="ir.rule">
+        <field name="name">Rate: own company</field>
+        <field name="model_id" ref="model_fleetops_rate"/>
+        <field name="domain_force">[('config_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_discount_tier_company" model="ir.rule">
+        <field name="name">Discount: own company</field>
+        <field name="model_id" ref="model_fleetops_discount_tier"/>
+        <field name="domain_force">[('config_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_expense_company" model="ir.rule">
+        <field name="name">Expense: own company</field>
+        <field name="model_id" ref="model_fleetops_expense"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_document_company" model="ir.rule">
+        <field name="name">Document: own company</field>
+        <field name="model_id" ref="model_fleetops_document"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_vehicle_report_company" model="ir.rule">
+        <field name="name">Vehicle report: own company</field>
+        <field name="model_id" ref="model_fleetops_vehicle_report"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
+    <!-- Subscriptions: an owner sees their own, the platform team sees all.
+         The platform team gets no access to any company's shipments or customers. -->
+    <record id="rule_fleetops_subscription_owner" model="ir.rule">
+        <field name="name">Subscription: owner sees own company</field>
+        <field name="model_id" ref="model_fleetops_subscription"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_owner'))]"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_subscription_platform" model="ir.rule">
+        <field name="name">Subscription: platform team sees all</field>
+        <field name="model_id" ref="model_fleetops_subscription"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_platform'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_fleetops_subscription_invoice_owner" model="ir.rule">
+        <field name="name">Subscription invoice: owner sees own company</field>
+        <field name="model_id" ref="model_fleetops_subscription_invoice"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_owner'))]"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_fleetops_subscription_invoice_platform" model="ir.rule">
+        <field name="name">Subscription invoice: platform team sees all</field>
+        <field name="model_id" ref="model_fleetops_subscription_invoice"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_platform'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_fleetops_company_platform" model="ir.rule">
+        <field name="name">Company names: platform team sees all</field>
+        <field name="model_id" ref="base.model_res_company"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_platform'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>

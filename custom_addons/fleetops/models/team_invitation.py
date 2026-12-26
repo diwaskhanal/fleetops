@@ -12,11 +12,7 @@ class FleetopsTeamInvitation(models.Model):
 
     name = fields.Char(string='Invitee Name', help='Optional. Pre-fills the signup form.')
     email = fields.Char(string='Invitee Email', required=True, help='The invitee must sign up with this email.')
-    fleetops_role = fields.Selection([
-        ('driver', 'Driver'),
-        ('manager', 'Fleet Manager'),
-        ('owner', 'Company Owner'),
-    ], string='Role', required=True, default='driver')
+    fleetops_role = fields.Selection(lambda self: self.env['res.users']._fleetops_role_choices(), string='Role', required=True, default='driver')
     company_id = fields.Many2one('res.company', required=True, readonly=True, default=lambda self: self.env.company)
     token = fields.Char(readonly=True, copy=False, index=True, default=lambda self: uuid.uuid4().hex)
     expires_at = fields.Datetime(string='Expires', default=lambda self: fields.Datetime.now() + timedelta(days=7))

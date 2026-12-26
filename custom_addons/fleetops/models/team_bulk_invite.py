@@ -1,15 +1,9 @@
 import base64
 import csv
 import io
-import secrets
-import string
 
-from odoo import models, fields, api
-
-
-def _generate_password(length=10):
-    alphabet = string.ascii_letters + string.digits
-    return ''.join(secrets.choice(alphabet) for _ in range(length))
+from odoo import fields, models
+from odoo.exceptions import UserError
 
 
 class FleetopsTeamBulkInviteLine(models.TransientModel):
@@ -19,7 +13,7 @@ class FleetopsTeamBulkInviteLine(models.TransientModel):
     wizard_id = fields.Many2one('fleetops.team.bulk.invite', ondelete='cascade')
     name = fields.Char()
     email = fields.Char()
-    password = fields.Char()
+    link = fields.Char(string='Invitation link')
     fleetops_role = fields.Char(string='Role')
     status = fields.Char()
 
@@ -36,21 +30,25 @@ class FleetopsTeamBulkInvite(models.TransientModel):
     csv_filename = fields.Char(string='Filename')
     line_ids = fields.One2many('fleetops.team.bulk.invite.line', 'wizard_id', string='Results')
 
-    VALID_ROLES = ('driver', 'manager', 'owner')
+    VALID_ROLES = ('driver', 'marketing', 'manager', 'owner')
 
     def action_import(self):
         self.ensure_one()
         if not self.csv_file:
             return
 
-        raw = base64.b64decode(self.csv_file)
-        text = raw.decode('utf-8-sig')
+        try:
+            text = base64.b64decode(self.csv_file).decode('utf-8-sig')
+        except UnicodeDecodeError:
+            raise UserError("This file is not a CSV text file. Save it as CSV (UTF-8) and try again.")
         reader = csv.DictReader(io.StringIO(text))
 
         lines = []
         company = self.env.company
         Users = self.env['res.users'].sudo()
+        Invitation = self.env['fleetops.team.invitation']
 
+        own = {r.name.lower(): 'role_%d' % r.id for r in self.env['fleetops.role'].search([('company_id', '=', company.id)])}
         for row in reader:
             name = (row.get('name') or '').strip()
             email = (row.get('email') or '').strip()
@@ -60,42 +58,36 @@ class FleetopsTeamBulkInvite(models.TransientModel):
                 lines.append((0, 0, {
                     'name': name or '(missing)',
                     'email': email or '(missing)',
-                    'password': '',
                     'fleetops_role': role,
                     'status': 'Skipped - missing name or email',
                 }))
                 continue
 
-            if role not in self.VALID_ROLES:
+            role = own.get(role, role)
+            if role not in self.VALID_ROLES and role not in own.values():
                 role = 'driver'
 
-            if Users.search([('login', '=', email)]):
+            if Users.with_context(active_test=False).search([('login', '=', email)]):
                 lines.append((0, 0, {
                     'name': name,
                     'email': email,
-                    'password': '',
                     'fleetops_role': role,
                     'status': 'Skipped - already exists',
                 }))
                 continue
 
-            password = _generate_password()
-            user = Users.create({
-                'name': name,
-                'login': email,
-                'email': email,
-                'password': password,
-                'company_id': company.id,
-                'company_ids': [(4, company.id)],
-            })
-            user.fleetops_role = role
+            invitation = Invitation.search([('email', '=', email), ('state', '=', 'pending'), ('company_id', '=', company.id)], limit=1)
+            if invitation:
+                invitation.write({'name': name, 'fleetops_role': role, 'expires_at': fields.Datetime.add(fields.Datetime.now(), days=7)})
+            else:
+                invitation = Invitation.create({'name': name, 'email': email, 'fleetops_role': role, 'company_id': company.id})
 
             lines.append((0, 0, {
                 'name': name,
                 'email': email,
-                'password': password,
+                'link': invitation.link,
                 'fleetops_role': role,
-                'status': 'Created',
+                'status': 'Invited',
             }))
 
         self.write({'line_ids': lines, 'state': 'done'})

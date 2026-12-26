@@ -13,4 +13,18 @@
         <field name="name">Fleet Ops / Company Owner</field>
         <field name="implied_ids" eval="[(4, ref('group_fleetops_manager'))]"/>
     </record>
+
+    <!-- Office people who look after customers. They see customers, ratings and delivery results,
+         but no money, no staff, no vehicles and no single shipments. -->
+    <record id="group_fleetops_marketing" model="res.groups">
+        <field name="name">Fleet Ops / Marketing</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+
+    <!-- The people who sell and run the service. They see plans, subscriptions and how much is
+         used, but never the shipments, customers or staff of a company. -->
+    <record id="group_fleetops_platform" model="res.groups">
+        <field name="name">Fleet Ops / Platform Team</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
 </odoo>

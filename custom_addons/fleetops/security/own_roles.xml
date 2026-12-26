@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Roles that an owner makes. Everybody with such a role is in the first group, and in one group for every switch that is on.
+         What a group opens is in ir.model.access.csv. See models/role.py. -->
+    <record id="group_fleetops_custom" model="res.groups">
+        <field name="name">Fleet Ops / Own role</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="group_can_trips" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See shipments and bookings</field>
+    </record>
+    <record id="group_can_trips_edit" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Plan shipments and approve bookings</field>
+    </record>
+    <record id="group_can_road" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Decide about problems on the road</field>
+    </record>
+    <record id="group_can_live" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See the live map</field>
+    </record>
+    <record id="group_can_vehicles" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See vehicles</field>
+    </record>
+    <record id="group_can_vehicles_edit" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Change vehicles and plan service</field>
+    </record>
+    <record id="group_can_people" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See drivers and loading crew</field>
+    </record>
+    <record id="group_can_people_edit" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Change drivers and loading crew</field>
+    </record>
+    <record id="group_can_customers" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See customers</field>
+    </record>
+    <record id="group_can_customers_edit" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Change and invite customers</field>
+    </record>
+    <record id="group_can_money" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See invoices, payments and costs</field>
+    </record>
+    <record id="group_can_money_edit" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Record payments and approve costs</field>
+    </record>
+    <record id="group_can_reports" model="res.groups">
+        <field name="name">Fleet Ops / Own role: See reports</field>
+    </record>
+    <record id="group_can_news" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Write announcements</field>
+    </record>
+    <record id="group_can_tasks" model="res.groups">
+        <field name="name">Fleet Ops / Own role: Use the task board</field>
+    </record>
+</odoo>

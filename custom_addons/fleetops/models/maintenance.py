@@ -27,7 +27,7 @@ class FleetopsMaintenance(models.Model):
     description = fields.Text(string='Reason / Work Details', required=True)
     start_date = fields.Date(string='Start Date', tracking=True)
     end_date = fields.Date(string='End Date', tracking=True)
-    currency_id = fields.Many2one('res.currency', default=lambda self: self.env.ref('base.NPR', raise_if_not_found=False) or self.env.company.currency_id)
+    currency_id = fields.Many2one('res.currency', default=lambda self: self.env['fleetops.proof.config']._for_company(self.env.company).currency_id)
     cost = fields.Monetary(string='Cost', currency_field='currency_id', tracking=True)
     status = fields.Selection([
         ('planned', 'Planned'),
@@ -115,9 +115,7 @@ class FleetopsMaintenance(models.Model):
 
     def _reminder_users(self, managers_only):
         self.ensure_one()
-        company = self.vehicle_id.company_id
-        users = self.env['res.users'].sudo().search([('share', '=', False)]).filtered(
-            lambda u: u.has_group('fleetops.group_fleetops_manager') and company in u.company_ids)
+        users = self.vehicle_id.company_id._fleet_managers()
         if not managers_only:
             driver_user = self.vehicle_id.driver_id.user_id
             if driver_user and not driver_user.share:
@@ -128,7 +126,7 @@ class FleetopsMaintenance(models.Model):
         self.ensure_one()
         vehicle = self.vehicle_id
         if days_left < 0:
-            when = 'was due on %s (%d day(s) overdue)' % (self.start_date, -days_left)
+            when = 'was due on %s (%d days ago)' % (self.start_date, -days_left)
         elif days_left == 0:
             when = 'is due TODAY (%s)' % self.start_date
         elif days_left == 1:

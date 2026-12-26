@@ -67,6 +67,27 @@
                                 </list>
                             </field>
                         </page>
+                        <page string="Documents" name="documents">
+                            <field name="document_ids" context="{'default_vehicle_id': id}">
+                                <list>
+                                    <field name="doc_type"/>
+                                    <field name="number"/>
+                                    <field name="expiry_date"/>
+                                    <field name="status" widget="badge" decoration-success="status == 'valid'" decoration-warning="status == 'soon'" decoration-danger="status == 'expired'"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Costs" name="costs">
+                            <field name="expense_ids" context="{'default_vehicle_id': id}">
+                                <list>
+                                    <field name="date"/>
+                                    <field name="category"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="amount" sum="Total"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
                     </notebook>
                 </sheet>
             </form>

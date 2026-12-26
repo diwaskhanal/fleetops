@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Example plans. The prices are placeholders: change them under Fleet Platform > Plans. -->
+<odoo noupdate="1">
+    <record id="plan_starter" model="fleetops.plan">
+        <field name="name">Starter</field>
+        <field name="tagline">For a small fleet that is getting organised.</field>
+        <field name="sequence">10</field>
+        <field name="currency_id" ref="base.NPR"/>
+        <field name="monthly_price">2500</field>
+        <field name="max_vehicles">5</field>
+        <field name="max_drivers">5</field>
+        <field name="max_shipments">150</field>
+        <field name="has_online_payments" eval="False"/>
+        <field name="has_sms" eval="False"/>
+        <field name="has_tracking" eval="True"/>
+        <field name="has_route_planning" eval="False"/>
+        <field name="highlight" eval="False"/>
+    </record>
+    <record id="plan_business" model="fleetops.plan">
+        <field name="name">Business</field>
+        <field name="tagline">For a growing fleet with customers who pay online.</field>
+        <field name="sequence">20</field>
+        <field name="currency_id" ref="base.NPR"/>
+        <field name="monthly_price">7500</field>
+        <field name="max_vehicles">25</field>
+        <field name="max_drivers">30</field>
+        <field name="max_shipments">1000</field>
+        <field name="has_online_payments" eval="True"/>
+        <field name="has_sms" eval="True"/>
+        <field name="has_tracking" eval="True"/>
+        <field name="has_route_planning" eval="True"/>
+        <field name="highlight" eval="True"/>
+    </record>
+    <record id="plan_fleet" model="fleetops.plan">
+        <field name="name">Fleet</field>
+        <field name="tagline">For large fleets. No limits.</field>
+        <field name="sequence">30</field>
+        <field name="currency_id" ref="base.NPR"/>
+        <field name="monthly_price">15000</field>
+        <field name="max_vehicles">0</field>
+        <field name="max_drivers">0</field>
+        <field name="max_shipments">0</field>
+        <field name="has_online_payments" eval="True"/>
+        <field name="has_sms" eval="True"/>
+        <field name="has_tracking" eval="True"/>
+        <field name="has_route_planning" eval="True"/>
+        <field name="highlight" eval="False"/>
+    </record>
+</odoo>
