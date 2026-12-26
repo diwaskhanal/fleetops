@@ -60,3 +60,4 @@ access_fleetops_news_marketing,news.marketing,model_fleetops_news,group_fleetops
 access_fleetops_chat_system,chat.system,model_fleetops_chat,base.group_system,0,0,0,0
 access_fleetops_chat_line_system,chat.line.system,model_fleetops_chat_line,base.group_system,0,0,0,0
 access_fleetops_chat_seen_system,chat.seen.system,model_fleetops_chat_seen,base.group_system,0,0,0,0
+access_fleetops_notice_system,notice.system,model_fleetops_notice,base.group_system,0,0,0,0

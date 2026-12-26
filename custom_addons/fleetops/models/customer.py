@@ -88,6 +88,7 @@ class FleetopsCustomer(models.Model):
         if user and user.share:
             user.write({'active': False, 'login': 'erased-%d' % user.id, 'name': 'Erased customer', 'email': False})
             user.partner_id.write({'name': 'Erased customer', 'email': False, 'phone': False, 'active': False})
+            self.env['fleetops.notice'].sudo().search([('user_id', '=', user.id)]).unlink()
             user.partner_id.message_ids.unlink()   # Odoo notes the login name there
         return True
 

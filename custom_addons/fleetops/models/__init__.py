@@ -34,3 +34,4 @@ from . import site
 from . import task
 from . import news
 from . import chat
+from . import notice

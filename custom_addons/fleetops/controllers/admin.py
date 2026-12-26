@@ -85,6 +85,18 @@ class FleetopsAdmin(Engine, http.Controller):
             pages.append({'key': 'billing', 'label': 'Subscription', 'url': '/fleet/billing', 'icon': 'fa-credit-card', 'count': 0})
         group.update(items=pages + group['items'], url='/fleet/admin/settings/prices', icon='fa-cog')
 
+    def _waiting_rows(self):
+        """The oldest questions with a name, because that says more than a number."""
+        if not has_role(request.env.user, 'manager'):
+            return []
+        rows = []
+        for key, waiting, _main in DECISIONS:
+            section = SECTIONS[key]
+            for rec in self._model(section).search(section.domain(request.env) + waiting, order='id', limit=3 - len(rows)) if len(rows) < 3 else ():
+                row = getattr(self, '_decision_' + key)(rec)
+                rows.append({'url': self._address(section, rec), 'icon': section.icon, 'text': row['title'], 'note': ' · '.join(filter(None, [row['kind'], row['who']]))})
+        return rows
+
     def _answers_for(self, section, records):
         return [self._decision(section, rec) for rec in records]
 

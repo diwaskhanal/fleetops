@@ -106,10 +106,7 @@ async function answerInPlace(form, button) {
         return;
     }
     form.closest("dialog")?.close();
-    for (const el of document.querySelectorAll("[data-foa-waiting]")) {
-        el.textContent = result.waiting;
-        el.hidden = !result.waiting;
-    }
+    refreshCounts().catch(() => {});
     for (const el of document.querySelectorAll("[data-foa-count]")) {
         const count = result.counts?.[el.dataset.foaCount] || 0;
         el.textContent = count;
@@ -615,36 +612,100 @@ function talk(room) {
     setInterval(() => !document.hidden && look().catch(() => {}), 4000);
 }
 
-/** New messages show up in the menu of every page. */
-function countMessages() {
-    const badges = document.querySelectorAll("[data-foa-unread]");
-    if (!badges.length) {
+/** The numbers on the bell, in the menu and next to conversations. */
+async function refreshCounts() {
+    const bell = document.querySelector("[data-foa-bell-count]");
+    if (!bell) {
         return;
     }
+    const response = await fetch("/fleet/bell/count", { credentials: "same-origin" });
+    if (!response.ok || !(response.headers.get("content-type") || "").includes("json")) {
+        return;
+    }
+    const found = await response.json();
+    const put = (el, number, text) => {
+        el.textContent = text ?? number;
+        el.hidden = !number;
+    };
+    put(bell, found.bell, found.bell > 99 ? "99+" : found.bell);
+    bell.parentElement.setAttribute("aria-label", `News: ${found.bell} new`);
+    document.querySelectorAll("[data-foa-unread]").forEach((el) => put(el, found.total));
+    document.querySelectorAll("[data-foa-waiting]").forEach((el) => put(el, found.waiting));
     const open = document.querySelector("[data-foa-chat]")?.dataset.foaChat;
-    setInterval(async () => {
-        if (document.hidden) {
-            return;
+    document.querySelectorAll("[data-foa-chat-new]").forEach((el) => put(el, el.dataset.foaChatNew === open ? 0 : found.chats[el.dataset.foaChatNew] || 0));
+}
+
+function ringBell(box) {
+    const panel = box.querySelector("[data-foa-bell-panel]");
+    box.addEventListener("show.bs.dropdown", async () => {
+        if (!panel.children.length) {
+            panel.replaceChildren(node("p", "foa-news-none", "Loading…"));
         }
         try {
-            const response = await fetch("/fleet/chat/unread", { credentials: "same-origin" });
-            const found = response.ok ? await response.json() : null;
-            if (!found) {
-                return;
+            const response = await fetch("/fleet/bell", { credentials: "same-origin" });
+            if (!response.ok || response.redirected) {
+                throw new Error("no answer");
             }
-            for (const el of badges) {
-                el.textContent = found.total;
-                el.hidden = !found.total;
-            }
-            for (const el of document.querySelectorAll("[data-foa-chat-new]")) {
-                const number = el.dataset.foaChatNew === open ? 0 : found.chats[el.dataset.foaChatNew] || 0;
-                el.textContent = number;
-                el.hidden = !number;
+            panel.innerHTML = await response.text();
+            await refreshCounts();
+        } catch {
+            panel.replaceChildren(node("p", "foa-news-none", "This did not load. Please try again."));
+        }
+    });
+    setInterval(() => !document.hidden && refreshCounts().catch(() => {}), 20000);
+}
+
+/** Results appear while typing. Enter opens the page with all of them. */
+function findAsYouType(form) {
+    const field = form.elements.q;
+    const panel = form.querySelector("[data-foa-found]");
+    let timer = null, round = 0;
+    const hide = () => {
+        round += 1;
+        clearTimeout(timer);
+        panel.hidden = true;
+    };
+    const look = async () => {
+        const mine = ++round;
+        try {
+            const response = await fetch(`/fleet/search?inline=1&q=${encodeURIComponent(field.value.trim())}`, { credentials: "same-origin" });
+            const text = response.ok && !response.redirected ? await response.text() : "";
+            if (mine === round && text) {
+                panel.innerHTML = text;
+                panel.hidden = false;
             }
         } catch {
-            // the next round tries again
+            // Enter still works
         }
-    }, 20000);
+    };
+    field.addEventListener("input", () => {
+        clearTimeout(timer);
+        if (field.value.trim().length < 2) {
+            hide();
+        } else {
+            timer = setTimeout(look, 250);
+        }
+    });
+    form.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+            hide();
+            field.focus();
+        }
+        if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && !panel.hidden) {
+            const all = [field, ...panel.querySelectorAll("a")];
+            const next = all[all.indexOf(document.activeElement) + (ev.key === "ArrowDown" ? 1 : -1)];
+            ev.preventDefault();
+            next?.focus();
+        }
+    });
+    form.addEventListener("focusout", (ev) => ev.relatedTarget && !form.contains(ev.relatedTarget) && hide());
+    document.addEventListener("click", (ev) => !form.contains(ev.target) && hide());
+    document.addEventListener("keydown", (ev) => {
+        if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.target.closest("input, textarea, select, [contenteditable], dialog")) {
+            ev.preventDefault();
+            field.focus();
+        }
+    });
 }
 
 /** A chosen photo is shown at once, before it is saved. */
@@ -667,7 +728,8 @@ function init() {
     document.querySelectorAll("[data-foa-live]").forEach(liveMap);
     document.querySelectorAll("form[data-foa-free]").forEach(watchFree);
     document.querySelectorAll("[data-foa-chat]").forEach(talk);
-    countMessages();
+    document.querySelectorAll("[data-foa-bell]").forEach(ringBell);
+    document.querySelectorAll("[data-foa-find]").forEach(findAsYouType);
     showOnly(document);
 }
 if (document.readyState === "loading") {

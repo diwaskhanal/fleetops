@@ -115,6 +115,14 @@ def has_role(user, role):
     return user.has_group('fleetops.group_fleetops_' + role)
 
 
+def words_domain(names, text):
+    """Every word must be in one of the fields, so "Kathmandu Pokhara" finds a trip between the two."""
+    domain = []
+    for word in [w for w in text.split() if w.lower() != 'to'][:6] or [text]:
+        domain += ['|'] * (len(names) - 1) + [(name, 'ilike', word) for name in names]
+    return domain
+
+
 def hello():
     hour = datetime.now(pytz.timezone(user_zone())).hour
     return 'Good %s, %s' % ('morning' if 4 <= hour < 12 else 'afternoon' if 12 <= hour < 17 else 'evening', request.env.user.name.split()[0])
@@ -322,6 +330,27 @@ class Engine:
 
     def _more_items(self, menu):
         """Pages that share a menu entry with sections, but are not a section themselves."""
+
+    def _waiting(self):
+        """How many things wait for an answer, the same number as in the menu."""
+        return sum(s.count(request.env) for s in self.sections.values() if s.count and s.menu and self._for_me(s))
+
+    def _waiting_rows(self):
+        """The same for the bell, one line for each part."""
+        counts = [(s, s.count(request.env)) for s in self.sections.values() if s.count and s.menu and self._for_me(s)]
+        return [{'url': '%s/%s' % (self.area, s.key), 'icon': s.icon, 'text': s.label, 'note': '%d waiting' % n} for s, n in counts if n]
+
+    def _search(self, text, limit):
+        """Every screen this person may open, each with its own filter and access rules."""
+        groups = []
+        for section in self.sections.values():
+            if not section.menu or not self._for_me(section):
+                continue
+            found = self._model(section).search(section.domain(request.env) + words_domain(section.search, text), order=section.order, limit=limit)
+            cards = section.cards(found) if section.cards else [{'rec': r, 'title': r.display_name, 'sub': next((r[n].display_name for n in ('customer_id', 'vehicle_id', 'shipment_id') if n in r._fields and r[n]), '')} for r in found]
+            groups.append({'name': section.label, 'rows': [{'url': self._address(section, c['rec']), 'pic': c.get('pic'), 'icon': '' if c.get('pic') else section.icon,
+                                                           'title': c['title'], 'sub': c.get('sub') or ''} for c in cards]})
+        return groups
 
     def _answers_for(self, section, records):
         """The same records with their answer buttons, for the tab where something waits."""

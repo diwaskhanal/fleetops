@@ -16,6 +16,7 @@ OFFICE = [
     ('See how business is going', 'Reports show money, deliveries, drivers and fuel. Use Print to put a page on paper or save it as a PDF.', '/fleet/admin/reports'),
     ('Write to each other', 'Open Messages. Some rooms are only for one group, and under the name you see who can read along. New message starts a talk with one person, or a group.', '/fleet/chat'),
     ('Tell many people at once', 'Announcements go to the team or to customers, as a message here, as an email, or both. Send them now or plan them, for example for a festival. AI can write the words if an owner adds an OpenAI key in Settings.', '/fleet/admin/news'),
+    ('Find something', 'Type in the search box at the top: a name, a number, a place or a page. The bell next to it shows what waits for you, new messages and news.', None),
     ('Boards', 'Shipments, bookings, service and announcements can be shown as a board. Choose Board next to the filters. Drag a card to the next column, or use the three dots on the card.', '/fleet/admin/shipments?view=board'),
     ('Change prices', 'Set fuel price, day and hour rates, tax and discounts under Settings.', '/fleet/admin/settings/prices'),
 ]

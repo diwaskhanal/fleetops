@@ -10,8 +10,17 @@
             <header class="foa-top">
                 <button type="button" class="foa-burger" data-foa-menu="1" aria-label="Menu" t-att-aria-expanded="'false' if small_menu else 'true'" aria-controls="foa_menu"><i class="fa fa-bars" aria-hidden="true"/></button>
                 <a t-att-href="area" class="foa-brand-name" t-esc="area_name"/>
-                <a t-if="area == '/fleet/admin' and user_role != 'marketing'" href="/fleet/admin/approvals" class="foa-bell foa-top-end" t-attf-aria-label="Approvals: #{waiting} waiting" title="Approvals"><i class="fa fa-bell-o" aria-hidden="true"/><b t-att-hidden="None if waiting else 'hidden'" data-foa-waiting="1" t-esc="waiting"/></a>
-                <div t-attf-class="dropdown #{'' if area == '/fleet/admin' and user_role != 'marketing' else 'foa-top-end'}">
+                <form action="/fleet/search" method="get" role="search" class="foa-find" data-foa-find="1">
+                    <i class="fa fa-search" aria-hidden="true"/><input type="search" name="q" maxlength="80" autocomplete="off" placeholder="Search" aria-label="Search" title="Press / to search"/>
+                    <div class="foa-drop foa-found" hidden="hidden" data-foa-found="1"/>
+                </form>
+                <a href="/fleet/search" class="foa-bell foa-find-small" aria-label="Search"><i class="fa fa-search" aria-hidden="true"/></a>
+                <t t-set="bell" t-value="request.env['fleetops.notice']._count(request.env.user, waiting)"/>
+                <div class="dropdown" data-foa-bell="1">
+                    <button type="button" class="foa-bell" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" t-attf-aria-label="News: #{bell} new"><i class="fa fa-bell-o" aria-hidden="true"/><b t-att-hidden="None if bell else 'hidden'" data-foa-bell-count="1" t-esc="bell if bell &lt; 100 else '99+'"/></button>
+                    <div class="dropdown-menu dropdown-menu-end foa-drop" data-foa-bell-panel="1"/>
+                </div>
+                <div class="dropdown">
                     <button type="button" class="fos-me" data-bs-toggle="dropdown" aria-expanded="false" t-attf-aria-label="Account of #{request.env.user.name}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.5c.7-4.2 4-6.6 8.2-6.6s7.500 2.400 8.200 6.600z"/></svg></button>
                     <div class="dropdown-menu dropdown-menu-end js_usermenu">
                         <div class="fos-me-who"><strong t-esc="request.env.user.name"/><small t-esc="request.env.user.login"/></div>

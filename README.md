@@ -72,6 +72,10 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
 - `/fleet/platform`: companies, subscription invoices, plans and settings of the service.
 - Every page runs with the rights of the person who is signed in, so the access rules of the models decide, not the page.
 
+**Search and bell**
+- The search box in the top bar finds pages and records. Everybody finds only what they can open.
+- The bell counts what waits for an answer, new messages and news, for example "You have a new trip" or "Your booking was approved". Lines are deleted after 60 days.
+
 **Messages and announcements**
 - `/fleet/chat`: rooms for everyone, drivers, managers and marketing, groups, two people, and one conversation between each customer and the office.
   Only the people in a conversation can read it. The tables have no direct access; each method checks the person first. New messages appear by asking the server every few seconds.

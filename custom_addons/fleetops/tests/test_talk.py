@@ -96,13 +96,13 @@ class TestChat(AdminCase):
         sent = self._post('/fleet/chat/%d/send' % room.id, {'text': '<b>Tyre</b> is flat', 'inline': '1'}, token=self._token('/fleet/chat/%d' % room.id)).json()
         self.assertFalse(sent['error'])
         self.assertTrue(sent['line']['mine'])
-        self.assertEqual(self.url_open('/fleet/chat/unread').json()['total'], 0, 'your own message is not new')
+        self.assertEqual(self.url_open('/fleet/bell/count').json()['total'], 0, 'your own message is not new')
         self._login(self.a, 'manager')
-        self.assertEqual(self.url_open('/fleet/chat/unread').json(), {'total': 1, 'chats': {str(room.id): 1}})
+        self.assertEqual(self.url_open('/fleet/bell/count').json()['chats'], {str(room.id): 1})
         page = self.url_open('/fleet/chat/%d' % room.id).text
         self.assertIn('&lt;b&gt;Tyre', page)
         self.assertNotIn('<b>Tyre', page)
-        self.assertEqual(self.url_open('/fleet/chat/unread').json()['total'], 0)
+        self.assertEqual(self.url_open('/fleet/bell/count').json()['total'], 0)
         for text in ('   ', 'x' * 2001):
             self.assertTrue(self._post('/fleet/chat/%d/send' % room.id, {'text': text, 'inline': '1'}, token=self._token('/fleet/chat/%d' % room.id)).json()['error'])
 

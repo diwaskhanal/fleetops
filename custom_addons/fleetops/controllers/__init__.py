@@ -12,3 +12,4 @@ from . import platform
 from . import site
 from . import help
 from . import chat
+from . import top_bar

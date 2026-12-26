@@ -126,11 +126,6 @@ class FleetopsChatPages(http.Controller):
             raise NotFound()
         return request.redirect('/fleet/chat/%d' % self._chats()._for_customer(customer).id)
 
-    @http.route('/fleet/chat/unread', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
-    def unread(self, **kw):
-        found = self._chats()._unread(request.env.user)
-        return request.make_json_response({'total': sum(found.values()), 'chats': found}, headers=[('Cache-Control', 'no-store')])
-
     # ---------------- "no more news" in an email ----------------
     @http.route('/fleet/no-news/<string:token>', type='http', auth='public', website=True, methods=['GET', 'POST'], csrf=True, sitemap=False)
     def no_news(self, token, **post):

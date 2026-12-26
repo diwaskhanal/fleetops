@@ -156,3 +156,8 @@ if himal and not env['fleetops.task'].search_count([('company_id', '=', himal.id
     env.cr.commit()
     env.registry.signal_changes()
     print('Messages, plans and announcements are ready.')
+
+# The seeded history would ring the bell hundreds of times: only the newest three lines of each person stay.
+for person in env['fleetops.notice'].search([]).user_id:
+    env['fleetops.notice'].search([('user_id', '=', person.id)], offset=3).unlink()
+env.cr.commit()
