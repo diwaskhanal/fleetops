@@ -18,11 +18,36 @@ if [ "$(ask 'SELECT count(*) FROM fleetops_shipment')" = 0 ]; then
     compose run --rm -T web odoo shell -d demo --no-http --log-level=warn < demo/seed_demo.py
 fi
 
+# Nobody signs in as Odoo's own administrator: that account comes with a known password. The demo does not need it.
+compose exec -T db psql -q -U odoo -d demo -c "UPDATE res_users SET password = NULL WHERE login = 'admin'"
+
+# A demo that strangers use starts clean every time. Codespaces does this; at home: DEMO_RESET=1 bash demo/start.sh
+if [ -n "${DEMO_RESET:-${CODESPACES:-}}" ]; then
+    compose stop web traffic >/dev/null 2>&1 || true
+    files() { compose run --rm -T --no-deps --entrypoint sh web -c "cd /var/lib/odoo/filestore && rm -rf $2 && cp -a $1 $2"; }
+    if [ "$(compose exec -T db psql -U odoo -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = 'demo_clean'")" = 1 ]; then
+        echo 'Putting the clean demo data back.'
+        compose exec -T db dropdb -U odoo --force demo
+        compose exec -T db createdb -U odoo -T demo_clean demo
+        files demo_clean demo
+    else
+        compose exec -T db createdb -U odoo -T demo demo_clean
+        files demo demo_clean
+    fi
+fi
+
+# Invitation links in the demo use this address
+ADDRESS="http://localhost:$PORT"
+if [ -n "${CODESPACE_NAME:-}" ]; then
+    ADDRESS="https://$CODESPACE_NAME-$PORT.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
+fi
+compose exec -T db psql -q -U odoo -d demo -c "UPDATE ir_config_parameter SET value = '$ADDRESS' WHERE key = 'web.base.url'"
+
 compose up -d
 printf 'Starting'
 for _ in $(seq 90); do
     if curl -fs -o /dev/null "http://localhost:$PORT/web/login"; then
-        printf '\n\nReady. Open http://localhost:%s/web/login and click a role.\n' "$PORT"
+        printf '\n\nReady. Open %s/web/login and click a role.\n' "$ADDRESS"
         exit 0
     fi
     printf '.'; sleep 2

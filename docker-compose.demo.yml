@@ -13,7 +13,8 @@ services:
     image: odoo:19.0
     depends_on:
       - db
-    command: ["odoo", "-d", "demo", "--db-filter", "^demo$$"]
+    # no database pages, and the right addresses when it runs behind a public link
+    command: ["odoo", "-d", "demo", "--db-filter", "^demo$$", "--no-database-list", "--proxy-mode"]
     ports:
       - "127.0.0.1:${DEMO_PORT:-8090}:8069"
     environment:

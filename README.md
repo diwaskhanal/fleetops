@@ -27,8 +27,14 @@ The first start takes a few minutes. Open http://localhost:8090/web/login and cl
 | Customer | Booking, following a delivery, invoices |
 | Fleet Ops team | The people who run the service: companies and plans |
 
-No Docker? On GitHub choose **Code → Codespaces → Create codespace**. It starts the same demo in the browser. Use a machine with 8 GB of memory.
-It runs in your own GitHub account and counts towards its free hours.
+No Docker? Open the demo in your browser. You need a free GitHub account:
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/diwaskhanal/fleetops?quickstart=1)
+
+The first start takes some minutes. Then open the address of port 8090 under **Ports**. It runs in your own GitHub account and counts towards its free hours.
+
+To let somebody without an account look around, right-click port 8090 under **Ports**, choose **Port Visibility → Public** and send them the address.
+The address works while your codespace runs, and GitHub makes it private again after every restart.
 
 ## What it looks like
 
@@ -63,7 +69,8 @@ Why `run` and not `exec`: `exec` skips the container's startup script and cannot
 
 `demo/start.sh` uses its own database and never touches the normal one. The one-click buttons only exist in the database called `demo`.
 A second company has the same accounts with `terai` instead of `himal` (for example `owner@terai.test`); the password is at the top of
-`demo/seed_demo.py`. All names, faces and receipts are made up. Never put the demo on a public server: everybody can sign in as owner.
+`demo/seed_demo.py`. All names, faces and receipts are made up. Everybody who opens it can sign in as owner, so never put real data in it. Odoo's own administrator cannot sign in, and the database pages are off.
+In Codespaces the data goes back to the start every time; at home, `DEMO_RESET=1 bash demo/start.sh` does the same.
 Remove it with all its data: `docker compose -p fleetops-demo -f docker-compose.demo.yml down -v`.
 
 ### Tests
@@ -225,7 +232,7 @@ The upgrade from version 1 was tested on a small made-up database. The main page
 
 ## 9. Known limits
 
-- The Codespaces set-up was not tried on GitHub yet.
+- The public address of a codespace was tested on a normal computer only, not on GitHub yet.
 - Plan prices are examples.
 - Online and automatic payments were tested with Odoo's demo provider only, never with a real card.
 - Google distances were tested with made-up answers, never with a real key.
