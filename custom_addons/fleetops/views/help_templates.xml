@@ -10,13 +10,10 @@
         </div>
     </template>
     <template id="help_page" name="Fleet: Help">
-        <t t-call="website.layout">
+        <t t-call="fleetops.person_layout">
             <t t-set="title">Help</t>
-            <t t-call="{{ nav }}"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <div class="fo-head"><h1>Help</h1></div>
-                <div class="fo-card"><t t-call="fleetops.help_topics"/></div>
-            </div></div>
+            <div class="foa-head"><div><h1>Help</h1><p class="fo-sub">Short answers to what you do most.</p></div></div>
+            <section class="foa-panel foa-pad"><t t-call="fleetops.help_topics"/></section>
         </t>
     </template>
     <template id="admin_help" name="Fleet Admin: Help">

@@ -343,19 +343,19 @@ class FleetopsCustomerPortal(http.Controller):
         try:
             start_dt = datetime.strptime(start_raw[:16], self.DT_FMT)
         except ValueError:
-            errors.append('Please choose a valid "Book From" date and time.')
+            errors.append('Please choose a valid "From" date and time.')
         try:
             end_dt = datetime.strptime(end_raw[:16], self.DT_FMT)
         except ValueError:
-            errors.append('Please choose a valid "Book Until" date and time.')
+            errors.append('Please choose a valid "Until" date and time.')
 
         dates_ok = False
         if start_dt and end_dt:
             local_now = datetime.utcnow() - timedelta(minutes=tz_offset)
             if start_dt < local_now - timedelta(minutes=5):
-                errors.append('"Book From" cannot be in the past.')
+                errors.append('"From" cannot be in the past.')
             elif end_dt <= start_dt:
-                errors.append('"Book Until" must be after "Book From".')
+                errors.append('"Until" must be after "From".')
             else:
                 dates_ok = True
 

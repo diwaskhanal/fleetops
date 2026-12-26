@@ -14,24 +14,33 @@ OFFICE = [
     ('Insurance and licences', 'Add papers with their end date under Vehicles, Documents. You are reminded before they run out.', '/fleet/admin/documents'),
     ('Get paid', 'Every delivered shipment has an invoice. Open it to print it or to record a payment. Customers can also pay online if you switch that on.', '/fleet/admin/invoices'),
     ('See how business is going', 'Reports show money, deliveries, drivers and fuel. Use Print to put a page on paper or save it as a PDF.', '/fleet/admin/reports'),
+    ('Write to each other', 'Open Messages. Some rooms are only for one group, and under the name you see who can read along. New message starts a talk with one person, or a group.', '/fleet/chat'),
+    ('Tell many people at once', 'Announcements go to the team or to customers, as a message here, as an email, or both. Send them now or plan them, for example for a festival. AI can write the words if an owner adds an OpenAI key in Settings.', '/fleet/admin/news'),
+    ('Boards', 'Shipments, bookings, service and announcements can be shown as a board. Choose Board next to the filters. Drag a card to the next column, or use the three dots on the card.', '/fleet/admin/shipments?view=board'),
     ('Change prices', 'Set fuel price, day and hour rates, tax and discounts under Settings.', '/fleet/admin/settings/prices'),
 ]
 MARKETING = [
     ('Invite a customer', 'Open the customer and choose Make an invitation link. Copy the link and send it. The customer can then book online.', '/fleet/admin/customers'),
-    ('See what customers think', 'Ratings shows the stars and words customers gave after a delivery.', '/fleet/admin/reports?view=ratings'),
+    ('See what customers think', 'Ratings shows the stars and words customers gave after a delivery.', '/fleet/admin/reviews'),
+    ('Bring quiet customers back', 'Keep in touch shows who has not ordered for 60 days and who never ordered. Write to them opens a new announcement for exactly these customers.', '/fleet/admin/keep'),
+    ('Write to each other', 'Open Messages. Some rooms are only for one group, and under the name you see who can read along. New message starts a talk with one person, or a group.', '/fleet/chat'),
+    ('Tell many people at once', 'Announcements go to the team or to customers, as a message here, as an email, or both. Send them now or plan them, for example for a festival. AI can write the words if an owner adds an OpenAI key in Settings.', '/fleet/admin/news'),
     ('See how deliveries go', 'Deliveries shows the busiest routes, the best customers and how many trips were on time.', '/fleet/admin/reports?view=deliveries'),
 ]
-OWNER = [('Invite your team', 'Send an invitation to managers and drivers under People, Team. They choose their own password.', '/fleet/admin/team')]
+OWNER = [('Invite your team', 'Send an invitation to managers and drivers under People, Team. They choose their own password.', '/fleet/admin/team'),
+         ('Plan what your company wants to do', 'The task board is only for owners. Add a card for every plan and move it when it goes on.', '/fleet/admin/tasks')]
 DRIVER = [
     ('Start a trip', 'Open the trip on your start page and check the vehicle first. Then choose Start.', '/fleet/driver'),
     ('At a stop', 'Choose "I have arrived". At a pickup, tick who loaded and count the boxes. At a drop-off, take the photo and the signature.', None),
     ('Something is wrong', 'Open "Could not deliver", choose what happened and send it. Your manager decides and you see the answer on the trip.', None),
     ('Send a fuel bill', 'Open Costs, fill in amount, litres and odometer, and take a photo of the bill.', '/fleet/driver/costs'),
+    ('Write to each other', 'Open Messages. Some rooms are only for one group, and under the name you see who can read along. New message starts a talk with one person, or a group.', '/fleet/chat'),
 ]
 CUSTOMER = [
     ('Book a delivery', 'Open New booking, choose the places and times, and see the price before you send it.', '/fleet/my/requests/new'),
     ('Follow a delivery', 'Open it on your start page. You see the next stop, the expected arrival and, if shared, the vehicle on the map.', '/fleet/my'),
     ('Pay and get the invoice', 'Open a delivered shipment to download the invoice. If online payment is on, you can also pay there.', '/fleet/my'),
+    ('Ask the office something', 'Open Messages and write. Only you and the office can read it.', '/fleet/chat'),
     ('Tell us how it went', 'After delivery, give one to five stars on the page of the shipment.', None),
 ]
 
@@ -44,4 +53,4 @@ class FleetopsHelp(http.Controller):
         if has_role(user, 'manager') or has_role(user, 'marketing'):
             return request.redirect('/fleet/admin/help')
         driver = has_role(user, 'driver')
-        return request.render('fleetops.help_page', {'topics': DRIVER if driver else CUSTOMER, 'nav': 'fleetops.driver_nav' if driver else 'fleetops.portal_nav_strip'})
+        return request.render('fleetops.help_page', {'topics': DRIVER if driver else CUSTOMER})

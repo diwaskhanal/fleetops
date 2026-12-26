@@ -139,6 +139,11 @@ document.addEventListener("click", async (ev) => {
             return;
         }
     }
+    const move = closest(ev, "move");
+    if (move) {
+        moveTicket(move.closest("[data-foa-ticket]"), move);
+        return;
+    }
     const menu = closest(ev, "menu");
     if (menu) {
         const shell = document.querySelector(".foa-shell");
@@ -269,6 +274,68 @@ document.addEventListener("submit", (ev) => {
         setTimeout(() => (button.disabled = true));
         setTimeout(() => (button.disabled = false), 8000);
     }
+});
+
+/** Cards of a board: moving one does the same as the button on its page. The server decides whether it may. */
+async function moveTicket(ticket, item) {
+    const board = ticket.closest("[data-foa-board]");
+    if (item.dataset.question && !(await askFirst(item.dataset.question, item.textContent.trim(), false))) {
+        return;
+    }
+    ticket.classList.add("foa-busy");
+    let result = null;
+    try {
+        const data = new FormData();
+        data.set("csrf_token", board.dataset.token);
+        data.set("inline", "1");
+        const response = await fetch(`${board.dataset.base}/${ticket.dataset.foaTicket}/do/${item.dataset.key}`, { method: "POST", body: data, credentials: "same-origin" });
+        result = response.ok ? await response.json() : null;
+        const page = await fetch(location.href, { credentials: "same-origin" });
+        const fresh = new DOMParser().parseFromString(await page.text(), "text/html").querySelector("[data-foa-board]");
+        if (fresh) {
+            board.replaceChildren(...fresh.childNodes);
+        }
+    } catch {
+        result = result || null;
+    }
+    ticket.classList.remove("foa-busy");
+    toast(result?.ok ? "success" : "danger", result?.text || "This did not work. Load the page again and check what was saved.");
+}
+
+let dragged = null;
+function moveTo(lane) {
+    return dragged && lane && dragged.querySelector(`[data-foa-move="${lane.dataset.foaLane}"]`);
+}
+document.addEventListener("dragstart", (ev) => {
+    dragged = closest(ev, "ticket");
+    if (!dragged) {
+        return;
+    }
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData("text/plain", dragged.dataset.foaTicket);
+    dragged.classList.add("foa-dragged");
+    for (const lane of dragged.closest("[data-foa-board]").querySelectorAll("[data-foa-lane]")) {
+        lane.classList.toggle("foa-lane-can", Boolean(moveTo(lane)));
+    }
+});
+document.addEventListener("dragover", (ev) => {
+    const lane = dragged && closest(ev, "lane");
+    document.querySelectorAll(".foa-lane-over").forEach((el) => el !== lane && el.classList.remove("foa-lane-over"));
+    if (moveTo(lane)) {
+        ev.preventDefault();
+        lane.classList.add("foa-lane-over");
+    }
+});
+document.addEventListener("drop", (ev) => {
+    const item = dragged && moveTo(closest(ev, "lane"));
+    if (item) {
+        ev.preventDefault();
+        moveTicket(dragged, item);
+    }
+});
+document.addEventListener("dragend", () => {
+    document.querySelectorAll(".foa-lane-can, .foa-lane-over, .foa-dragged").forEach((el) => el.classList.remove("foa-lane-can", "foa-lane-over", "foa-dragged"));
+    dragged = null;
 });
 
 function pickPlace(el) {
@@ -454,6 +521,132 @@ function watchFree(form) {
     look().catch(() => {});
 }
 
+/** One message, written the same way as the page does it. */
+function sayLine(box, l) {
+    box.querySelector(".foa-chat-none")?.remove();
+    if ([...box.querySelectorAll("[data-day]")].at(-1)?.dataset.day !== l.day) {
+        const day = node("p", "foa-chat-day", l.day);
+        day.dataset.day = l.day;
+        box.append(day);
+    }
+    const line = node("div", `foa-say${l.mine ? " foa-say-mine" : ""}${l.news ? " foa-say-news" : ""}`);
+    const small = node("small");
+    if (!l.mine) {
+        small.append(node("b", "", l.name), " ");
+    }
+    small.append(l.time);
+    line.append(small, node("p", "", l.text));
+    box.append(line);
+}
+
+function talk(room) {
+    const box = room.querySelector("[data-foa-chat-lines]");
+    const form = room.querySelector("[data-foa-chat-form]");
+    const field = form.elements.text;
+    let last = Number(room.dataset.last || 0), busy = false;
+    const add = (lines) => {
+        const low = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+        for (const l of lines) {
+            if (l.id > last) {
+                last = l.id;
+                sayLine(box, l);
+            }
+        }
+        if (low) {
+            box.scrollTop = box.scrollHeight;
+        }
+    };
+    const look = async () => {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        try {
+            const response = await fetch(`/fleet/chat/${room.dataset.foaChat}/lines?after=${last}`, { credentials: "same-origin" });
+            if (response.ok) {
+                add(await response.json());
+            }
+        } finally {
+            busy = false;
+        }
+    };
+    const grow = () => {
+        field.style.height = "auto";
+        field.style.height = `${Math.min(field.scrollHeight + 2, 160)}px`;
+    };
+    box.scrollTop = box.scrollHeight;
+    field.addEventListener("input", grow);
+    field.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && window.matchMedia("(pointer: fine)").matches) {
+            ev.preventDefault();
+            form.requestSubmit();
+        }
+    });
+    form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const button = form.querySelector("[type=submit]");
+        if (button.disabled || !field.value.trim()) {
+            return;
+        }
+        button.disabled = true;
+        const data = new FormData(form);
+        data.set("inline", "1");
+        try {
+            const response = await fetch(form.action, { method: "POST", body: data, credentials: "same-origin" });
+            const answer = await response.json();
+            if (answer.error) {
+                toast("danger", answer.error);
+            } else {
+                field.value = "";
+                grow();
+                while (busy) {
+                    await new Promise((done) => setTimeout(done, 50));
+                }
+                await look();
+                box.scrollTop = box.scrollHeight;
+            }
+        } catch {
+            toast("danger", "The message was not sent. Check your connection and try again.");
+        }
+        button.disabled = false;
+        field.focus();
+    });
+    setInterval(() => !document.hidden && look().catch(() => {}), 4000);
+}
+
+/** New messages show up in the menu of every page. */
+function countMessages() {
+    const badges = document.querySelectorAll("[data-foa-unread]");
+    if (!badges.length) {
+        return;
+    }
+    const open = document.querySelector("[data-foa-chat]")?.dataset.foaChat;
+    setInterval(async () => {
+        if (document.hidden) {
+            return;
+        }
+        try {
+            const response = await fetch("/fleet/chat/unread", { credentials: "same-origin" });
+            const found = response.ok ? await response.json() : null;
+            if (!found) {
+                return;
+            }
+            for (const el of badges) {
+                el.textContent = found.total;
+                el.hidden = !found.total;
+            }
+            for (const el of document.querySelectorAll("[data-foa-chat-new]")) {
+                const number = el.dataset.foaChatNew === open ? 0 : found.chats[el.dataset.foaChatNew] || 0;
+                el.textContent = number;
+                el.hidden = !number;
+            }
+        } catch {
+            // the next round tries again
+        }
+    }, 20000);
+}
+
 /** A chosen photo is shown at once, before it is saved. */
 function showPhoto(input) {
     const [file] = input.files;
@@ -473,6 +666,8 @@ function init() {
     document.querySelectorAll("[data-foa-pick]").forEach(pickPlace);
     document.querySelectorAll("[data-foa-live]").forEach(liveMap);
     document.querySelectorAll("form[data-foa-free]").forEach(watchFree);
+    document.querySelectorAll("[data-foa-chat]").forEach(talk);
+    countMessages();
     showOnly(document);
 }
 if (document.readyState === "loading") {

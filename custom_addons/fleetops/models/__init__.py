@@ -31,3 +31,6 @@ from . import vehicle_report
 from . import dashboard
 from . import payment_setup
 from . import site
+from . import task
+from . import news
+from . import chat

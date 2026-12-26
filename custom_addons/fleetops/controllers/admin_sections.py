@@ -3,7 +3,7 @@ from odoo import fields
 from odoo.exceptions import UserError
 
 from ..models.shipment import CANCEL_REASONS
-from .admin_engine import Act, Rows, Section, picture, show
+from .admin_engine import Act, Board, Rows, Section, picture, show
 
 GREEN, BLUE, AMBER, RED, GREY = 'green', 'blue', 'amber', 'red', 'grey'
 
@@ -250,7 +250,8 @@ def ranked(name, label, rows):
 REQUEST_STATUS = {'submitted': AMBER, 'approved': GREEN, 'rejected': RED, 'cancelled': GREY}
 requests = Section(
     'requests', 'Bookings', 'fleetops.shipment.request', ['name', 'customer_id', 'origin_id', 'destination_id', 'delivery_type', 'scheduled_start', 'estimated_cost', 'status'],
-    icon='fa-inbox', filters=KINDS, menu='Shipments', cards=booking_cards, waiting='waiting', intro='What customers ask for. Approve a booking and it becomes a shipment.',
+    icon='fa-inbox', filters=KINDS, menu='Shipments', cards=booking_cards,
+    board=Board('status', [('submitted', 'To approve', AMBER, None), ('approved', 'Approved', GREEN, None), ('rejected', 'Declined', RED, None)], last=('approved', 'rejected'), order='scheduled_start, id'), waiting='waiting', intro='What customers ask for. Approve a booking and it becomes a shipment.',
     domain=own, order='create_date desc', search=['name', 'customer_id.name', 'origin_id.name', 'destination_id.name'],
     tabs=[('waiting', 'To approve', [('status', '=', 'submitted')]), ('approved', 'Approved', [('status', '=', 'approved')]),
           ('closed', 'Closed', [('status', 'in', ('rejected', 'cancelled'))])],
@@ -324,7 +325,9 @@ def shipment_steps(rec):
 SHIPMENT_STATUS = {'draft': GREY, 'confirmed': BLUE, 'in_transit': AMBER, 'delivered': GREEN, 'cancelled': RED}
 shipments = Section(
     'shipments', 'Shipments', 'fleetops.shipment', ['name', 'customer_id', 'origin_id', 'destination_id', 'boxes', 'vehicle_id', 'driver_id', 'scheduled_start', 'status'],
-    icon='fa-cube', filters=KINDS, menu='Shipments', cards=shipment_cards, steps=shipment_steps, domain=own, order='scheduled_start desc, id desc', tab_order={'open': 'scheduled_start, id'},
+    icon='fa-cube', filters=KINDS, menu='Shipments', cards=shipment_cards,
+    board=Board('status', [('draft', 'Planned', GREY, None), ('confirmed', 'Confirmed', BLUE, 'confirm'), ('in_transit', 'On the road', AMBER, 'start'), ('delivered', 'Delivered', GREEN, 'delivered')],
+                last=('delivered',), order='scheduled_start, id'), steps=shipment_steps, domain=own, order='scheduled_start desc, id desc', tab_order={'open': 'scheduled_start, id'},
     search=['name', 'customer_id.name', 'vehicle_id.name', 'driver_id.name', 'origin_id.name', 'destination_id.name'],
     tabs=[('open', 'Now and next', [('status', 'in', ('draft', 'confirmed', 'in_transit'))]), ('road', 'On the road', [('status', '=', 'in_transit')]),
           ('delivered', 'Delivered', [('status', '=', 'delivered')]), ('cancelled', 'Cancelled', [('status', '=', 'cancelled')])],
@@ -435,7 +438,8 @@ JOB_STATUS = {'planned': BLUE, 'in_progress': AMBER, 'done': GREEN, 'cancelled':
 JOB_STEPS = [('Planned', 'fa-calendar'), ('In the workshop', 'fa-wrench'), ('Finished', 'fa-check')]
 maintenance = Section(
     'maintenance', 'Service and repairs', 'fleetops.maintenance', ['name', 'vehicle_id', 'maintenance_type', 'start_date', 'end_date', 'cost', 'status'],
-    one='Service or repair', icon='fa-wrench', menu='Vehicles', cards=job_cards, above='fleetops.admin_service_board', above_values=service_board, domain=own,
+    one='Service or repair', icon='fa-wrench', menu='Vehicles', cards=job_cards,
+    board=Board('status', [('planned', 'Planned', BLUE, None), ('in_progress', 'In the workshop', AMBER, 'start'), ('done', 'Finished', GREEN, 'done')], last=('done',), order='start_date, id'), above='fleetops.admin_service_board', above_values=service_board, domain=own,
     intro='Which vehicle needs the workshop, and when. A vehicle in the workshop cannot be booked.',
     steps=lambda r: (JOB_STEPS, ['planned', 'in_progress', 'done'].index(r.status)) if r.status != 'cancelled' else None, order='start_date desc, id desc', search=['name', 'vehicle_id.name', 'description'],
     tabs=[('open', 'Now and next', [('status', 'in', ('planned', 'in_progress'))]), ('done', 'Finished', [('status', '=', 'done')]), ('all', 'All', [])],
@@ -534,7 +538,7 @@ costs = Section(
 # ---------------- people ----------------
 customers = Section(
     'customers', 'Customers', 'fleetops.customer', ['name', 'phone', 'email', 'shipment_count', 'user_id'], icon='fa-users', menu='Customers', cards=customer_cards, also=('marketing',), domain=own,
-    order='name', search=['name', 'phone', 'email'], form=[('Customer', ['name', 'phone', 'email', 'address', 'user_id'], None)],
+    order='name', search=['name', 'phone', 'email'], form=[('Customer', ['name', 'phone', 'email', 'address', 'user_id', 'no_news'], None)],
     locked=lambda r: {'user_id'}, labels={'user_id': 'Signs in as', 'shipment_count': 'Shipments'}, history=True, extra='fleetops.admin_customer_extra',
     delete=lambda r: not r.shipment_count and not r.user_id, empty='No customers yet.',
     actions=[Act('invite', 'Make an invitation link', lambda r, a: r.action_send_invitation(), when=lambda r: not r.user_id, style='primary'),
@@ -564,6 +568,79 @@ team_invites = Section(
     form=[('Invitation', ['name', 'email', 'fleetops_role', 'expires_at'], None)], locked=lambda r: bool(r.id), extra='fleetops.admin_link_extra',
     title=lambda r: 'Invitation for %s' % (r.name or r.email), delete=lambda r: r.state == 'pending', badges=INVITE_BADGE, empty='No invitations yet.')
 
+# ---------------- one message to many ----------------
+def write_first(rec, vals):
+    """A new announcement without a text is written by the AI, when the company has a key."""
+    if rec.id or vals.get('body'):
+        return None
+    Writer = rec.env['fleetops.writer']
+    if not Writer._ready(rec.env.company):
+        raise UserError("Write the message yourself. If AI should do it, an owner first adds an OpenAI key under Settings, AI writing.")
+    vals.update({k: v for k, v in Writer._draft(rec.env.company, vals.get('about'), vals.get('tone') or 'friendly', vals.get('language'), vals.get('audience')).items() if not vals.get(k)})
+    return 'AI wrote a draft. Read it before you send it.'
+
+
+def news_cards(records):
+    return [{'rec': r, 'pic': {'src': '/fleetops/static/src/img/news.svg'}, 'title': r.display_name, 'sub': show(r, 'audience'), 'side': show(r, 'sent_at') or show(r, 'send_at'),
+             'small': '%d %s' % (r.sent_count, 'person' if r.sent_count == 1 else 'people') if r.state == 'sent' else '', 'badge': badge(r, 'state', NEWS_STATE)} for r in records]
+
+
+NEWS_STATE = {'draft': GREY, 'planned': BLUE, 'sent': GREEN}
+open_news = lambda r: r.state != 'sent'   # noqa: E731
+can_write = lambda r: r.state == 'draft' and r.env['fleetops.writer']._ready(r.company_id)   # noqa: E731
+news = Section(
+    'news', 'Announcements', 'fleetops.news', ['name', 'audience', 'state', 'send_at', 'sent_at', 'sent_count'], icon='fa-bullhorn', menu='Messages', also=('marketing',), cards=news_cards, domain=own,
+    intro='One message to many people: a festival greeting, or a change that everybody must know.', order='id desc', search=['name', 'about', 'body'],
+    board=Board('state', [('draft', 'Drafts', GREY, None), ('planned', 'Planned', BLUE, None), ('sent', 'Sent', GREEN, None)], last=('sent',)),
+    tabs=[('all', 'All', []), ('open', 'Drafts and planned', [('state', '!=', 'sent')]), ('sent', 'Sent', [('state', '=', 'sent')])],
+    form=[('What do you want to say?', ['about', 'tone', 'language'], open_news), ('The message', ['name', 'body'], None),
+          ('Who gets it, and how', ['audience', 'by_chat', 'by_mail'], None), ('Send it later', ['send_at', 'every_year'], lambda r: r.state != 'sent' or r.send_at)],
+    hints={'about': 'A few words are enough for the AI. For example: Happy Dashain, or: more loads this month because we are behind our goal.',
+           'body': 'Leave it empty and AI writes it. {name} becomes the first name of the reader.', 'send_at': 'Leave this empty to send it yourself.', 'every_year': 'Good for festivals and birthdays of the company.'},
+    hidden_options={'audience': lambda r: () if r.env.user.has_group('fleetops.group_fleetops_manager') else ('everyone', 'drivers', 'managers', 'marketing')},
+    before_save=write_first, locked=lambda r: r.state != 'draft' and bool(r.id), badges={'state': NEWS_STATE}, history=True, delete=open_news, extra='fleetops.admin_news_extra',
+    values=lambda r: {'reach': r._reach() if r.id and r.state != 'sent' else (0, 0), 'ai_ready': r.env['fleetops.writer']._ready(r.env.company)}, export=False, empty='No announcements yet.',
+    actions=[
+        Act('send', 'Send now', lambda r, a: r.action_send(), when=lambda r: r.state != 'sent' and r.body and r.name, style='primary', confirm='Send this now? It cannot be taken back.'),
+        Act('plan', 'Plan it', lambda r, a: r.action_plan(), when=lambda r: r.state == 'draft' and r.send_at and r.body),
+        Act('unplan', 'Do not send it on its own', lambda r, a: r.action_unplan(), when=lambda r: r.state == 'planned'),
+        Act('write', 'Write it again with AI', lambda r, a: r.action_write(), when=lambda r: can_write(r) and r.about, confirm='AI writes a new text. The text you have now is replaced.'),
+        Act('shorter', 'AI: make it shorter', lambda r, a: r.action_change('shorter'), when=lambda r: can_write(r) and r.body),
+        Act('warmer', 'AI: make it warmer', lambda r, a: r.action_change('warmer'), when=lambda r: can_write(r) and r.body),
+        Act('clearer', 'AI: make it clearer', lambda r, a: r.action_change('clearer'), when=lambda r: can_write(r) and r.body)])
+
+# ---------------- what the company plans to do ----------------
+def move_task(state):
+    def run(rec, answers):
+        rec.state = state
+        return 'Moved to %s.' % show(rec, 'state')
+    return run
+
+
+def task_cards(records):
+    today = fields.Date.context_today(records)
+    rows = []
+    for r in records:
+        late = r.date_due and r.date_due < today and r.state != 'done'
+        mark = {'text': 'Late', 'style': RED} if late else {'text': 'Important', 'style': AMBER} if r.important and r.state != 'done' else None
+        rows.append({'rec': r, 'pic': picture(r.user_id or r.create_uid), 'title': r.name, 'sub': r.user_id.sudo().name or 'Nobody yet', 'mark': mark,
+                     'side': 'Until %s' % show(r, 'date_due') if r.date_due else '', 'small': show(r, 'area'), 'badge': badge(r, 'state', TASK_STATE)})
+    return rows
+
+
+TASK_STATE = {'todo': GREY, 'doing': BLUE, 'waiting': AMBER, 'done': GREEN}
+TASK_STEPS = [('todo', 'To do'), ('doing', 'In progress'), ('waiting', 'On hold'), ('done', 'Done')]
+tasks = Section(
+    'tasks', 'Task board', 'fleetops.task', ['name', 'area', 'user_id', 'date_due', 'state'], one='Task', icon='fa-columns', menu='Task board', role='owner', cards=task_cards, domain=own,
+    intro='What your company is working on. Only owners see this board.', order='important desc, date_due, id desc', search=['name', 'note', 'user_id.name'],
+    board=Board('state', [(key, name, TASK_STATE[key], 'to_' + key) for key, name in TASK_STEPS], last=('done',), first=True, add=True),
+    tabs=[('open', 'Open', [('state', '!=', 'done')]), ('done', 'Done', [('state', '=', 'done')])],
+    form=[('Task', ['name', 'note'], None), ('Plan', ['state', 'area', 'user_id', 'date_due', 'important'], None)], required=['name'],
+    options={'user_id': lambda r: [('share', '=', False), ('company_ids', 'in', r.env.company.id), ('fleetops_role', 'in', ('owner', 'manager', 'marketing', 'driver'))]},
+    labels={'name': 'What has to be done', 'note': 'Details', 'state': 'Where it is', 'area': 'About', 'user_id': 'Who does it', 'date_due': 'Until', 'important': 'Important'},
+    badges={'state': TASK_STATE}, history=True, delete=lambda r: True, empty='Nothing planned yet. Add what your company wants to do next.',
+    actions=[Act('to_' + key, 'Move to %s' % name, move_task(key), when=lambda r, key=key: r.state != key, style='outline-secondary') for key, name in TASK_STEPS])
+
 # ---------------- set up ----------------
 places = Section(
     'places', 'Places', 'fleetops.location', ['name', 'address', 'contact_phone', 'customer_id', 'has_position'], icon='fa-map-marker', menu='Settings',
@@ -587,8 +664,8 @@ messages = Section(
     empty='No SMS yet.')
 
 SECTIONS = {s.key: s for s in (
-    shipments, requests, issues, vehicles, maintenance, inspections, documents, drivers, crew, team, team_invites,
-    customers, customer_invites, invoices, payments, costs, places, checklist, messages)}
+    news, shipments, requests, issues, vehicles, maintenance, inspections, documents, drivers, crew, team, team_invites,
+    customers, customer_invites, invoices, payments, costs, tasks, places, checklist, messages)}
 
 
 # ---------------- settings, one page each ----------------
@@ -617,6 +694,10 @@ SETTINGS = {s.key.split('/')[1]: s for s in (
         intro='Tell your drivers that their position is shared during a trip.', extra='fleetops.admin_tracker_extra',
         actions=[Act('key', 'Make a new tracker key', lambda r, a: r.action_new_tracker_token() or 'New key made. Enter it in your trackers.',
                      when=lambda r: r.tracking_mode == 'tracker', role='owner', confirm='Make a new key? Trackers with the old key stop working.')]),
+    setting('ai', 'AI writing', [('OpenAI', ['ai_key', 'ai_model'], None)], secret=['ai_key'], role='owner',
+            intro='With your own OpenAI key, AI writes announcements for you. OpenAI gets what you type and the name of your company, never names or numbers of customers or staff. OpenAI charges your account.',
+            hints={'ai_key': 'Make a key at platform.openai.com, under API keys.', 'ai_model': 'The usual one is gpt-4o-mini: good and cheap.'},
+            actions=[Act('test', 'Test the key', lambda r, a: r.action_test_ai(), when=lambda r: r.ai_key, role='owner')]),
     setting('messages', 'Messages', [
         ('Email', ['notify_customers'], None), ('SMS', ['sms_enabled', 'sms_mode', 'sms_country_code'], None),
         ('Twilio', ['twilio_sid', 'twilio_token', 'twilio_from'], lambda r: r.sms_mode == 'twilio'),

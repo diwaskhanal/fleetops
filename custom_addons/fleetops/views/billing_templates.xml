@@ -4,7 +4,7 @@
         <t t-call="fleetops.admin_layout">
             <t t-set="title">Subscription</t>
             <div><div>
-                <div class="fo-head mt-2"><div><h1>Subscription</h1><p class="fo-sub" t-esc="company.name"/></div></div>
+                <div class="foa-head"><div><h1>Subscription</h1><p class="fo-sub" t-esc="company.name"/></div></div>
                 <div class="alert alert-danger" role="alert" t-if="msg" t-esc="msg"/>
 
                 <div class="fo-card" t-if="not sub">
@@ -60,7 +60,7 @@
                         <p t-else="" class="mb-0">To switch it on, tick “Pay automatically every month” the next time you pay.</p>
                     </div>
 
-                    <div class="fo-stats">
+                    <div class="foa-tiles">
                         <div class="fo-card" t-foreach="usage" t-as="u">
                             <div class="fo-row"><span class="fw-semibold" t-esc="u['label']"/><span class="text-muted"><t t-esc="u['used']"/> of <t t-esc="u['limit'] or 'unlimited'"/></span></div>
                             <div class="fo-meter" t-if="u['limit']"><div t-attf-style="width: #{u['pct']}%;" t-att-class="'full' if u['pct'] &gt;= 90 else ''"/></div>

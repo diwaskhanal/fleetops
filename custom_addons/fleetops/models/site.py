@@ -3,6 +3,7 @@ import json
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.http import request
 from odoo.tools import file_open
 
 
@@ -107,3 +108,44 @@ class ResUsers(models.Model):
         links += [('Password and security', '/my/security', 'fa-lock', 'Change your password or sign out everywhere.', ('/my/security', '/my/deactivate_account')),
                   ('Help', '/fleet/help', 'fa-question-circle-o', 'Short answers.', ())]
         return [dict(zip(('label', 'url', 'icon', 'text', 'on'), link)) for link in links]
+
+    def _fleetops_frame(self):
+        """The left panel around pages that are not one of the office screens: trips, bookings, account and help."""
+        self.ensure_one()
+        from ..controllers.admin import FleetopsAdmin   # the controllers are loaded after the models
+        from ..controllers.platform import FleetopsPlatform
+        here, role = request.httprequest.path.rstrip('/') or '/', self._get_fleetops_role()
+        account = [l for l in self._fleetops_account_links() if l['on'] and l['url'] not in ('/my', '/fleet/my', '/fleet/driver')]
+        tab = next((l['url'] for l in account if here in l['on']), None)
+        if role in ('owner', 'manager', 'marketing'):
+            frame = FleetopsAdmin()._shell()
+        elif self.has_group('fleetops.group_fleetops_platform'):
+            frame = FleetopsPlatform()._shell()
+        else:
+            customer = self.env['fleetops.customer'].sudo().search([('user_id', '=', self.id)], limit=1)
+
+            def link(url, label, icon, active, unread=None):
+                return {'url': url, 'label': label, 'icon': icon, 'active': active, 'waiting': False, 'count': unread or 0, 'unread': unread is not None}
+            if role == 'driver':
+                area, company = '/fleet/driver', self.company_id
+                top = [link(area, 'My trips', 'fa-truck', here == area or here.startswith(area + '/trip')),
+                       link(area + '/history', 'History', 'fa-history', here == area + '/history'),
+                       link(area + '/costs', 'Costs', 'fa-tint', here == area + '/costs')]
+            elif customer:
+                area, company = '/fleet/my', customer.company_id
+                new = here in ('/fleet/my/requests/new', '/fleet/my/requests/quote', '/fleet/my/requests/confirm')
+                top = [link(area, 'Overview', 'fa-home', here == area or here.startswith(area + '/shipments')),
+                       link(area + '/requests', 'My bookings', 'fa-cube', here.startswith(area + '/requests') and not new),
+                       link(area + '/requests/new', 'New booking', 'fa-plus-circle', new)]
+            else:
+                area, company, top = '/my', self.company_id, []
+            if top:
+                top.append(link('/fleet/chat', 'Messages', 'fa-comments-o', here.startswith('/fleet/chat'), sum(self.env['fleetops.chat'].sudo()._unread(self).values())))
+            frame = {'area': area, 'area_name': company.sudo().name, 'waiting': 0, 'user_role': role, 'beside': [], 'here': here, 'side': [
+                top, [link(account[0]['url'], 'Account', 'fa-user-o', bool(tab) or here in ('/my', '/my/home'))],
+                [link('/fleet/help', 'Help', 'fa-question-circle-o', here == '/fleet/help')]]}
+        if tab:
+            frame['title'] = next(l['label'] for l in account if l['url'] == tab)
+            frame.update(here=tab, beside=[{'url': l['url'], 'label': l['label'], 'key': '', 'count': 0} for l in account])
+        frame.setdefault('title', next((l['label'] for part in frame['side'] for l in part if l['active']), 'Account'))
+        return frame

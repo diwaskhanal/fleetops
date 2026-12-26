@@ -54,3 +54,9 @@ access_fleetops_loader_manager,loader.manager,model_fleetops_loader,group_fleeto
 access_fleetops_loader_driver,loader.driver,model_fleetops_loader,group_fleetops_driver,1,0,0,0
 access_fleetops_customer_marketing,customer.marketing,model_fleetops_customer,group_fleetops_marketing,1,1,1,0
 access_fleetops_customer_invite_marketing,customer.invite.marketing,model_fleetops_customer_invite,group_fleetops_marketing,1,1,1,0
+access_fleetops_task_owner,task.owner,model_fleetops_task,group_fleetops_owner,1,1,1,1
+access_fleetops_news_manager,news.manager,model_fleetops_news,group_fleetops_manager,1,1,1,1
+access_fleetops_news_marketing,news.marketing,model_fleetops_news,group_fleetops_marketing,1,1,1,1
+access_fleetops_chat_system,chat.system,model_fleetops_chat,base.group_system,0,0,0,0
+access_fleetops_chat_line_system,chat.line.system,model_fleetops_chat_line,base.group_system,0,0,0,0
+access_fleetops_chat_seen_system,chat.seen.system,model_fleetops_chat_seen,base.group_system,0,0,0,0

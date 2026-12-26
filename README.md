@@ -52,6 +52,7 @@ docker compose run --rm web odoo -d fleetops_test -i fleetops --test-tags /fleet
 | Platform admin | Website `/fleet/platform` | Plans, companies, subscription invoices. Sees how much a company uses, not its shipments or customers |
 | Owner | Website `/fleet/admin` | Everything a manager does, plus subscription, online payments, prices, Google distances, team invites, reopening cancelled shipments, deleting cancelled ones |
 | Manager | Website `/fleet/admin` | Approve requests, create/assign shipments, handle delivery problems and inspections, maintenance, settings |
+| Marketing | Website `/fleet/admin` | Customers, invitations, reviews, reports without money, announcements to customers |
 | Driver | Phone page `/fleet/driver` | Pre-trip inspection, stop-by-stop delivery with proof, report problems |
 | Customer | Website portal `/fleet/my` | Book shipments, track them, download invoices |
 
@@ -66,8 +67,20 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
 - `/fleet/admin`: overview, approvals, live map, shipments (with bookings and problems), vehicles (with service, checks and documents),
   people (drivers, loading crew, team), customers, money (invoices, payments, costs), reports and settings. Vehicles, drivers and crew have photos.
 - The live map shows where a vehicle goes: click it for its route, stops and arrival time.
+- Shipments, bookings, service and announcements can be shown as a list or as a board with columns. Cards move by dragging, or with the menu on the card.
+- Task board (owners only): plans of the company, from "To do" to "Done".
 - `/fleet/platform`: companies, subscription invoices, plans and settings of the service.
 - Every page runs with the rights of the person who is signed in, so the access rules of the models decide, not the page.
+
+**Messages and announcements**
+- `/fleet/chat`: rooms for everyone, drivers, managers and marketing, groups, two people, and one conversation between each customer and the office.
+  Only the people in a conversation can read it. The tables have no direct access; each method checks the person first. New messages appear by asking the server every few seconds.
+- Announcements go to the team or to customers, as a message here, as an email, or both; now, at a planned time, or every year. Marketing can write to customers only.
+  Emails to customers have a "no more news" link. "Open in WhatsApp" only opens WhatsApp with the text filled in; nothing is sent through WhatsApp by the system.
+- AI writing uses the company's own OpenAI key (Settings, AI writing). It writes drafts and never sends. OpenAI gets the topic, tone, kind of reader and company name, no personal data from the system.
+
+**Marketing**
+- Overview, customers, invitations, "Keep in touch" (quiet and new customers), reviews, reports and announcements. No money, staff, vehicles or single shipments.
 
 **Booking and approval**
 - Customer portal booking with live price, preferred vehicle, and multi-stop routes (up to 10 stops).

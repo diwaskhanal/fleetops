@@ -57,10 +57,11 @@
     </record>
 
     <template id="portal_pay" name="Fleet: Pay">
-        <t t-call="website.layout">
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <a t-att-href="back" class="text-muted small">← Back</a>
-                <div class="fo-head mt-2"><h1><t t-esc="title"/></h1></div>
+        <t t-call="fleetops.person_layout">
+            <t t-set="title">Pay</t>
+            <div class="fo-page fo-narrow">
+                <a t-att-href="back" class="foa-back">← Back</a>
+                <div class="foa-head"><h1><t t-esc="title"/></h1></div>
                 <div class="fo-card fo-price mb-3">
                     <div class="text-muted">To pay to <t t-esc="pay_company.name"/></div>
                     <div class="fo-price-value"><t t-esc="currency.format(amount)"/></div>
@@ -72,7 +73,7 @@
                         <p class="text-muted mb-0">Please contact <t t-esc="pay_company.name"/><t t-if="pay_company.email"> at <t t-esc="pay_company.email"/></t> to arrange the payment.</p>
                     </div>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 

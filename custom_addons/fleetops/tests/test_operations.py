@@ -214,7 +214,7 @@ class TestOnThePages(AdminCase):
             for url in ('/my', '/my/security', '/my/account', '/my/payment_method', '/my/addresses') + (('/fleet/my/account',) if who == 'customer' else ()):
                 page = self.url_open(url)
                 self.assertEqual(page.status_code, 200, (who, url))
-                menu = page.text.split('fo-account-side')[1].split('</aside>')[0]
+                menu = page.text.split('foa-side')[1].split('</aside>')[0]
                 self.assertIn('href="%s"' % own, menu)
                 self.assertNotIn('href="%s"' % not_mine, menu, (who, url))
                 self.assertEqual(page.text.count('<h1'), 0 if url == '/my/addresses' else 1, (who, url))

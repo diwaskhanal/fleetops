@@ -44,6 +44,8 @@ class FleetopsCustomer(models.Model):
             'company': rec.company_id.name,
             'profile': {'name': rec.name, 'email': rec.email, 'phone': rec.phone, 'address': rec.address,
                         'login': rec.user_id.login, 'terms_accepted_at': when(rec.user_id.fleetops_terms_accepted_at)},
+            'messages': [{'date': when(l.create_date), 'from': 'me' if l.author_id == rec.user_id else rec.company_id.name, 'text': l.body}
+                         for l in self.env['fleetops.chat.line'].sudo().search([('chat_id.customer_id', '=', rec.id)])],
             'saved_places': [{'name': p.name, 'address': p.address, 'contact': p.contact_name, 'phone': p.contact_phone,
                               'latitude': p.lat, 'longitude': p.lng} for p in places],
             'requests': [{'reference': r.name, 'status': r.status, 'created': when(r.create_date), 'from': r.origin_id.name,
@@ -78,6 +80,7 @@ class FleetopsCustomer(models.Model):
         ships.message_ids.unlink()
         self.env['fleetops.sms'].sudo().search([('shipment_id', 'in', ships.ids)]).unlink()
         self.env['fleetops.customer.invite'].sudo().search([('customer_id', '=', rec.id)]).unlink()
+        self.env['fleetops.chat'].sudo().search([('customer_id', '=', rec.id)]).unlink()
         for number, place in enumerate(self.env['fleetops.location'].sudo().with_context(active_test=False).search(
                 [('customer_id', '=', rec.id)]), 1):
             place.write({'name': 'Erased place %d' % number, 'address': False, 'contact_name': False, 'contact_phone': False,

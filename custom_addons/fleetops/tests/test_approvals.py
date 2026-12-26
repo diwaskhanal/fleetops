@@ -53,7 +53,8 @@ class TestMarketing(AdminCase):
         records['invoices'].write({'rating': 4, 'rating_note': 'Friendly driver'})
         self._login(self.a, 'marketing')
         for url in ('/fleet/admin', '/fleet/admin/help', '/fleet/admin/reports', '/fleet/admin/reports?view=ratings', '/fleet/admin/customers',
-                    '/fleet/admin/customers/%d' % self.a.customer.id, '/fleet/admin/customers/new', '/fleet/admin/customer-invites', '/my', '/my/security'):
+                    '/fleet/admin/customers/%d' % self.a.customer.id, '/fleet/admin/customers/new', '/fleet/admin/customer-invites', '/fleet/admin/news', '/fleet/admin/news/new', '/fleet/admin/news/%d' % records['news'].id,
+                    '/fleet/admin/keep', '/fleet/admin/reviews', '/fleet/chat', '/my', '/my/security'):
             page = self.url_open(url)
             self.assertEqual(page.status_code, 200, url)
             self.assertNotIn('/fleet/admin/shipments', page.text, url)
@@ -63,7 +64,7 @@ class TestMarketing(AdminCase):
             self.assertNotIn('Income', text, view)
             self.assertNotIn(self.a.driver.name, text, view)
         for key, section in SECTIONS.items():
-            if key not in ('customers', 'customer-invites'):
+            if key not in ('customers', 'customer-invites', 'news'):
                 for url in ('/fleet/admin/%s' % key, '/fleet/admin/%s/%d' % (key, records[key].id)):
                     self.assertEqual(self.url_open(url).status_code, 404, url)
         for url in ['/fleet/admin/settings/' + page for page in SETTINGS] + ['/fleet/admin/approvals', '/fleet/admin/map', '/fleet/admin/map/data', '/fleet/admin/settings',

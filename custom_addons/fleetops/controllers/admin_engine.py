@@ -48,6 +48,16 @@ class Rows:
         self.more = more   # columns that stay out of sight until somebody asks for them
 
 
+class Board:
+    """A second way to look at a list: one column for every state.
+
+    `columns` holds (value, name, colour, action): a card that is moved to a column runs that action of the section,
+    so moving a card can never do more than its button. `last` are the columns with finished things, newest first."""
+
+    def __init__(self, field, columns, last=(), order=None, first=False, add=False):
+        self.field, self.columns, self.last, self.order, self.first, self.add = field, columns, last, order, first, add
+
+
 class Section:
     def __init__(self, key, label, model, columns, **kw):
         self.key, self.label, self.model, self.columns = key, label, model, columns
@@ -97,11 +107,17 @@ class Section:
         self.above = kw.pop('above', None)         # template between the heading and the list, first tab only
         self.above_values = kw.pop('above_values', None)
         self.steps = kw.pop('steps', None)         # (rec) -> (names with icons, where we are)
+        self.board = kw.pop('board', None)         # Board, the same records in columns
         assert not kw, kw
 
 
 def has_role(user, role):
     return user.has_group('fleetops.group_fleetops_' + role)
+
+
+def hello():
+    hour = datetime.now(pytz.timezone(user_zone())).hour
+    return 'Good %s, %s' % ('morning' if 4 <= hour < 12 else 'afternoon' if 12 <= hour < 17 else 'evening', request.env.user.name.split()[0])
 
 
 def user_zone():
@@ -273,7 +289,7 @@ class Engine:
     def _shell(self):
         user = request.env.user
         menu = []
-        here = request.httprequest.path
+        here = '/fleet/chat' if request.httprequest.path.startswith('/fleet/chat') else request.httprequest.path
         for section in self.sections.values():
             if not section.menu or not self._for_me(section):
                 continue
@@ -289,8 +305,8 @@ class Engine:
         waiting = sum(i['count'] for g in menu for i in g['items'])
         link = lambda url, label, icon: {'url': url, 'label': label, 'icon': icon, 'active': here == url or (url != self.area and here.startswith(url + '/')),   # noqa: E731
                                          'waiting': url.endswith('/approvals'), 'count': waiting if url.endswith('/approvals') else 0}
-        groups = [{'url': g['url'], 'label': g['title'], 'icon': g['icon'], 'active': g['active'], 'waiting': False,
-                   'count': g['items'][0]['count'] if len(g['items']) == 1 else 0} for g in menu]
+        groups = [{'url': g['url'], 'label': g['title'], 'icon': g['icon'], 'active': g['active'], 'waiting': False, 'unread': 'unread' in g,
+                   'count': g['unread'] if 'unread' in g else g['items'][0]['count'] if len(g['items']) == 1 else 0} for g in menu]
         end = [link(*p) for p in pages['end']]
         side = [[link(*p) for p in pages['top']], [g for g in groups if g['label'] != 'Settings'], end[:1] + [g for g in groups if g['label'] == 'Settings'] + end[1:]]
         beside = next((g['items'] for g in menu if len(g['items']) > 1 and here in [i['url'] for i in g['items']]), [])
@@ -331,6 +347,10 @@ class Engine:
             found_any = any(t['count'] for t in tabs)
         if section.tabs and not current:
             current = (section.tabs[0][0], section.tabs[0][2])
+        if self._as_board(section, kw.get('view'), tab, kw.get('csv')):
+            return self._render('fleetops.admin_board', {
+                'section': section, 'q': words, 'kind': kind[0] if kind else '', 'base': '%s/%s' % (self.area, section.key), 'as_board': True, 'summary': [], 'first_tab': False,
+                'can_create': section.create and section.form and self._may(section, None, 'create'), 'lanes': self._lanes(section, Model, found), 'tabs': []})
         domain = found + (current[1] if current else [])
         columns = [c for c in section.columns if self._readable(Model, c)]
         if kw.get('csv') and section.export:
@@ -345,13 +365,37 @@ class Engine:
         first_tab = not words and page == 1 and (not tabs or current[0] == tabs[0]['key'])
         extra = section.above_values(env) if section.above and section.above_values and first_tab else {}
         return self._render('fleetops.admin_list', {
-            'section': section, 'records': records, 'columns': columns, 'tabs': tabs, 'tab': current and current[0], 'q': words, 'kind': kind[0] if kind else '',
+            'as_board': False, 'section': section, 'records': records, 'columns': columns, 'tabs': tabs, 'tab': current and current[0], 'q': words, 'kind': kind[0] if kind else '',
             'label_of': lambda name: self._label(section, Model, name), 'page': page, 'pages_total': (total - 1) // PAGE + 1 if total else 1,
             'total': total, 'base': '%s/%s' % (self.area, section.key), 'open_base': '%s/%s' % (self.area, target),
             'can_create': section.create and section.form and self._may(section, None, 'create'),
             'name_of': lambda r: self._title(section, r), 'numbers': NUMBERS, 'first_tab': first_tab,
             'answers': self._answers_for(section, records) if section.waiting and current and current[0] == section.waiting else [],
             'cards': section.cards(records) if section.cards else None, 'summary': section.summary(env) if section.summary else [], **extra})
+
+    def _as_board(self, section, view, tab, csv):
+        """The last choice is remembered for each list. A link to one tab always opens the list."""
+        if not section.board:
+            return False
+        chosen = dict(request.session.get('fleet_views') or {})
+        if view in ('board', 'list') and chosen.get(section.key) != view:
+            request.session['fleet_views'] = dict(chosen, **{section.key: view})
+        elif not view:
+            view = 'list' if tab or csv else chosen.get(section.key, 'board' if section.board.first else 'list')
+        return view == 'board'
+
+    def _lanes(self, section, Model, found):
+        lanes, board = [], section.board
+        for value, name, colour, _action in board.columns:
+            domain = found + [(board.field, '=', value)]
+            order = section.order if value in board.last else board.order or section.order
+            records = Model.search(domain, order=order, limit=12 if value in board.last else 40)
+            cards = section.cards(records)
+            for card in cards:
+                acts = {a['key']: a for a in self._actions(section, card['rec']) if a['ask'] is None}
+                card['moves'] = [{'to': to, 'name': label, 'key': key, 'confirm': acts[key]['confirm']} for to, label, _c, key in board.columns if key in acts and to != value]
+            lanes.append({'value': value, 'name': name, 'colour': colour, 'total': Model.search_count(domain), 'cards': cards})
+        return lanes
 
     def _csv(self, section, records, columns):
         def safe(text):   # a spreadsheet must not run a customer's name as a formula
@@ -425,7 +469,9 @@ class Engine:
                     info['value'] = posted[name]
         if not fixed:
             if field.type == 'selection':
-                info['options'] = [o for o in field._description_selection(rec.env) if o[0] not in section.hidden_options.get(name, ())]
+                hidden = section.hidden_options.get(name, ())
+                hidden = hidden(rec) if callable(hidden) else hidden
+                info['options'] = [o for o in field._description_selection(rec.env) if o[0] not in hidden]
             elif field.type in ('many2one', 'many2many'):
                 info['options'] = [(c.id, c.display_name) for c in self._choices(section, rec, name)]
         return info
@@ -641,6 +687,14 @@ class Engine:
 
     # ---------------- saving ----------------
     def _guard(self, work):
+        """(result, None) or (None, what went wrong). A step that was undone may have changed who may do what for a moment, so forget that too."""
+        result, error = self._attempt(work)
+        if error:
+            request.env.invalidate_all()
+            request.env.registry.clear_cache()
+        return result, error
+
+    def _attempt(self, work):
         """Run a change completely or not at all. Returns (result, message for the person)."""
         try:
             with request.env.cr.savepoint():

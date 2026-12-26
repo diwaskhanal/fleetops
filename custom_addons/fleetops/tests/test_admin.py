@@ -53,6 +53,8 @@ class AdminCase(HttpCase, FleetopsCommon):
             'places': env['fleetops.location'].create(dict(vals, name='Yard', lat=27.7, lng=85.3)),
             'crew': env['fleetops.loader'].create(dict(vals, name='Hari Loader', phone='9811111111')),
             'checklist': env['fleetops.checklist.item'].create(dict(vals, name='Horn')),
+            'tasks': env['fleetops.task'].create(dict(vals, name='Open a depot')),
+            'news': env['fleetops.news'].create(dict(vals, name='Closed on Friday', body='Hello {name}', audience='customers')),
             'sms': env['fleetops.sms'].create(dict(vals, phone='+9779800000000', body='Hello')),
         }
 
@@ -162,6 +164,8 @@ class TestAdminSafety(AdminCase):
         page = self._post('/fleet/admin/team/%d' % self.a.owner.id, {'fleetops_role': 'driver', 'active': '1'}, token=token)
         self.assertIn('at least one active owner', page.text)
         self.assertEqual(self.a.owner.fleetops_role, 'owner')
+        self.assertIn('/fleet/admin/tasks', page.text, 'still an owner on the same page')
+        self.assertEqual(self.url_open('/fleet/admin/tasks').status_code, 200, 'and afterwards')
 
     def test_secrets_never_come_back(self):
         self._login(self.a, 'owner')

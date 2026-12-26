@@ -54,6 +54,7 @@
                     <li><strong>Customers:</strong> name, email, phone, address, saved places, shipments, payments and ratings.</li>
                     <li><strong>People who receive a delivery:</strong> the name, phone, signature or photo that the driver records as proof, if the company asks for it.</li>
                     <li><strong>Drivers and staff:</strong> name, login, licence, trips, results, inspections and submitted costs. For people who load vehicles: name, phone and what they loaded.</li>
+                    <li><strong>Messages:</strong> what you write to others inside the service. Only the people in that conversation can read it.</li>
                     <li><strong>People who write to us:</strong> what they fill in on the contact page. Only the team that runs the service can read it. It is deleted after a year.</li>
                     <li><strong>Vehicle position:</strong> only if the company switches it on, and only during a trip. The route is deleted after <t t-esc="history_days"/> days.</li>
                 </ul>
@@ -64,6 +65,7 @@
                     <li>Map pictures come from a map service (OpenStreetMap unless the operator chose another). It receives your internet address and the part of the map you look at.</li>
                     <li>Online payments go through the payment provider shown on the payment page. If you save a card, the provider keeps it. We keep only a reference and the last digits.</li>
                     <li>A transport company can let Google measure road distances. Google then receives the positions of the stops, but no names, phone numbers or weights.</li>
+                    <li>A transport company can let an AI service (OpenAI) help with writing announcements. It receives the topic and the name of the company, but no names, addresses or numbers of people.</li>
                     <li>Text messages go through the SMS provider of the company, if it uses one.</li>
                 </ul>
                 <h2>Your choices</h2>

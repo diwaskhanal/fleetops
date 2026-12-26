@@ -7,6 +7,28 @@
         <field name="model_id" ref="model_fleetops_customer"/>
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
+    <record id="rule_news_company" model="ir.rule">
+        <field name="name">Announcement: multi-company isolation</field>
+        <field name="model_id" ref="model_fleetops_news"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_news_marketing" model="ir.rule">
+        <field name="name">Announcement: marketing writes to customers only</field>
+        <field name="model_id" ref="model_fleetops_news"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_marketing'))]"/>
+        <field name="domain_force">[('audience', 'in', ('customers', 'customers_quiet', 'customers_new'))]</field>
+    </record>
+    <record id="rule_news_office" model="ir.rule">
+        <field name="name">Announcement: managers and owners write to everybody</field>
+        <field name="model_id" ref="model_fleetops_news"/>
+        <field name="groups" eval="[(4, ref('group_fleetops_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="rule_task_company" model="ir.rule">
+        <field name="name">Task: multi-company isolation</field>
+        <field name="model_id" ref="model_fleetops_task"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
     <record id="rule_loader_company" model="ir.rule">
         <field name="name">Loading crew: multi-company isolation</field>
         <field name="model_id" ref="model_fleetops_loader"/>

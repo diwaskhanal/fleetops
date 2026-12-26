@@ -4,20 +4,6 @@ $fo-muted: #6b7280;
 $fo-line: #e8e6f0;
 
 .fo-wrap { background: #f6f5fa; min-height: 72vh; padding-bottom: 3rem; }
-.fo-nav {
-    background: #fff;
-    border-bottom: 1px solid $fo-line;
-    padding: 8px 0;
-    .fo-nav-link {
-        padding: 6px 14px;
-        border-radius: 8px;
-        color: $fo-muted;
-        text-decoration: none;
-        font-weight: 600;
-        &:hover { background: #f1eef8; color: $fo-primary; }
-        &.active { background: #ede9f6; color: $fo-primary; }
-    }
-}
 .fo-page { padding-top: 2rem; max-width: 1040px; }
 .fo-narrow { max-width: 680px; }
 .fo-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 1.5rem; }
@@ -44,13 +30,6 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 
 .fo-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .fo-ref { font-weight: 700; color: $fo-ink; }
-/* the same trip card as on the office pages */
-.fo-trips { display: grid; gap: 10px; }
-.fo-trip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 18px; align-items: center; padding: 12px 20px 12px 12px;
-    img { border-radius: 12px; object-fit: cover; } .fo-badge { min-width: 104px; text-align: center; }
-    @media (max-width: 767px) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px; img { width: 58px; height: 42px; grid-row: span 2; align-self: start; } .fo-trip-text { grid-column: 2 / -1; } .fo-badge { min-width: 0; grid-column: 3; grid-row: 2; } } }
-.fo-trip-text { min-width: 0; strong { display: block; color: $fo-ink; font-size: 1.04rem; } small { display: block; color: $fo-muted; font-size: 0.89rem; overflow-wrap: anywhere; } }
-.fo-trip-side { text-align: right; color: $fo-muted; font-size: 0.92rem; b { display: block; color: $fo-ink; font-size: 1.02rem; } @media (max-width: 767px) { grid-column: 2; grid-row: 2; text-align: left; b { display: inline; margin-left: 10px; } } }
 .fo-route { margin: 8px 0; color: #374151; }
 .fo-chip { display: inline-block; white-space: nowrap; background: #ede9f6; color: $fo-primary; border-radius: 10px; padding: 1px 8px; font-size: 0.75rem; margin-left: 6px; }
 .fo-meta { color: $fo-muted; font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 4px 14px; }
@@ -63,18 +42,6 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 .fo-badge-approved { background: #dcfce7; color: #166534; }
 .fo-badge-rejected, .fo-badge-cancelled { background: #fee2e2; color: #991b1b; }
 
-.fo-tracker { display: flex; justify-content: space-between; position: relative; margin: 6px 0 2px; }
-.fo-tracker::before { content: ""; position: absolute; top: 15px; left: 8%; right: 8%; height: 3px; background: $fo-line; z-index: 0; }
-.fo-step { flex: 1; text-align: center; position: relative; z-index: 1; }
-.fo-dot {
-    width: 32px; height: 32px; border-radius: 50%;
-    background: #fff; border: 3px solid $fo-line; color: $fo-muted;
-    display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem;
-}
-.fo-step-label { display: block; font-size: 0.8rem; color: $fo-muted; margin-top: 4px; }
-.fo-step.done .fo-dot { background: $fo-primary; border-color: $fo-primary; color: #fff; }
-.fo-step.current .fo-dot { border-color: $fo-primary; color: $fo-primary; box-shadow: 0 0 0 4px rgba(107, 91, 149, 0.18); }
-.fo-step.done .fo-step-label, .fo-step.current .fo-step-label { color: $fo-ink; font-weight: 600; }
 .fo-closed-note { color: $fo-muted; font-style: italic; }
 
 .fo-timeline { list-style: none; margin: 0; padding: 0; }
@@ -92,16 +59,13 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 .fo-kv dt { color: $fo-muted; font-weight: 600; }
 .fo-kv dd { margin: 0; color: $fo-ink; }
 
-.fo-chips { display: flex; gap: 8px; margin-bottom: 1rem; }
-.fo-chipbtn { border: 0; background: #ede9f6; color: $fo-primary; border-radius: 999px; padding: 5px 16px; font-weight: 600; }
-.fo-chipbtn.active { background: $fo-primary; color: #fff; }
 .fo-empty { text-align: center; padding: 40px; color: #9ca3af; background: #fff; border-radius: 12px; }
 
 .fo-form {
     label.fw-semibold { color: $fo-ink; margin-bottom: 4px; }
     .form-control, .form-select { border-radius: 10px; border-color: #d9d6e5; padding: 9px 12px; }
     .form-control:focus, .form-select:focus { border-color: $fo-primary; box-shadow: 0 0 0 3px rgba(107, 91, 149, 0.15); }
-    #cost_card { border-top: 4px solid $fo-primary !important; border-radius: 12px; }
+    .fo-total { background: #f3f0fa; border-radius: 14px; }
     .btn-success { background: $fo-primary; border-color: $fo-primary; border-radius: 10px; }
     .btn-success:hover { background: #5a4b82; border-color: #5a4b82; }
 }
@@ -118,7 +82,6 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 }
 
 .fo-line { padding: 10px 0; border-bottom: 1px solid $fo-line; &:last-child { border-bottom: 0; } }
-.fo-nav .container { overflow-x: auto; .fo-nav-link { white-space: nowrap; } }
 
 .fo-stopcard {
     border: 1px solid $fo-line; border-left: 4px solid $fo-primary; border-radius: 10px; background: #fff; padding: 12px; margin-bottom: 10px;
@@ -143,38 +106,18 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 .fo-meter { height: 8px; background: $fo-line; border-radius: 4px; margin-top: 10px; overflow: hidden; div { height: 100%; background: $fo-primary; } .full { background: #dc2626; } }
 .fo-legal { h1 { font-size: 1.8rem; } h2 { font-size: 1.15rem; margin-top: 1.6rem; } li { margin-bottom: 6px; } }
 
-/* the account area */
-.fo-account::before, .fo-account::after { content: none !important; }
-.fo-account { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; padding-top: 36px; padding-bottom: 64px; align-items: start;
-    h1 { font-size: 1.7rem; font-weight: 700; color: #241d3b; margin: 4px 0 20px; }
-    h2 { font-size: 1.15rem; font-weight: 700; color: #241d3b; margin: 0 0 12px; }
-    .form-control, .form-select { border-radius: 10px; padding: 10px 13px; }
+/* the account pages, inside the frame with the left panel */
+.fo-account { max-width: 820px;
+    h2 { font-size: 1.1rem; font-weight: 700; color: #1c1730; margin: 0 0 12px; }
     label { font-weight: 600; margin-bottom: 4px; }
     .input-group > .btn { transform: none !important; box-shadow: none !important; }
-}
-.fo-account-side { position: sticky; top: 84px; background: #fff; border: 1px solid #e5e2ee; border-radius: 16px; padding: 16px 12px; }
-.fo-account-me { display: flex; gap: 12px; align-items: center; padding: 4px 8px 16px; margin-bottom: 10px; border-bottom: 1px solid #e5e2ee;
-    > span:last-child { min-width: 0; } strong { display: block; color: #241d3b; line-height: 1.3; } small { display: block; color: #5b6472; overflow: hidden; text-overflow: ellipsis; } }
-.fo-account-face { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #6b5b95; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.25rem; }
-.fo-account-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; color: #3d3850; text-decoration: none; transition: background-color 0.2s, color 0.2s, transform 0.25s;
-    .fa { color: #6b5b95; } &:hover { background: #f4f1fa; color: #241d3b; transform: translateX(4px); }
-    &.active { background: #6b5b95; color: #fff; font-weight: 600; .fa { color: #fff; } } }
-.fo-account-out { margin-top: 8px; color: #a32626; .fa { color: #a32626; } }
-.fo-account-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;
-    .fo-card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; padding: 20px; .fa { font-size: 1.5rem; color: #6b5b95; width: 46px; height: 46px; border-radius: 12px; background: #f4f1fa; display: grid; place-items: center; margin-bottom: 8px; } strong { font-size: 1.08rem; color: #241d3b; } span { color: #5b6472; } } }
-.fo-account-main {
-    .o_portal_security_body { width: 100% !important; max-width: 640px; padding: 0 !important; }
-    .o_portal_security_body > section, .o_customer_address_fill, .o_portal_addresses, .o_payment_form { background: #fff; border: 1px solid #e5e2ee; border-radius: 16px; padding: 22px; margin-bottom: 18px; }
+    .o_portal_security_body { width: 100% !important; padding: 0 !important; }
+    .o_portal_security_body > section, .o_customer_address_fill, .o_portal_addresses, .o_payment_form { background: #fff; border: 1px solid #e8e5f0; border-radius: 16px; padding: 22px 24px; margin-bottom: 18px; }
+    .fo-card .o_payment_form { border: 0; padding: 0; margin: 0; }
     .o_customer_address_fill .col-lg-8 { width: 100%; }
 }
-.o_portal_wrap { background: #faf9fc; min-height: 60vh; }
-@media (max-width: 860px) {
-    .fo-account { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 18px; }
-    .fo-account-side { position: static; padding: 12px; nav { display: flex; gap: 6px; overflow-x: auto; } }
-    .fo-account-me { padding-bottom: 12px; }
-    .fo-account-link { white-space: nowrap; &:hover { transform: none; } }
-    .fo-account-out { margin-top: 0; }
-}
+.fo-account-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;
+    .fo-card { display: flex; flex-direction: column; gap: 4px; .fa { font-size: 1.3rem; color: #6b5b95; width: 46px; height: 46px; border-radius: 12px; background: #f3f0fa; display: grid; place-items: center; margin-bottom: 8px; } strong { font-size: 1.04rem; color: #1c1730; } span { color: #635d75; font-size: 0.91rem; } } }
 
 /* demo accounts on the sign-in page */
 .fo-demo-people { max-width: 480px; margin: 26px auto 40px; padding: 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; p { grid-column: 1 / -1; margin: 0; color: $fo-muted; font-size: 0.92rem; }

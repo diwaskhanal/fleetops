@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Portal navigation -->
-    <template id="portal_nav_strip" name="Fleet Portal Nav">
-        <t t-set="fo_path" t-value="request.httprequest.path"/>
-        <t t-set="fo_new" t-value="fo_path in ('/fleet/my/requests/new', '/fleet/my/requests/quote', '/fleet/my/requests/confirm')"/>
-        <t t-set="fo_list" t-value="fo_path == '/fleet/my/requests' or (fo_path.startswith('/fleet/my/requests/') and not fo_new)"/>
-        <div class="fo-nav">
-            <div class="container d-flex gap-1 align-items-center">
-                <a href="/fleet/my" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/my' else ''}">Overview</a>
-                <a href="/fleet/my/requests" t-attf-class="fo-nav-link #{'active' if fo_list else ''}">My bookings</a>
-                <a href="/fleet/my/requests/new" t-attf-class="fo-nav-link #{'active' if fo_new else ''}">New booking</a>
-                <a href="/fleet/my/account" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/my/account' else ''}">Account</a>
-                <a href="/fleet/help" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/help' else ''}">Help</a>
-            </div>
-        </div>
-    </template>
-
     <!-- Route text: first location to last location, plus number of extra stops -->
     <template id="portal_route" name="Fleet Portal Route">
         <t t-if="tr.stop_ids">
@@ -28,25 +12,21 @@
     <!-- Progress tracker -->
     <template id="portal_tracker" name="Fleet Portal Tracker">
         <t t-set="fo_step" t-value="4 if tr.shipment_id.status == 'delivered' else 3 if tr.shipment_id.status == 'in_transit' else 2 if tr.status == 'approved' else 1"/>
-        <div class="fo-tracker" t-if="tr.status in ('submitted', 'approved')">
-            <t t-foreach="[(1, 'Sent'), (2, 'Approved'), (3, 'On the road'), (4, 'Delivered')]" t-as="st">
-                <div t-attf-class="fo-step #{'done' if (st[0] &lt; fo_step or fo_step == 4) else 'current' if st[0] == fo_step else ''}">
-                    <span class="fo-dot"><t t-if="st[0] &lt; fo_step or fo_step == 4">✓</t><t t-else="" t-esc="st[0]"/></span>
-                    <span class="fo-step-label"><t t-esc="st[1]"/></span>
-                </div>
-            </t>
-        </div>
+        <t t-set="fo_names" t-value="[('fa-paper-plane-o', 'Sent'), ('fa-check', 'Approved'), ('fa-truck', 'On the road'), ('fa-flag-checkered', 'Delivered')]"/>
+        <ol class="foa-steps mb-0" t-if="tr.status in ('submitted', 'approved')">
+            <li t-foreach="fo_names" t-as="st" t-att-class="'done' if (st_index + 1 &lt; fo_step or fo_step == 4) else 'now' if st_index + 1 == fo_step else None" t-att-aria-current="'step' if st_index + 1 == fo_step else None"><i t-attf-class="fa #{st[0]}" aria-hidden="true"/><span t-esc="st[1]"/></li>
+        </ol>
         <div class="fo-closed-note" t-if="tr.status not in ('submitted', 'approved')">This booking was <t t-esc="tr.status"/>.</div>
     </template>
 
     <!-- One trip in a list. Customers and drivers see the same card as the office:
          tr, link, kind (picture), badge = (words, colour), facts = [text], when, price, state (for the filter) -->
     <template id="portal_trip" name="Fleet Trip Card">
-        <a t-att-href="link" class="fo-card fo-trip" t-att-data-fo-status="state or None">
-            <img t-attf-src="/fleetops/static/src/img/#{kind or 'truck'}.svg" alt="" width="84" height="58" loading="lazy"/>
-            <span class="fo-trip-text"><strong><t t-call="fleetops.portal_route"/></strong><small t-esc="' · '.join(f for f in facts if f)"/></span>
-            <span class="fo-trip-side"><t t-esc="when"/><b t-if="price" t-esc="price"/></span>
-            <span t-attf-class="fo-badge fo-badge-#{badge[1]}" t-esc="badge[0]"/>
+        <a t-att-href="link" class="foa-card" t-att-data-fo-status="state or None">
+            <span class="foa-pic" aria-hidden="true"><img t-attf-src="/fleetops/static/src/img/#{kind or 'truck'}.svg" alt="" loading="lazy"/></span>
+            <span class="foa-card-text"><strong><t t-call="fleetops.portal_route"/></strong><small t-esc="' · '.join(f for f in facts if f)"/></span>
+            <span class="foa-card-side"><t t-if="price"><span t-esc="price"/><small t-esc="when"/></t><t t-else="" t-esc="when"/></span>
+            <span t-att-class="'foa-badge foa-' + {'submitted': 'amber', 'confirmed': 'blue', 'approved': 'green', 'rejected': 'red', 'cancelled': 'red'}.get(badge[1], 'grey')" t-esc="badge[0]"/>
         </a>
     </template>
     <template id="portal_when" name="Fleet Trip Days"><t t-if="tr.scheduled_start"><t t-esc="tr.scheduled_start" t-options="{'widget': 'date', 'format': 'd MMM'}"/> to <t t-esc="tr.expected_delivery" t-options="{'widget': 'date', 'format': 'd MMM yyyy'}"/></t></template>
@@ -63,37 +43,27 @@
 
     <!-- DASHBOARD -->
     <template id="portal_dashboard" name="Overview">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <div class="fo-head">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <div class="foa-head">
                     <div>
                         <h1>Welcome, <t t-esc="customer.name"/></h1>
                         <p class="fo-sub">Your shipments with <t t-esc="customer.company_id.name"/>.</p>
                     </div>
-                    <a href="/fleet/my/requests/new" class="btn btn-primary">+ New booking</a>
+                    <a href="/fleet/my/requests/new" class="btn btn-primary">New booking</a>
                 </div>
 
-                <div class="fo-stats">
-                    <div class="fo-card fo-stat">
-                        <div class="fo-stat-label">Active bookings</div>
-                        <div class="fo-stat-value"><t t-esc="len(active)"/></div>
-                    </div>
-                    <div class="fo-card fo-stat">
-                        <div class="fo-stat-label">Total approved</div>
-                        <div class="fo-stat-value"><t t-esc="currency.format(total_spent)"/></div>
-                    </div>
-                    <div class="fo-card fo-stat">
-                        <div class="fo-stat-label">Recently closed</div>
-                        <div class="fo-stat-value"><t t-esc="len(past)"/></div>
-                    </div>
+                <div class="foa-tiles">
+                    <div class="foa-tile"><span>Active bookings</span><b><t t-esc="len(active)"/></b></div>
+                    <div class="foa-tile"><span>Total approved</span><b><t t-esc="currency.format(total_spent)"/></b></div>
+                    <div class="foa-tile"><span>Recently closed</span><b><t t-esc="len(past)"/></b></div>
                 </div>
 
                 <t t-if="active">
                     <div class="fo-card mb-4">
                         <div class="fo-row mb-3">
                             <div>
-                                <div class="fo-ref"><t t-esc="active[0].name"/> — latest booking</div>
+                                <div class="fo-ref"><t t-esc="active[0].name"/>, your latest booking</div>
                                 <div class="fo-meta"><t t-set="tr" t-value="active[0]"/><t t-call="fleetops.portal_route"/></div>
                             </div>
                             <a t-attf-href="/fleet/my/requests/#{active[0].id}" class="btn btn-sm btn-outline-primary">View</a>
@@ -104,61 +74,58 @@
                 </t>
 
                 <div class="fo-section-title">Active bookings</div>
-                <div class="fo-trips" t-if="active">
+                <div class="foa-cards foa-look-lines" t-if="active">
                     <t t-foreach="active" t-as="r"><t t-set="tr" t-value="r"/><t t-call="fleetops.portal_request_card"/></t>
                 </div>
-                <div class="fo-empty" t-if="not active">No active bookings. <a href="/fleet/my/requests/new">Book one</a></div>
+                <div class="fo-empty" t-if="not active"><i class="fa fa-cube" aria-hidden="true"/><strong>Nothing on the way</strong>Book a delivery and follow it here.<br/><a href="/fleet/my/requests/new" class="btn btn-primary">New booking</a></div>
 
                 <t t-if="direct">
                     <div class="fo-section-title">Shipments arranged for you</div>
-                    <div class="fo-trips">
+                    <div class="foa-cards foa-look-lines">
                         <t t-foreach="direct[:6]" t-as="sh"><t t-set="tr" t-value="sh"/><t t-call="fleetops.portal_shipment_card"/></t>
                     </div>
                 </t>
-                <div class="fo-section-title">Recently closed</div>
-                <div class="fo-trips" t-if="past">
+                <div class="fo-section-title" t-if="past">Recently closed</div>
+                <div class="foa-cards foa-look-lines" t-if="past">
                     <t t-foreach="past" t-as="r"><t t-set="tr" t-value="r"/><t t-call="fleetops.portal_request_card"/></t>
                 </div>
-                <div class="fo-empty" t-if="not past">Nothing here yet.</div>
-            </div></div>
+            </div>
         </t>
     </template>
 
 
     <!-- NEW REQUEST FORM (single page, dynamic) -->
     <template id="portal_request_form" name="New booking">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow fo-form">
-                <h1 class="mb-1">Book a Shipment</h1>
-                <p class="text-muted mb-4">Fill in the details below. The estimated total updates as you type.</p>
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page fo-narrow fo-form">
+                <div class="foa-head"><div><h1>New booking</h1><p class="fo-sub">Fill in the details. The estimated total updates as you type.</p></div></div>
 
                 <t t-if="error == 'invalid'"><div class="alert alert-danger">Please check your entries.</div></t>
                 <t t-if="error == 'same_location'"><div class="alert alert-danger">Origin and destination must be different.</div></t>
-                <t t-if="error == 'bad_dates'"><div class="alert alert-danger">Book Until must be after Book From.</div></t>
+                <t t-if="error == 'bad_dates'"><div class="alert alert-danger">The end must be after the start.</div></t>
                 <div t-if="errors" class="alert alert-danger">
                     <strong>Please fix the following:</strong>
                     <ul class="mb-0 mt-1"><li t-foreach="errors" t-as="e"><t t-esc="e"/></li></ul>
                 </div>
 
-                <form action="/fleet/my/requests/quote" method="post" id="booking_form" t-att-data-config="config_json"><input type="hidden" name="tz_offset" id="f_tz" value="0"/>
+                <form action="/fleet/my/requests/quote" method="post" id="booking_form" class="fo-card" t-att-data-config="config_json"><input type="hidden" name="tz_offset" id="f_tz" value="0"/>
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
 
                     <!-- DATES -->
                     <div class="row g-2 mb-3">
                         <div class="col">
-                            <label class="fw-semibold">Book From</label>
+                            <label class="fw-semibold">From</label>
                             <input type="datetime-local" name="scheduled_start" id="f_start" class="form-control" required="required"/>
                         </div>
                         <div class="col">
-                            <label class="fw-semibold">Book Until</label>
+                            <label class="fw-semibold">Until</label>
                             <input type="datetime-local" name="expected_delivery" id="f_end" class="form-control" required="required"/>
                         </div>
                     </div>
 
                     <!-- VEHICLE TYPE -->
                     <div class="mb-2">
-                        <label class="fw-semibold">Vehicle Type</label>
+                        <label class="fw-semibold">Vehicle type</label>
                         <select name="vehicle_type" id="f_vt" class="form-select" required="required">
                             <t t-foreach="capacity.items()" t-as="item">
                                 <option t-att-value="item[0]"
@@ -176,9 +143,9 @@
 
                     <!-- PREFERRED VEHICLE (dynamic) -->
                     <div class="mb-3">
-                        <label class="fw-semibold">Preferred Vehicle <span class="text-muted fw-normal small">(optional)</span></label>
+                        <label class="fw-semibold">Preferred vehicle <span class="text-muted fw-normal small">(optional)</span></label>
                         <select name="preferred_vehicle_id" id="f_pref" class="form-select">
-                            <option value="">No preference — let the manager assign one</option>
+                            <option value="">No preference, let the manager assign one</option>
                         </select>
                         <div id="pref_hint" class="form-text">Set dates and vehicle type to see which vehicles are free for your window.</div>
                     </div>
@@ -207,16 +174,16 @@
                     </div>
 
                     <!-- LIVE COST CARD -->
-                    <div id="cost_card" class="card border-0 shadow-sm p-4 mb-4">
+                    <div id="cost_card" class="fo-total p-4 mb-4">
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-semibold fs-5">Estimated Total</span>
-                            <span id="cost_value" class="fw-bold fs-4" style="color:#6b5b95;"></span>
+                            <span class="fw-semibold fs-5">Estimated total</span>
+                            <span id="cost_value" class="fw-bold fs-4" ></span>
                         </div>
                         <p class="text-muted small mb-0 mt-1">This is an estimate. Final price is confirmed when a manager approves your booking.</p>
                     </div>
 
-                    <div class="small fw-bold mb-3" style="color:#dc2626;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra can be added to the price. Delays on our side are never charged.</div>
-                    <button type="submit" class="btn btn-success w-100 py-2 fs-5">Continue</button>
+                    <div class="small fw-bold mb-3" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra can be added to the price. Delays on our side are never charged.</div>
+                    <button type="submit" class="btn btn-primary w-100 py-2 fs-5">Continue</button>
                 </form>
 
                 <dialog id="place_dialog" class="fo-dialog" aria-labelledby="place_title">
@@ -234,21 +201,20 @@
                         </div>
                         <div class="d-flex gap-2 mt-3">
                             <button type="button" class="btn btn-outline-secondary flex-fill" id="place_close">Close</button>
-                            <button type="submit" class="btn btn-success flex-fill">Save place</button>
+                            <button type="submit" class="btn btn-primary flex-fill">Save place</button>
                         </div>
                     </form>
                 </dialog>
-            </div></div>
+            </div>
 
         </t>
     </template>
 
     <!-- REVIEW / CONFIRM PAGE -->
     <template id="portal_request_quote" name="Review your booking">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page fo-narrow">
-                <div class="fo-head">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page fo-narrow">
+                <div class="foa-head">
                     <div>
                         <h1>Review your booking</h1>
                         <p class="fo-sub">Nothing is submitted until you confirm below.</p>
@@ -260,7 +226,7 @@
                     <div class="text-muted small">Booked for <t t-esc="booked_days"/> day(s) and <t t-esc="'%.10g' % round(float(extra_hours or 0), 2)"/> hour(s). The final price is confirmed when a manager approves your booking.</div>
                     <div class="text-muted small" t-if="tax_percent"><t t-esc="tax_name"/> of <t t-esc="'%.10g' % tax_percent"/>% is added on the invoice.</div>
                     <div class="text-muted small" t-if="route_source"><t t-esc="'Distance by road.' if route_source == 'road' else 'Distance estimated from the map.'"/></div>
-                    <div class="mt-2 fw-bold" style="color:#dc2626;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra (at most <t t-esc="currency.format(estimate * overrun_pct / 100)"/>) can be added. Delays on our side are never charged.</div>
+                    <div class="mt-2 fw-bold" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra (at most <t t-esc="currency.format(estimate * overrun_pct / 100)"/>) can be added. Delays on our side are never charged.</div>
                 </div>
                 <div class="fo-card mb-3">
                     <dl class="fo-kv">
@@ -295,42 +261,41 @@
                     <form method="post" action="/fleet/my/requests/confirm" class="flex-fill">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                         <t t-foreach="hidden.items()" t-as="kv"><input type="hidden" t-att-name="kv[0]" t-att-value="kv[1]"/></t>
-                        <button type="submit" class="btn btn-success w-100 py-2">Yes, send it</button>
+                        <button type="submit" class="btn btn-primary w-100 py-2">Yes, send it</button>
                     </form>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 
 
     <!-- MY REQUESTS LIST -->
     <template id="portal_requests_list" name="My bookings">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <div class="fo-head">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <div class="foa-head">
                     <div>
                         <h1>My bookings</h1>
                         <p class="fo-sub">Everything you have asked for, in one place.</p>
                     </div>
-                    <a href="/fleet/my/requests/new" class="btn btn-primary">+ New booking</a>
+                    <a href="/fleet/my/requests/new" class="btn btn-primary">New booking</a>
                 </div>
-                <div class="fo-chips" t-if="requests">
-                    <button type="button" class="fo-chipbtn active" data-fo-filter="all">All</button>
-                    <button type="button" class="fo-chipbtn" data-fo-filter="active">Active</button>
-                    <button type="button" class="fo-chipbtn" data-fo-filter="closed">Closed</button>
+                <div class="foa-tabs mb-3" t-if="requests">
+                    <button type="button" class="foa-tab active" data-fo-filter="all">All</button>
+                    <button type="button" class="foa-tab" data-fo-filter="active">Active</button>
+                    <button type="button" class="foa-tab" data-fo-filter="closed">Closed</button>
                 </div>
-                <div class="fo-trips" t-if="requests">
+                <div class="foa-cards foa-look-lines" t-if="requests">
                     <t t-foreach="requests" t-as="r"><t t-set="tr" t-value="r"/><t t-call="fleetops.portal_request_card"/></t>
                 </div>
                 <t t-if="direct">
                     <div class="fo-section-title">Shipments arranged for you</div>
-                    <div class="fo-trips">
+                    <div class="foa-cards foa-look-lines">
                         <t t-foreach="direct" t-as="sh"><t t-set="tr" t-value="sh"/><t t-call="fleetops.portal_shipment_card"/></t>
                     </div>
                 </t>
-                <div class="fo-empty" t-if="not requests">No bookings yet. <a href="/fleet/my/requests/new">Make your first one</a></div>
-            </div></div>
+                <div class="fo-empty" t-if="not requests"><i class="fa fa-cube" aria-hidden="true"/><strong>No bookings yet</strong>See the price before you send anything.<br/><a href="/fleet/my/requests/new" class="btn btn-primary">Make your first one</a></div>
+            </div>
             <script type="text/javascript">
             (function () {
                 var chips = document.querySelectorAll('[data-fo-filter]');
@@ -356,11 +321,10 @@
 
     <!-- DETAIL -->
     <template id="portal_request_detail" name="Booking">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <a href="/fleet/my/requests" class="text-muted small">← Back to my bookings</a>
-                <div class="fo-head mt-2">
+        <t t-call="fleetops.person_layout">
+            <div class="fo-page">
+                <a href="/fleet/my/requests" class="foa-back">← Back to my bookings</a>
+                <div class="foa-head">
                     <div>
                         <h1><t t-esc="req.name"/></h1>
                         <p class="fo-sub"><t t-esc="dict(req._fields['vehicle_type'].selection).get(req.vehicle_type)"/> booking</p>
@@ -377,7 +341,7 @@
                     <div class="fo-ref mb-1">Estimated arrival</div>
                     <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="req.shipment_id.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
                     <div class="small text-muted" t-if="req.shipment_id.eta_next">Next: <t t-esc="req.shipment_id.eta_next_name"/> at about <t t-esc="req.shipment_id.eta_next" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
-                    <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="req.shipment_id.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
+                    <div class="small fw-bold mt-1" style="color:#a3262b;" t-if="req.shipment_id.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
                     <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
                 </div>
                 <div class="fo-card mb-3 fo-mapcard" t-if="req._route_places() and (req.stop_ids.location_id | req.origin_id | req.destination_id).filtered('has_position')">
@@ -448,7 +412,7 @@
                             <div class="text-muted">Estimated cost</div>
                             <div class="fo-price-value"><t t-esc="req.currency_id.format(req.estimated_cost)"/></div>
                             <div class="small mt-2" t-if="req.shipment_id and req.shipment_id.overrun_charge">
-                                <span style="color:#dc2626;">Late charge: <t t-esc="req.currency_id.format(req.shipment_id.overrun_charge)"/></span><br/>
+                                <span style="color:#a3262b;">Late charge: <t t-esc="req.currency_id.format(req.shipment_id.overrun_charge)"/></span><br/>
                                 <strong>Final cost: <t t-esc="req.currency_id.format(req.shipment_id.final_cost)"/></strong>
                             </div>
                             <t t-set="pay_now" t-value="req.shipment_id._online_payment_due() if req.shipment_id else 0"/>
@@ -464,7 +428,7 @@
                         </div>
                     </div>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 
@@ -479,12 +443,12 @@
     </template>
 
     <template id="portal_shipment_detail" name="Shipment Detail">
-        <t t-call="website.layout">
-            <t t-call="fleetops.portal_nav_strip"/>
+        <t t-call="fleetops.person_layout">
             <t t-set="fo_step" t-value="4 if ship.status == 'delivered' else 3 if ship.status == 'in_transit' else 2 if ship.status == 'confirmed' else 1"/>
-            <div class="fo-wrap"><div class="container fo-page">
-                <a href="/fleet/my" class="text-muted small">← Back to overview</a>
-                <div class="fo-head mt-2">
+            <t t-set="fo_names" t-value="[('fa-pencil', 'Planned'), ('fa-check', 'Confirmed'), ('fa-truck', 'On the road'), ('fa-flag-checkered', 'Delivered')]"/>
+            <div class="fo-page">
+                <a href="/fleet/my" class="foa-back">← Back to overview</a>
+                <div class="foa-head">
                     <div>
                         <h1><t t-esc="ship.name"/></h1>
                         <p class="fo-sub">Arranged for you by <t t-esc="ship.company_id.name"/></p>
@@ -495,14 +459,9 @@
                 </div>
 
                 <div class="fo-card mb-3">
-                    <div class="fo-tracker" t-if="ship.status != 'cancelled'">
-                        <t t-foreach="[(1, 'Planned'), (2, 'Confirmed'), (3, 'On the road'), (4, 'Delivered')]" t-as="st">
-                            <div t-attf-class="fo-step #{'done' if (st[0] &lt; fo_step or fo_step == 4) else 'current' if st[0] == fo_step else ''}">
-                                <span class="fo-dot"><t t-if="st[0] &lt; fo_step or fo_step == 4">✓</t><t t-else="" t-esc="st[0]"/></span>
-                                <span class="fo-step-label"><t t-esc="st[1]"/></span>
-                            </div>
-                        </t>
-                    </div>
+                    <ol class="foa-steps mb-0" t-if="ship.status != 'cancelled'">
+            <li t-foreach="fo_names" t-as="st" t-att-class="'done' if (st_index + 1 &lt; fo_step or fo_step == 4) else 'now' if st_index + 1 == fo_step else None" t-att-aria-current="'step' if st_index + 1 == fo_step else None"><i t-attf-class="fa #{st[0]}" aria-hidden="true"/><span t-esc="st[1]"/></li>
+        </ol>
                     <div class="fo-closed-note" t-if="ship.status == 'cancelled'">This shipment was cancelled. Please contact us if you have questions.</div>
                 </div>
 
@@ -526,7 +485,7 @@
                     <div class="fo-ref mb-1">Estimated arrival</div>
                     <div style="font-size:1.3rem;font-weight:700;">Final stop: about <t t-esc="ship.eta_final" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
                     <div class="small text-muted" t-if="ship.eta_next">Next: <t t-esc="ship.eta_next_name"/> at about <t t-esc="ship.eta_next" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></div>
-                    <div class="small fw-bold mt-1" style="color:#dc2626;" t-if="ship.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
+                    <div class="small fw-bold mt-1" style="color:#a3262b;" t-if="ship.eta_delayed">Running later than planned. This estimate is kept up to date.</div>
                     <div class="small text-muted mt-1">An estimate from the remaining distance and average speed. Traffic can change it.</div>
                 </div>
                 <div class="fo-card mb-3 fo-mapcard" t-if="ship._route_places() and (ship.stop_ids.location_id | ship.origin_id | ship.destination_id).filtered('has_position')">
@@ -589,7 +548,7 @@
                             <div class="fo-price-value"><t t-esc="ship.currency_id.format(ship.final_cost if ship.status == 'delivered' else ship.estimated_cost)"/></div>
                             <div class="small mt-1 text-muted" t-if="ship.status == 'delivered'">Payment: <strong><t t-esc="dict(ship._fields['payment_state'].selection).get(ship.payment_state)"/></strong><t t-if="ship.balance &gt; 0"> (balance <t t-esc="ship.currency_id.format(ship.balance)"/>)</t></div>
                             <div class="small mt-2" t-if="ship.overrun_charge">
-                                <span style="color:#dc2626;">Includes a late charge of <t t-esc="ship.currency_id.format(ship.overrun_charge)"/></span>
+                                <span style="color:#a3262b;">Includes a late charge of <t t-esc="ship.currency_id.format(ship.overrun_charge)"/></span>
                             </div>
                             <div class="small mt-1 text-muted" t-if="ship.tax_amount">Includes <t t-esc="ship.currency_id.format(ship.tax_amount)"/> tax</div>
                             <t t-set="pay_now" t-value="ship._online_payment_due()"/>
@@ -598,7 +557,7 @@
                         </div>
                     </div>
                 </div>
-            </div></div>
+            </div>
         </t>
     </template>
 </odoo>

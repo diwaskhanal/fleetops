@@ -1,7 +1,7 @@
 from odoo import fields, http
 from odoo.http import request
 
-from .admin_engine import Act, Engine, Rows, Section, has_role
+from .admin_engine import Act, Board, Engine, Rows, Section, hello, picture, has_role, show
 
 GREEN, BLUE, AMBER, RED, GREY = 'green', 'blue', 'amber', 'red', 'grey'
 STATE = {'trial': BLUE, 'active': GREEN, 'past_due': AMBER, 'suspended': RED, 'cancelled': GREY}
@@ -29,9 +29,27 @@ def mark_paid(rec, answers):
     return 'Marked as paid. The subscription is extended.'
 
 
+def company_cards(records):
+    return [{'rec': r, 'pic': picture(r.company_id), 'title': r.company_id.name, 'sub': '%s, %s' % (r.plan_id.name, show(r, 'monthly_price')),
+             'side': 'Until %s' % show(r, 'date_end') if r.date_end else '', 'small': '%d vehicle%s' % (r.vehicle_count, '' if r.vehicle_count == 1 else 's'),
+             'badge': {'text': show(r, 'state'), 'style': STATE[r.state]}} for r in records]
+
+
+def invoice_cards(records):
+    colours = {'open': AMBER, 'paid': GREEN, 'void': GREY}
+    return [{'rec': r, 'pic': picture(r.company_id), 'title': r.company_id.name, 'sub': '%s, %s' % (r.name, r.plan_id.name), 'side': show(r, 'amount'),
+             'small': 'Due %s' % show(r, 'due_date') if r.state == 'open' else show(r, 'date'), 'badge': {'text': show(r, 'state'), 'style': colours[r.state]}} for r in records]
+
+
+def message_cards(records):
+    return [{'rec': r, 'pic': picture(r), 'title': r.name, 'sub': '%s · %s' % (show(r, 'topic'), (r.body or '')[:90]), 'side': show(r, 'create_date'), 'small': r.company_name or r.email,
+             'badge': {'text': 'New' if r.state == 'new' else 'Answered', 'style': AMBER if r.state == 'new' else GREEN}} for r in records]
+
+
 companies = Section(
     'companies', 'Companies', 'fleetops.subscription', ['company_id', 'plan_id', 'monthly_price', 'date_end', 'vehicle_count', 'shipment_count', 'auto_pay', 'state'],
-    one='Company', icon='fa-building-o', menu='Companies', role='platform', create=False, domain=everything, order='id desc', search=['company_id.name', 'plan_id.name'],
+    one='Company', cards=company_cards, icon='fa-building-o',
+    board=Board('state', [('trial', 'Free trial', BLUE, None), ('active', 'Active', GREEN, None), ('past_due', 'Payment due', AMBER, None), ('suspended', 'Paused', RED, None), ('cancelled', 'Ended', GREY, None)], last=('cancelled',)), menu='Companies', role='platform', create=False, domain=everything, order='id desc', search=['company_id.name', 'plan_id.name'],
     tabs=[('all', 'All', []), ('trial', 'Free trial', [('state', '=', 'trial')]), ('active', 'Active', [('state', '=', 'active')]),
           ('due', 'Payment due or paused', [('state', 'in', ('past_due', 'suspended'))]), ('ended', 'Ended', [('state', '=', 'cancelled')])],
     form=[('Subscription', ['plan_id', 'next_plan_id', 'date_start', 'date_end', 'cancel_at_end', 'auto_pay'], None),
@@ -45,7 +63,7 @@ companies = Section(
                  confirm='Did you check that this address belongs to them?')])
 
 invoices = Section(
-    'invoices', 'Invoices', 'fleetops.subscription.invoice', ['name', 'company_id', 'plan_id', 'date', 'due_date', 'amount', 'state'], icon='fa-file-text-o',
+    'invoices', 'Invoices', 'fleetops.subscription.invoice', ['name', 'company_id', 'plan_id', 'date', 'due_date', 'amount', 'state'], icon='fa-file-text-o', cards=invoice_cards, intro='What companies pay for their plan.',
     menu='Invoices', role='platform', create=False, domain=everything, order='id desc', search=['name', 'company_id.name'],
     tabs=[('open', 'To pay', [('state', '=', 'open')]), ('paid', 'Paid', [('state', '=', 'paid')]), ('all', 'All', [])],
     form=[('Invoice', ['company_id', 'plan_id', 'kind', 'amount', 'date', 'due_date', 'period_start', 'period_end', 'paid_date', 'payment_note'], None)],
@@ -69,7 +87,7 @@ def answered(rec, answers):
 
 
 messages = Section(
-    'messages', 'Messages', 'fleetops.message', ['name', 'topic', 'company_name', 'email', 'create_date', 'state'], icon='fa-envelope-o', menu='Messages', role='platform',
+    'messages', 'Messages', 'fleetops.message', ['name', 'topic', 'company_name', 'email', 'create_date', 'state'], icon='fa-envelope-o', menu='Messages', role='platform', cards=message_cards,
     create=False, domain=everything, order='id desc', search=['name', 'email', 'company_name', 'body'],
     tabs=[('new', 'New', [('state', '=', 'new')]), ('done', 'Answered', [('state', '=', 'done')]), ('all', 'All', [])],
     form=[('Message', ['name', 'email', 'company_name', 'topic', 'create_date', 'body'], None)], locked=lambda r: True, labels={'create_date': 'Received'},
@@ -90,7 +108,7 @@ class FleetopsPlatform(Engine, http.Controller):
         return None if has_role(request.env.user, 'platform') else self._gone()
 
     def _area_name(self):
-        return 'Platform'
+        return 'Fleet Ops team'
 
     def _pages(self):
         return {'top': [('/fleet/platform', 'Overview', 'fa-home')], 'end': [('/fleet/platform/settings', 'Settings', 'fa-cog')]}
@@ -105,7 +123,8 @@ class FleetopsPlatform(Engine, http.Controller):
         month = fields.Date.context_today(env.user).replace(day=1)
         by_currency = lambda rows: [currency.format(total) for currency, total in rows] or ['0']   # noqa: E731
         return self._render('fleetops.platform_overview', {
-            'states': [(label, TAB[key], count) for key, label in Sub._fields['state'].selection
+            'hello': hello(), 'colours': STATE, 'new_messages': env['fleetops.message'].search_count([('state', '=', 'new')]),
+            'most': max([count for _s, count in Sub._read_group([], ['state'], ['__count'])] + [1]), 'states': [(label, TAB[key], count) for key, label in Sub._fields['state'].selection
                        for count in [Sub.search_count([('state', '=', key)])]],
             'monthly': by_currency(self._monthly(Sub)),
             'received': by_currency(Invoice._read_group([('state', '=', 'paid'), ('paid_date', '>=', month)], ['currency_id'], ['amount:sum'])),

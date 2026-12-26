@@ -1,7 +1,4 @@
 import base64
-from datetime import datetime
-
-import pytz
 from dateutil.relativedelta import relativedelta
 
 from werkzeug.exceptions import NotFound
@@ -11,7 +8,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from odoo.tools import format_date
 
-from .admin_engine import Engine, has_role, parse, picture, show, user_zone
+from .admin_engine import Engine, has_role, hello, parse, picture, show
 from .admin_sections import SECTIONS, SETTINGS
 from .help import MARKETING, OFFICE, OWNER
 
@@ -68,15 +65,20 @@ class FleetopsAdmin(Engine, http.Controller):
 
     def _pages(self):
         if not has_role(request.env.user, 'manager'):
-            return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/reports', 'Reports', 'fa-bar-chart')],
-                    'end': [('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
+            return {'top': [('/fleet/admin', 'Overview', 'fa-home')],
+                    'end': [('/fleet/admin/keep', 'Keep in touch', 'fa-heart-o'), ('/fleet/admin/reviews', 'Reviews', 'fa-star-o'), ('/fleet/admin/reports', 'Reports', 'fa-bar-chart'), ('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
         return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/approvals', 'Approvals', 'fa-check-circle-o'), ('/fleet/admin/map', 'Live map', 'fa-map-o')],
                 'end': [('/fleet/admin/reports', 'Reports', 'fa-bar-chart'), ('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
 
     def _more_items(self, menu):
-        user = request.env.user
+        user, item = request.env.user, lambda url, label, icon: {'key': url.split('/')[-1], 'label': label, 'url': url, 'icon': icon, 'count': 0}   # noqa: E731
+        talk = next(g for g in menu if g['title'] == 'Messages')
+        talk['items'].insert(0, item('/fleet/chat', 'Messages', 'fa-comments-o'))
+        talk.update(url='/fleet/chat', icon='fa-comments-o', unread=sum(request.env['fleetops.chat'].sudo()._unread(user).values()))
         if not has_role(user, 'manager'):
             return
+        next(g for g in menu if g['title'] == 'Customers')['items'][1:1] = [
+            item('/fleet/admin/keep', 'Keep in touch', 'fa-heart-o'), item('/fleet/admin/reviews', 'Reviews', 'fa-star-o')]
         group = next(g for g in menu if g['title'] == 'Settings')
         pages = [{'key': s.key, 'label': s.label, 'url': '/fleet/admin/' + s.key, 'icon': 'fa-cog', 'count': 0} for s in SETTINGS.values() if has_role(user, s.role)]
         if has_role(user, 'owner') and user.company_id._fleet_subscription():
@@ -102,12 +104,8 @@ class FleetopsAdmin(Engine, http.Controller):
         on_road = env['fleetops.shipment'].search([('company_id', '=', env.company.id), ('status', '=', 'in_transit')],
                                                   order='expected_delivery', limit=8)
         return self._render('fleetops.admin_overview', {
-            'hello': self._hello(), 'decisions': self._decisions(4), 'attention': self._attention(), 'data': data, 'money': lambda v: currency.format(v or 0), 'on_road': on_road, 'todos': self._todos(),
+            'hello': hello(), 'decisions': self._decisions(4), 'attention': self._attention(), 'data': data, 'money': lambda v: currency.format(v or 0), 'on_road': on_road, 'todos': self._todos(),
             'top_month': max([m['value'] for m in data['months']] + [1]), 'top_vehicle': max([b['value'] for b in data['busiest']] + [1])})
-
-    def _hello(self):
-        hour = datetime.now(pytz.timezone(user_zone())).hour
-        return 'Good %s, %s' % ('morning' if 4 <= hour < 12 else 'afternoon' if 12 <= hour < 17 else 'evening', request.env.user.name.split()[0])
 
     # ---------------- approvals ----------------
     def _decisions(self, limit=30):
@@ -157,16 +155,49 @@ class FleetopsAdmin(Engine, http.Controller):
         """Read by the system, because this role has no access to shipments. Only totals leave this method, and no amounts."""
         env = request.env
         start = fields.Date.context_today(env.user) - relativedelta(months=3)
-        trips = env['fleetops.insight'].sudo()._trips(start)
+        Insight = env['fleetops.insight'].sudo()
+        trips = Insight._trips(start)
         own = [('company_id', '=', env.company.id)]
+        first = fields.Date.context_today(env.user).replace(day=1)
+        months = {first - relativedelta(months=n): 0 for n in range(5, -1, -1)}
+        for trip in Insight._trips(min(months)):
+            months[trip.pod_delivered_at.date().replace(day=1)] += 1
         return self._render('fleetops.admin_marketing', {
-            'hello': self._hello(), 'every': env['fleetops.insight'].sudo()._summary(trips), 'ratings': self._ratings(trips, 5), 'stars': stars, 'percent': percent,
+            'months': [{'name': m.strftime('%b'), 'trips': n} for m, n in months.items()], 'top_month': max([*months.values(), 1]),
+            'routes': Insight._deliveries(start)['routes'][:5], 'quiet': env['fleetops.customer'].search(own)._news_groups()['quiet'][::-1],
+            'hello': hello(), 'every': env['fleetops.insight'].sudo()._summary(trips), 'ratings': self._ratings(trips, 5), 'stars': stars, 'percent': percent,
             'customers': env['fleetops.customer'].search_count(own), 'online': env['fleetops.customer'].search_count(own + [('user_id', '!=', False)])})
 
     def _ratings(self, trips, limit=100):
         rated = trips.filtered('rating').sorted(lambda t: t.rated_at or t.write_date, reverse=True)[:limit]
         return [{'date': show(t, 'rated_at'), 'customer': t.customer_id.name or '', 'route': '%s to %s' % (t.origin_id.name, t.destination_id.name),
                  'stars': t.rating, 'note': t.rating_note or ''} for t in rated]
+
+    @http.route('/fleet/admin/reviews', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def reviews(self, stars='', **kw):
+        denied = self._denied(marketing=True)
+        if denied:
+            return denied
+        rated = request.env['fleetops.insight'].sudo()._trips(fields.Date.context_today(request.env.user) - relativedelta(months=12)).filtered('rating')
+        chosen = int(stars) if stars in ('1', '2', '3', '4', '5') else 0
+        counts = [(n, len(rated.filtered(lambda t, n=n: t.rating == n))) for n in (5, 4, 3, 2, 1)]
+        return self._render('fleetops.admin_reviews', {
+            'average': sum(rated.mapped('rating')) / len(rated) if rated else 0, 'counts': counts, 'most': max([c[1] for c in counts] + [1]), 'stars': chosen,
+            'ratings': self._ratings(rated.filtered(lambda t: not chosen or t.rating == chosen), 60)})
+
+    @http.route('/fleet/admin/keep', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def keep_in_touch(self, **kw):
+        denied = self._denied(marketing=True)
+        if denied:
+            return denied
+        found = request.env['fleetops.customer'].search([('company_id', '=', request.env.company.id)])._news_groups()
+
+        def rows(key, words):
+            return [{'rec': c, 'pic': picture(c), 'when': words % format_date(request.env, when.date(), date_format='d MMM yyyy') if when else ''} for c, when in found[key]]
+        return self._render('fleetops.admin_keep', {'groups': [
+            {'name': 'Quiet for 60 days or more', 'rows': rows('quiet', 'Last order %s'), 'write': 'customers_quiet', 'none': 'Nobody. Good.'},
+            {'name': 'Never ordered', 'rows': rows('new', '%s'), 'write': 'customers_new', 'none': 'Everybody has ordered at least once.'},
+            {'name': 'Order regularly', 'rows': rows('active', 'Last order %s')[::-1], 'write': '', 'none': 'Nobody yet.'}]})
 
     def _attention(self):
         """Vehicles somebody should look at, with the reason."""

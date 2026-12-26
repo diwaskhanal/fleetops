@@ -118,3 +118,41 @@ env['ir.config_parameter'].sudo().set_param('fleetops.demo_accounts', json.dumps
 env.cr.commit()
 env.registry.signal_changes()
 print('Pictures and details are ready.')
+
+# ---- messages, plans of the owner and announcements ----
+himal = env['res.users'].search([('login', '=', 'owner@himal.test')]).company_id
+if himal and not env['fleetops.task'].search_count([('company_id', '=', himal.id)]):
+    who = {key: env['res.users'].search([('login', '=', key + '@himal.test')]) for key in ('owner', 'manager', 'marketing', 'driver', 'customer')}
+    own = {'company_id': himal.id}
+    env['fleetops.task'].create([dict(own, name=name, state=state, area=area, note=note, important=important, user_id=who[person].id, date_due=TODAY + timedelta(days=days) if days else False)
+                                 for name, state, area, note, important, person, days in (
+        ('Open a small depot in Pokhara', 'doing', 'other', 'Two places visited. The one near the bus park has room for four trucks.', True, 'owner', 45),
+        ('Buy an electric van for city trips', 'todo', 'vehicles', 'Compare the price per km with the diesel vans first.', False, 'manager', 80),
+        ('Hire two drivers before the season', 'doing', 'people', '', True, 'manager', 20),
+        ('Yearly insurance offer', 'waiting', 'money', 'Waiting for the answer of the second insurer.', False, 'owner', 12),
+        ('Regular customers get a fixed price', 'todo', 'customers', '', False, 'marketing', 0),
+        ('New photo proof for every delivery', 'done', 'other', '', False, 'manager', 0))])
+    Chat = env['fleetops.chat']
+
+    def talk(chat, *lines):
+        for person, text in lines:
+            chat._say(who[person], text)
+    talk(Chat._room(himal, 'everyone'), ('owner', 'Good morning everybody. Thank you for the great work this week.'), ('driver', 'Thank you! The new route sheet helps a lot.'),
+         ('manager', 'The office closes at 3 PM on Friday. Please send your receipts before that.'))
+    talk(Chat._room(himal, 'managers'), ('owner', 'Can we take four more loads to Birgunj this month?'), ('manager', 'Yes, if Bikash takes the second truck. I will plan it.'))
+    talk(Chat._room(himal, 'drivers'), ('driver', 'Slow traffic near Naubise today, better leave early.'))
+    talk(Chat._start(who['manager'], who['driver']), ('manager', 'Is the van clean for tomorrow?'), ('driver', 'Yes, washed and full tank.'))
+    customer = env['fleetops.customer'].search([('user_id', '=', who['customer'].id)], limit=1)
+    talk(Chat._for_customer(customer), ('customer', 'Hello, can the driver call before arriving?'), ('manager', 'Of course. I added a note for the driver.'))
+    quiet = env['fleetops.customer'].create([dict(own, name=name, phone=phone) for name, phone in (('Mustang Apples', '9800000021'), ('Janaki Handicraft', '9800000022'))])
+    News = env['fleetops.news']
+    festival = dict(own, tone='warm', language='English')
+    News.with_user(who['marketing']).create([
+        dict(festival, about='Happy New Year', name='A happy new year from all of us', audience='customers', every_year=True, send_at=fields.Datetime.now().replace(month=12, day=31, hour=3, minute=15, second=0),
+             body='Dear {name},\n\nthank you for trusting us with your deliveries this year. We wish you and your family health, peace and good business.\n\nYour team at Himal Cargo'),
+        dict(festival, about='We miss them', name='It has been a while', audience='customers_new', body='Hello {name},\n\nwe would love to carry your first load. Write to us here and we find a good time together.\n\nHimal Cargo')])
+    News.with_user(who['owner']).create(dict(own, tone='friendly', about='More loads this month because we are behind our goal', name='Let us catch up together', audience='drivers',
+        body='Hi {name},\n\nwe are a little behind our goal, so there will be more loads this month. Thank you for your help. Rest times stay as they are: safety first.\n\nHimal Cargo'))
+    env.cr.commit()
+    env.registry.signal_changes()
+    print('Messages, plans and announcements are ready.')
