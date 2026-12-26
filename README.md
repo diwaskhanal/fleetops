@@ -35,6 +35,7 @@ The first start takes some minutes. Then open the address of port 8090 under **P
 
 To let somebody without an account look around, right-click port 8090 under **Ports**, choose **Port Visibility → Public** and send them the address.
 The address works while your codespace runs, and GitHub makes it private again after every restart.
+Visitors first see a notice from GitHub and press **Continue**.
 
 ## What it looks like
 
@@ -232,7 +233,6 @@ The upgrade from version 1 was tested on a small made-up database. The main page
 
 ## 9. Known limits
 
-- The public address of a codespace was tested on a normal computer only, not on GitHub yet.
 - Plan prices are examples.
 - Online and automatic payments were tested with Odoo's demo provider only, never with a real card.
 - Google distances were tested with made-up answers, never with a real key.
