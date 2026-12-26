@@ -11,7 +11,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from odoo.tools import format_date
 
-from .admin_engine import Engine, has_role, show, user_zone
+from .admin_engine import Engine, has_role, parse, picture, show, user_zone
 from .admin_sections import SECTIONS, SETTINGS
 from .help import MARKETING, OFFICE, OWNER
 
@@ -35,6 +35,15 @@ def percent(value):
 
 def stars(row):
     return '%.1f of 5' % row['rating'] if row['rating'] else '–'
+
+
+def receipt_of(cost):
+    """Address of the receipt, and of a small picture of it when it is a photo."""
+    if not cost.with_context(bin_size=True).receipt:
+        return {}
+    photo = not (cost.receipt_filename or '').lower().endswith('.pdf')
+    return {'file': '/web/%s/fleetops.expense/%d/receipt' % ('image' if photo else 'content', cost.id),
+            'thumb': '/web/image/fleetops.expense/%d/receipt/300x300' % cost.id if photo else ''}
 
 
 class FleetopsAdmin(Engine, http.Controller):
@@ -61,12 +70,21 @@ class FleetopsAdmin(Engine, http.Controller):
         if not has_role(request.env.user, 'manager'):
             return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/reports', 'Reports', 'fa-bar-chart')],
                     'end': [('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
-        pages = [('/fleet/admin/settings', 'Settings', 'fa-cog')]
-        if has_role(request.env.user, 'owner') and request.env.user.company_id._fleet_subscription():
-            pages.append(('/fleet/billing', 'Subscription', 'fa-credit-card'))
-        pages.append(('/fleet/admin/help', 'Help', 'fa-question-circle-o'))
-        return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/approvals', 'Approvals', 'fa-check-circle-o'), ('/fleet/admin/map', 'Live map', 'fa-map-o'),
-                        ('/fleet/admin/reports', 'Reports', 'fa-bar-chart')], 'end': pages}
+        return {'top': [('/fleet/admin', 'Overview', 'fa-home'), ('/fleet/admin/approvals', 'Approvals', 'fa-check-circle-o'), ('/fleet/admin/map', 'Live map', 'fa-map-o')],
+                'end': [('/fleet/admin/reports', 'Reports', 'fa-bar-chart'), ('/fleet/admin/help', 'Help', 'fa-question-circle-o')]}
+
+    def _more_items(self, menu):
+        user = request.env.user
+        if not has_role(user, 'manager'):
+            return
+        group = next(g for g in menu if g['title'] == 'Settings')
+        pages = [{'key': s.key, 'label': s.label, 'url': '/fleet/admin/' + s.key, 'icon': 'fa-cog', 'count': 0} for s in SETTINGS.values() if has_role(user, s.role)]
+        if has_role(user, 'owner') and user.company_id._fleet_subscription():
+            pages.append({'key': 'billing', 'label': 'Subscription', 'url': '/fleet/billing', 'icon': 'fa-credit-card', 'count': 0})
+        group.update(items=pages + group['items'], url='/fleet/admin/settings/prices', icon='fa-cog')
+
+    def _answers_for(self, section, records):
+        return [self._decision(section, rec) for rec in records]
 
     # ---------------- overview ----------------
     @http.route('/fleet/admin', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
@@ -97,34 +115,37 @@ class FleetopsAdmin(Engine, http.Controller):
         rows = []
         for key, waiting, main in DECISIONS:
             section = SECTIONS[key]
-            for rec in self._model(section).search(section.domain(request.env) + waiting, order='id', limit=limit):
-                row = getattr(self, '_decision_' + key)(rec)
-                acts = {a['key']: a for a in self._actions(section, rec) if a['key'] not in ('distances', 'repair')}
-                first = acts.pop(main or DRIVER_IDEAS.get(rec.fail_suggestion, 'wait'), None)
-                if key == 'requests' and first:
-                    row['free'] = all(a['value'] for a in first['ask'])
-                    row['picked'] = [(dict(a['options']).get(a['value']) or '').split(' (')[0] for a in first['ask'] if a['value']]
-                rows.append(dict(row, key=key, id=rec.id, first=first, others=list(acts.values()), address=self._address(section, rec), icon=section.icon))
+            rows += [self._decision(section, rec) for rec in self._model(section).search(section.domain(request.env) + waiting, order='id', limit=limit)]
         return rows[:limit]
+
+    def _decision(self, section, rec):
+        key, main = section.key, next(d[2] for d in DECISIONS if d[0] == section.key)
+        row = getattr(self, '_decision_' + key)(rec)
+        acts = {a['key']: a for a in self._actions(section, rec) if a['key'] not in ('distances', 'repair')}
+        first = acts.pop(main or DRIVER_IDEAS.get(rec.fail_suggestion, 'wait'), None)
+        if key == 'requests' and first:
+            row['free'] = all(a['value'] for a in first['ask'])
+            row['picked'] = [(dict(a['options']).get(a['value']) or '').split(' (')[0] for a in first['ask'] if a['value']]
+        return dict(row, key=key, id=rec.id, first=first, others=list(acts.values()), address=self._address(section, rec), icon=section.icon)
 
     def _decision_requests(self, rec):
         facts = [show(rec, 'scheduled_start'), '%s kg' % show(rec, 'weight'), '%s km' % show(rec, 'distance_km')]
-        return {'kind': 'Booking', 'title': '%s to %s' % (rec.origin_id.name, rec.destination_id.name), 'who': rec.customer_id.name,
+        return {'kind': 'Booking', 'pic': picture(rec, rec.vehicle_type), 'title': '%s to %s' % (rec.origin_id.name, rec.destination_id.name), 'who': rec.customer_id.name,
                 'facts': facts + (['%d boxes' % rec.boxes] if rec.boxes else []), 'amount': show(rec, 'estimated_cost'), 'note': rec.notes, 'yes': 'Approve'}
 
     def _decision_costs(self, rec):
         facts = [show(rec, 'date'), rec.vehicle_id.name] + (['%s litres' % show(rec, 'litres')] if rec.litres else [])
-        return {'kind': 'Cost', 'title': show(rec, 'category'), 'who': rec.driver_id.name or rec.create_uid.name, 'facts': facts, 'amount': show(rec, 'amount'),
-                'note': rec.note, 'warn': rec.fuel_check if rec.fuel_odd else '', 'file': '/web/content/fleetops.expense/%d/receipt' % rec.id if rec.receipt else '', 'yes': 'Approve'}
+        return {'kind': 'Cost', 'checks': rec._checks(), 'pic': picture(rec.vehicle_id), 'title': show(rec, 'category'), 'who': rec.driver_id.name or rec.create_uid.name, 'facts': facts, 'amount': show(rec, 'amount'),
+                'note': rec.note, 'yes': 'Approve', **receipt_of(rec)}
 
     def _decision_issues(self, rec):
         ideas = {'wait': 'Wait there', 'retry_later': 'Come back later', 'skip': 'Skip this stop', 'return': 'Return the cargo'}
-        return {'kind': 'Delivery problem', 'title': '%s: %s' % (rec.location_id.name, show(rec, 'fail_reason')), 'who': rec.shipment_id.driver_id.name,
+        return {'kind': 'Delivery problem', 'pic': picture(rec.shipment_id.vehicle_id), 'title': '%s: %s' % (rec.location_id.name, show(rec, 'fail_reason')), 'who': rec.shipment_id.driver_id.name,
                 'facts': [rec.shipment_id.name, show(rec, 'fail_at')], 'note': rec.fail_note, 'urgent': True, 'yes': ideas.get(rec.fail_suggestion, 'Wait there'),
                 'says': 'The driver suggests this. Another answer is under More.' if rec.fail_suggestion else ''}
 
     def _decision_inspections(self, rec):
-        return {'kind': 'Vehicle check', 'title': '%s cannot leave' % rec.vehicle_id.name, 'who': rec.driver_id.name, 'facts': [rec.shipment_id.name, show(rec, 'date')],
+        return {'kind': 'Vehicle check', 'pic': picture(rec.vehicle_id), 'title': '%s cannot leave' % rec.vehicle_id.name, 'who': rec.driver_id.name, 'facts': [rec.shipment_id.name, show(rec, 'date')],
                 'note': rec.issue_summary, 'urgent': True, 'yes': 'Take out of service'}
 
     @http.route('/fleet/admin/approvals', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
@@ -179,6 +200,35 @@ class FleetopsAdmin(Engine, http.Controller):
             _result, error = self._guard(todo.action_done)
             self._tell(error or 'Done.', 'danger' if error else 'success')
         return request.redirect('/fleet/admin')
+
+    # ---------------- who is free ----------------
+    @http.route('/fleet/admin/shipments/free', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
+    def free_then(self, start='', end='', trip='', **kw):
+        """Vehicles and drivers with the reason why they cannot be chosen, for the times on the form."""
+        if self._denied():
+            raise NotFound()
+        env = request.env
+        Shipment = env['fleetops.shipment']
+        try:
+            begin, until = (parse(env, Shipment._fields[n], v) for n, v in (('scheduled_start', start), ('expected_delivery', end)))
+        except UserError:
+            begin = until = None
+        if not begin or not until or until <= begin:
+            return request.make_json_response({'known': False})
+        own = [('company_id', '=', env.company.id)]
+        busy = {'vehicle_id': {}, 'driver_id': {}}
+        clashes = Shipment.with_context(skip_shipment_id=int(trip) if trip.isdigit() else 0)
+        for ship in clashes.search(own + clashes._busy_domain(begin, until), order='scheduled_start'):
+            for name, found in busy.items():
+                found.setdefault(ship[name].id, 'on the road with %s' % ship.name if ship.status == 'in_transit' else 'booked for %s' % ship.name)
+        Booking = env['fleetops.shipment.request'].with_context(skip_shipment_id=clashes.env.context['skip_shipment_id'])
+        free = env['fleetops.vehicle']
+        for kind, _label in free._fields['vehicle_type'].selection:
+            free |= Booking._get_available_vehicles(kind, begin, until, env.company)
+        for vehicle in env['fleetops.vehicle'].search(own):
+            if vehicle.id not in busy['vehicle_id'] and (vehicle not in free or vehicle.status == 'maintenance'):
+                busy['vehicle_id'][vehicle.id] = 'in the workshop'
+        return request.make_json_response({'known': True, 'busy': busy}, headers=[('Cache-Control', 'no-store')])
 
     # ---------------- live map ----------------
     @http.route('/fleet/admin/map', type='http', auth='user', website=True, methods=['GET'], sitemap=False)
@@ -321,7 +371,7 @@ class FleetopsAdmin(Engine, http.Controller):
         if not section.single:
             return {}
         user = request.env.user
-        extra = {'setting_pages': [(s.key.split('/')[1], s.label) for s in SETTINGS.values() if has_role(user, s.role)]}
+        extra = {}
         if section.key == 'settings/payments' and has_role(user, 'owner'):
             Provider = request.env['payment.provider'].sudo()
             extra['providers'] = [

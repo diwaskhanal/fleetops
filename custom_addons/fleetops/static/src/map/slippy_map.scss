@@ -12,6 +12,7 @@
     .fo-map-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .fo-map-line { fill: none; stroke: #6b5b95; stroke-width: 5; stroke-opacity: 0.75; stroke-linejoin: round; stroke-linecap: round; }
     .fo-line-trail { stroke: #0f766e; stroke-width: 3; stroke-dasharray: 2 7; stroke-opacity: 1; }
+    .fo-line-past { stroke: #8b84a3; stroke-width: 4; stroke-opacity: 0.9; }
     .fo-map-markers { position: absolute; top: 0; left: 0; width: 0; height: 0; }
     .fo-map-pin {
         position: absolute; top: -34px; left: -15px; width: 30px; height: 30px; padding: 0;
@@ -28,6 +29,13 @@
         span { width: 28px; height: 28px; border-radius: 50%; border-width: 3px; background: #ea580c; box-shadow: 0 0 0 6px rgba(234, 88, 12, 0.25); font-size: 11px; }
     }
     .fo-pin-old span { background: #64748b; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
+    .fo-map-pin em {
+        position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 5px; padding: 3px 9px; border-radius: 7px; background: #fff; color: #1c1730;
+        font-style: normal; font-size: 12px; font-weight: 700; line-height: 1.35; white-space: nowrap; box-shadow: 0 2px 7px rgba(28, 23, 48, 0.3);
+    }
+    .fo-pin-vehicle em, .fo-pin-old em { bottom: auto; top: 100%; margin: 8px 0 0; background: #1c1730; color: #fff; }
+    .fo-pin-goal { z-index: 1; em { background: #15803d; color: #fff; } }
+    .fo-pin-quiet { opacity: 0.45; z-index: 0; }
     .fo-map-zoom {
         position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden;
         box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);

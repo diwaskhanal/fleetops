@@ -19,28 +19,28 @@
         <field name="sequence">18</field>
     </record>
     <record id="website_menu_dashboard" model="website.menu">
-        <field name="name">Dashboard</field>
+        <field name="name">My deliveries</field>
         <field name="url">/fleet/my</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">20</field>
         <field name="group_ids" eval="[(4, ref('base.group_portal'))]"/>
     </record>
     <record id="website_menu_driver_dashboard" model="website.menu">
-        <field name="name">Driver Dashboard</field>
+        <field name="name">My trips</field>
         <field name="url">/fleet/driver</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">21</field>
         <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_driver_only')])]"/>
     </record>
     <record id="website_menu_admin" model="website.menu">
-        <field name="name">Admin</field>
+        <field name="name">Fleet pages</field>
         <field name="url">/fleet/admin</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">22</field>
         <field name="group_ids" eval="[(6, 0, [ref('fleetops.group_fleetops_manager'), ref('fleetops.group_fleetops_marketing')])]"/>
     </record>
     <record id="website_menu_platform" model="website.menu">
-        <field name="name">Platform</field>
+        <field name="name">Platform pages</field>
         <field name="url">/fleet/platform</field>
         <field name="parent_id" ref="website.main_menu"/>
         <field name="sequence">23</field>

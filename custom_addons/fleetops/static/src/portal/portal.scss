@@ -21,7 +21,7 @@ $fo-line: #e8e6f0;
 .fo-page { padding-top: 2rem; max-width: 1040px; }
 .fo-narrow { max-width: 680px; }
 .fo-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 1.5rem; }
-.fo-head h1 { font-size: 1.7rem; margin: 0; color: $fo-ink; }
+.fo-head h1 { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.03em; margin: 0; color: $fo-ink; }
 .fo-sub { color: $fo-muted; margin: 0; }
 
 .fo-card {
@@ -44,12 +44,21 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
 
 .fo-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .fo-ref { font-weight: 700; color: $fo-ink; }
+/* the same trip card as on the office pages */
+.fo-trips { display: grid; gap: 10px; }
+.fo-trip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 18px; align-items: center; padding: 12px 20px 12px 12px;
+    img { border-radius: 12px; object-fit: cover; } .fo-badge { min-width: 104px; text-align: center; }
+    @media (max-width: 767px) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px; img { width: 58px; height: 42px; grid-row: span 2; align-self: start; } .fo-trip-text { grid-column: 2 / -1; } .fo-badge { min-width: 0; grid-column: 3; grid-row: 2; } } }
+.fo-trip-text { min-width: 0; strong { display: block; color: $fo-ink; font-size: 1.04rem; } small { display: block; color: $fo-muted; font-size: 0.89rem; overflow-wrap: anywhere; } }
+.fo-trip-side { text-align: right; color: $fo-muted; font-size: 0.92rem; b { display: block; color: $fo-ink; font-size: 1.02rem; } @media (max-width: 767px) { grid-column: 2; grid-row: 2; text-align: left; b { display: inline; margin-left: 10px; } } }
 .fo-route { margin: 8px 0; color: #374151; }
-.fo-chip { background: #ede9f6; color: $fo-primary; border-radius: 10px; padding: 1px 8px; font-size: 0.75rem; margin-left: 6px; }
+.fo-chip { display: inline-block; white-space: nowrap; background: #ede9f6; color: $fo-primary; border-radius: 10px; padding: 1px 8px; font-size: 0.75rem; margin-left: 6px; }
 .fo-meta { color: $fo-muted; font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .fo-cost { margin-top: 10px; font-weight: 700; color: $fo-primary; font-size: 1.05rem; }
 
 .fo-badge { border-radius: 999px; padding: 3px 12px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.fo-badge-plain { background: #eeecf4; color: #565068; }
+.fo-badge-confirmed { background: #e2ecfd; color: #1f4f96; }
 .fo-badge-submitted { background: #fef3c7; color: #92400e; }
 .fo-badge-approved { background: #dcfce7; color: #166534; }
 .fo-badge-rejected, .fo-badge-cancelled { background: #fee2e2; color: #991b1b; }
@@ -166,3 +175,7 @@ a.fo-card:hover { border-color: #d9d3ea; box-shadow: 0 4px 14px rgba(107, 91, 14
     .fo-account-link { white-space: nowrap; &:hover { transform: none; } }
     .fo-account-out { margin-top: 0; }
 }
+
+/* demo accounts on the sign-in page */
+.fo-demo-people { max-width: 480px; margin: 26px auto 40px; padding: 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; p { grid-column: 1 / -1; margin: 0; color: $fo-muted; font-size: 0.92rem; }
+    button { text-align: left; border: 1px solid $fo-line; background: #fff; border-radius: 12px; padding: 10px 14px; transition: border-color 0.2s, background-color 0.2s; strong { display: block; color: $fo-ink; } small { color: $fo-muted; } &:hover { border-color: $fo-primary; background: #f7f5fc; } } }

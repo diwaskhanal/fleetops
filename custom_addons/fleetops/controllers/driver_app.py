@@ -277,7 +277,8 @@ class FleetopsDriverApp(http.Controller):
             'driver': driver, 'trip': trip, 'inspection': self._latest_inspection(trip), 'stops': stops,
             'current': current, 'current_index': index, 'wait_left': wait_left,
             'config': request.env['fleetops.proof.config']._for_company(trip.company_id),
-            'crew': request.env['fleetops.loader'].sudo().search([('company_id', '=', trip.company_id.id)]) if current and current.kind == 'pickup' else [],
+            'crew': request.env['fleetops.loader'].sudo().search([('company_id', '=', trip.company_id.id)]).sorted(
+                lambda p: (p.place_id != current.location_id, p.name)) if current and current.kind == 'pickup' else [],
             'fail_reasons': self.FAIL_REASONS, 'suggestions': self.SUGGESTIONS,
             'errors': errors or [], 'msg': msg,
         })

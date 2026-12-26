@@ -12,6 +12,7 @@ class FleetopsVehicle(models.Model):
 
     name = fields.Char(string='Vehicle Name', required=True)
     license_plate = fields.Char(required=True)
+    photo = fields.Image(max_width=1024, max_height=1024)
     vehicle_type = fields.Selection([
         ('truck', 'Truck'),
         ('van', 'Van'),
@@ -23,7 +24,7 @@ class FleetopsVehicle(models.Model):
     hourly_rate = fields.Float(string='Hourly Rate', groups='fleetops.group_fleetops_manager')
     status = fields.Selection([
         ('available', 'Available'),
-        ('in_transit', 'In Transit'),
+        ('in_transit', 'On the road'),
         ('maintenance', 'Maintenance'),
     ], default='available')
     driver_id = fields.Many2one('fleetops.driver', string='Assigned Driver', check_company=True)
@@ -188,11 +189,15 @@ class FleetopsVehicle(models.Model):
                 continue
             trip = self.env['fleetops.shipment'].search([('vehicle_id', '=', v.id), ('status', '=', 'in_transit')], limit=1)
             minutes = int((now - v.last_ping_at).total_seconds() // 60)
+            way = trip._map_data() if trip else {'line': [], 'stops': []}
             rows.append({
                 'id': v.id, 'name': v.name, 'plate': v.license_plate, 'lat': v.last_lat, 'lng': v.last_lng,
                 'minutes': minutes, 'status': v.status, 'trip_id': trip.id, 'trip': trip.name or '',
                 'driver': (trip.driver_id or v.driver_id).name or '', 'next_stop': trip.eta_next_name or '',
-                'late': trip.eta_delayed, 'line': (trip._map_data()['line'] if trip else [])})
+                'late': trip.eta_delayed, 'line': way['line'], 'stops': [dict(s, name=s['name'].split(',')[0]) for s in way['stops']],
+                'kind': v.vehicle_type, 'photo': '/web/image/fleetops.vehicle/%d/photo/256x256' % v.id if v.with_context(bin_size=True).photo else '',
+                'customer': trip.customer_id.name or '', 'from': trip.origin_id.name or '', 'to': trip.destination_id.name or '',
+                'arrives': trip._when(trip.eta_final) if trip and trip.eta_final else ''})
         cfg = Config._for_company(self.env.company)
         return {'tiles': self.env['fleetops.routing']._tiles(), 'vehicles': rows, 'mode': cfg.tracking_mode,
                 'allowed': self.env.company._fleet_has_feature('tracking')}

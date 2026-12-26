@@ -23,6 +23,7 @@ services:
     volumes:
       - demo-web:/var/lib/odoo
       - ./custom_addons:/mnt/extra-addons:ro
+      - ./demo:/mnt/demo:ro
 
   # made-up trucks that drive around, so the live map shows something
   traffic:

@@ -51,3 +51,14 @@ if (document.readyState === "loading") {
 } else {
     start();
 }
+
+/* The demo signs in with one click. The buttons only exist in the demo database. */
+document.addEventListener("click", (ev) => {
+    const button = ev.target.closest?.("[data-fo-demo]");
+    const form = button && document.querySelector("form.oe_login_form");
+    if (form) {
+        form.elements.login.value = button.dataset.foDemo;
+        form.elements.password.value = button.dataset.foWord;
+        form.requestSubmit(form.querySelector(".oe_login_buttons [type=submit]"));
+    }
+});

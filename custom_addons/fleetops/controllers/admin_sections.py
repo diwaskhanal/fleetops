@@ -3,7 +3,7 @@ from odoo import fields
 from odoo.exceptions import UserError
 
 from ..models.shipment import CANCEL_REASONS
-from .admin_engine import Act, Rows, Section
+from .admin_engine import Act, Rows, Section, picture, show
 
 GREEN, BLUE, AMBER, RED, GREY = 'green', 'blue', 'amber', 'red', 'grey'
 
@@ -57,9 +57,22 @@ def fill_in(rec, vals):
 
 
 def suggest(rec, answers):
-    vehicle, driver, why = rec.env['fleetops.matcher']._best(rec.company_id, rec.scheduled_start, rec.expected_delivery, rec.weight, rec.origin_id)
+    Matcher = rec.env['fleetops.matcher'].with_context(skip_shipment_id=rec.id)
+    vehicle, driver, why = Matcher._best(rec.company_id, rec.scheduled_start, rec.expected_delivery, rec.weight, rec.origin_id)
     rec.write({'vehicle_id': vehicle.id, 'driver_id': driver.id})
     return 'Chosen for you. ' + why
+
+
+def swap(rec, answers):
+    """Another vehicle or driver for a trip that cannot leave. Whoever is free stays on it."""
+    start, end = rec._window_from_now()
+    Request = rec.env['fleetops.shipment.request'].with_context(skip_shipment_id=rec.id)
+    Matcher = rec.env['fleetops.matcher'].with_context(skip_shipment_id=rec.id)
+    keep = [v for v in rec.vehicle_id if v in Request._get_available_vehicles(v.vehicle_type, start, end, rec.company_id) and v.status == 'available']
+    drivers = [d for d in rec.driver_id if d in Request._get_available_drivers(rec.vehicle_id.vehicle_type, start, end, rec.company_id)]
+    vehicle, driver, _why = Matcher._best(rec.company_id, start, end, rec.weight, rec.origin_id, keep and keep[0] or None, drivers and drivers[0] or None)
+    rec.write({'vehicle_id': vehicle.id, 'driver_id': driver.id})
+    return 'Now with %s and %s.' % (vehicle.sudo().name, driver.sudo().name)
 
 
 def route_values(rec):
@@ -67,11 +80,143 @@ def route_values(rec):
 
 
 STOPS = Rows('stop_ids', 'Route', ['kind', 'location_id', 'weight', 'boxes', 'from_no', 'leg_km', 'note'], add='Add a stop',
-             ordered=True, replace=True, start=2,
-             help='At least one pickup and one drop-off, in driving order. Leave the distance empty and it is filled in from the map.')
+             ordered=True, replace=True, start=2, more=('from_no', 'leg_km', 'note'),
+             help='Where to pick up and where to deliver, in driving order. Distances are measured for you.')
 KINDS = [('city', 'Within the city', [('delivery_type', '=', 'city')]), ('intercity', 'Between cities', [('delivery_type', '=', 'intercity')])]
 STOP_LABELS = {'stop_ids.kind': 'What', 'stop_ids.location_id': 'Place', 'stop_ids.weight': 'Weight (kg)', 'stop_ids.leg_km': 'Km from last stop',
                'stop_ids.from_no': 'Cargo from stop no.'}
+
+
+# ---------------- what lists show, with pictures ----------------
+def route_of(rec):
+    return '%s to %s' % (rec.origin_id.name or '?', rec.destination_id.name or '?')
+
+
+def shipment_cards(records):
+    return [{'rec': r, 'pic': picture(r.vehicle_id), 'title': route_of(r), 'sub': '%s · %s' % (r.name, r.customer_id.name or 'no customer'),
+             'side': show(r, 'scheduled_start'), 'small': r.driver_id.name, 'badge': badge(r, 'status', SHIPMENT_STATUS)} for r in records]
+
+
+def badge(rec, name, colours):
+    return {'text': show(rec, name), 'style': colours.get(rec[name], GREY)} if rec[name] else None
+
+
+def booking_cards(records):
+    return [{'rec': r, 'pic': picture(r, r.vehicle_type), 'title': route_of(r), 'sub': '%s · %s' % (r.name, r.customer_id.name or ''),
+             'side': show(r, 'estimated_cost'), 'small': show(r, 'scheduled_start'), 'badge': badge(r, 'status', REQUEST_STATUS)} for r in records]
+
+
+def problem_cards(records):
+    return [{'rec': r, 'pic': picture(r.shipment_id.vehicle_id), 'title': '%s: %s' % (r.location_id.name, show(r, 'fail_reason')),
+             'sub': '%s · %s' % (r.shipment_id.name, r.shipment_id.driver_id.name), 'side': show(r, 'fail_at'),
+             'badge': {'text': 'Waiting for you', 'style': RED} if r.state == 'failed_wait' else {'text': 'Solved', 'style': GREEN}} for r in records]
+
+
+def on_road(env, name):
+    trips = env['fleetops.shipment'].search([('company_id', '=', env.company.id), ('status', '=', 'in_transit')])
+    return {t[name].id: t for t in trips}
+
+
+def vehicle_cards(records):
+    trips, types = on_road(records.env, 'vehicle_id'), dict(records._fields['vehicle_type'].selection)
+    rows = []
+    for r in records:
+        trip = trips.get(r.id)
+        state = ('On the road', AMBER) if trip else ('In the workshop', RED) if r.status == 'maintenance' else ('Free', GREEN)
+        rows.append({'rec': r, 'pic': picture(r), 'title': r.name, 'sub': r.license_plate, 'badge': {'text': state[0], 'style': state[1]},
+                     'facts': [('fa-balance-scale', '%s, up to %s kg' % (types.get(r.vehicle_type), show(r, 'max_weight_capacity'))),
+                               ('fa-map-marker', 'Going to %s' % trip.destination_id.name) if trip else ('fa-user-o', r.driver_id.name or 'No usual driver')]})
+    return rows
+
+
+def driver_cards(records):
+    trips = on_road(records.env, 'driver_id')
+    rows = []
+    for r in records:
+        trip = trips.get(r.id)
+        may = [label for name, label in (('can_drive_truck', 'truck'), ('can_drive_van', 'van'), ('can_drive_bike', 'motorcycle')) if r[name]]
+        rows.append({'rec': r, 'pic': picture(r), 'title': r.name, 'sub': r.phone or 'No phone number', 'badge': {'text': 'On the road' if trip else 'Free', 'style': AMBER if trip else GREEN},
+                     'facts': [('fa-id-card-o', 'Drives ' + ', '.join(may) if may else 'No vehicle type chosen')] + (
+                         [('fa-truck', '%s, to %s' % (trip.vehicle_id.name, trip.destination_id.name))] if trip else [])})
+    return rows
+
+
+def crew_work(records):
+    """{person: (pickups, boxes)} since the start of the month."""
+    work = {}
+    start = fields.Date.context_today(records).replace(day=1)
+    for stop in records.env['fleetops.stop'].search([('loader_ids', 'in', records.ids), ('done_at', '>=', start), ('company_id', '=', records.env.company.id)]):
+        for person in stop.loader_ids:
+            pickups, boxes = work.get(person.id, (0, 0))
+            work[person.id] = (pickups + 1, boxes + (stop.boxes_counted or stop.boxes))
+    return work
+
+
+def crew_cards(records):
+    work = crew_work(records)
+    return [{'rec': r, 'pic': picture(r), 'title': r.name, 'sub': show(r, 'job'), 'facts': [
+        ('fa-map-marker', r.place_id.name or 'No fixed place'), ('fa-phone', r.phone or 'No phone number'),
+        ('fa-cubes', '{:,} boxes in {} {} this month'.format(work[r.id][1], work[r.id][0], 'load' if work[r.id][0] == 1 else 'loads') if r.id in work else 'No loads this month')]} for r in records]
+
+
+def customer_cards(records):
+    return [{'rec': r, 'pic': picture(r), 'title': r.name, 'sub': r.phone or r.email or 'No phone or email', 'side': '%d shipment%s' % (r.shipment_count, '' if r.shipment_count == 1 else 's')
+             if r.env.user.has_group('fleetops.group_fleetops_manager') else '',
+             'badge': {'text': 'Books online', 'style': GREEN} if r.user_id else None} for r in records]
+
+
+def team_cards(records):
+    colours = {'owner': BLUE, 'manager': GREEN, 'marketing': AMBER}
+    return [{'rec': r, 'pic': picture(r), 'title': r.name, 'sub': r.login, 'side': '' if r.active else 'Cannot sign in',
+             'badge': badge(r, 'fleetops_role', colours)} for r in records]
+
+
+def job_when(job):
+    if job.status == 'done':
+        return 'Finished %s' % show(job, 'end_date')
+    if job.status == 'in_progress':
+        return 'Back %s' % show(job, 'end_date') if job.end_date else 'In the workshop'
+    return 'Goes in %s' % show(job, 'start_date') if job.start_date else 'No date yet'
+
+
+def job_cards(records):
+    return [{'rec': r, 'pic': picture(r.vehicle_id), 'title': r.vehicle_id.name, 'sub': r.name, 'side': job_when(r), 'small': show(r, 'cost') if r.cost else '',
+             'badge': badge(r, 'status', JOB_STATUS)} for r in records]
+
+
+def check_cards(records):
+    return [{'rec': r, 'pic': picture(r.vehicle_id), 'title': r.vehicle_id.name, 'sub': '%s · %s' % (r.driver_id.name, r.shipment_id.name or 'no trip'),
+             'side': show(r, 'date'), 'small': 'Waiting for you' if blocked(r) else '', 'badge': badge(r, 'result', {'ok': GREEN, 'issues': AMBER, 'blocked': RED})} for r in records]
+
+
+def service_board(env):
+    """Every vehicle and how much of the way to its next service is behind it."""
+    today, rows = fields.Date.context_today(env.user), []
+    busy = {j.vehicle_id.id: j for j in env['fleetops.maintenance'].search(own(env) + [('status', 'in', ('planned', 'in_progress'))], order='start_date desc')}
+    for v in env['fleetops.vehicle'].search(own(env), order='name', limit=60):
+        parts, used = [], 0
+        if v.next_service_date:
+            days = (v.next_service_date - today).days
+            whole = max((v.next_service_date - v.last_service_date).days, 1)
+            used = max(used, 1 - days / whole)
+            parts.append('in %d days' % days if days > 0 else 'today' if not days else '%d days late' % -days)
+        if v.next_service_km:
+            km = v.next_service_km - v.odometer_km
+            used = max(used, 1 - km / v.maint_interval_km)
+            parts.append('in {:,.0f} km'.format(km) if km > 0 else '{:,.0f} km late'.format(-km))
+        job = busy.get(v.id)
+        rows.append({'vehicle': v, 'pic': picture(v), 'used': round(min(max(used, 0), 1) * 100), 'text': ' or '.join(parts), 'plan': bool(parts), 'job': job,
+                     'style': 'red' if used >= 1 else 'amber' if used >= 0.85 else 'green'})
+    return {'board': sorted(rows, key=lambda r: (not r['plan'], -r['used'], r['vehicle'].name))}
+
+
+def total(env, model, domain, name):
+    currency = env['fleetops.proof.config']._for_company(env.company).currency_id
+    return currency.format(env[model]._read_group(own(env) + domain, [], [name + ':sum'])[0][0] or 0)
+
+
+def month_start(env):
+    return fields.Date.context_today(env.user).replace(day=1)
 
 
 # ---------------- requests ----------------
@@ -104,8 +249,8 @@ def ranked(name, label, rows):
 
 REQUEST_STATUS = {'submitted': AMBER, 'approved': GREEN, 'rejected': RED, 'cancelled': GREY}
 requests = Section(
-    'requests', 'Requests', 'fleetops.shipment.request', ['name', 'customer_id', 'origin_id', 'destination_id', 'delivery_type', 'scheduled_start', 'estimated_cost', 'status'],
-    icon='fa-inbox', filters=KINDS, menu='Work', intro='Bookings from your customers. Approve one to turn it into a shipment.',
+    'requests', 'Bookings', 'fleetops.shipment.request', ['name', 'customer_id', 'origin_id', 'destination_id', 'delivery_type', 'scheduled_start', 'estimated_cost', 'status'],
+    icon='fa-inbox', filters=KINDS, menu='Shipments', cards=booking_cards, waiting='waiting', intro='What customers ask for. Approve a booking and it becomes a shipment.',
     domain=own, order='create_date desc', search=['name', 'customer_id.name', 'origin_id.name', 'destination_id.name'],
     tabs=[('waiting', 'To approve', [('status', '=', 'submitted')]), ('approved', 'Approved', [('status', '=', 'approved')]),
           ('closed', 'Closed', [('status', 'in', ('rejected', 'cancelled'))])],
@@ -114,11 +259,11 @@ requests = Section(
     options={'customer_id': mine, 'preferred_vehicle_id': mine},
     locked=lambda r: bool(r.id and r.status != 'submitted'), before_save=use_stops, after_save=settle_route,
     count=lambda env: env['fleetops.shipment.request'].search_count(own(env) + [('status', '=', 'submitted')]),
-    extra='fleetops.admin_request_extra', values=route_values, history=True, empty='No requests here.',
+    extra='fleetops.admin_request_extra', values=route_values, history=True, empty='No bookings here.',
     actions=[
         Act('approve', 'Approve', approve, when=lambda r: r.status == 'submitted', style='primary', ask=ask_approve),
         Act('reject', 'Reject', lambda r, a: r.action_reject(), when=lambda r: r.status == 'submitted', style='outline-danger',
-            confirm='Reject this request? The customer sees it as rejected.'),
+            confirm='Reject this booking? The customer sees it as rejected.'),
         Act('distances', 'Measure the route again', lambda r, a: r.action_calculate_distances() and 'Distances updated.', when=lambda r: r.status == 'submitted'),
     ])
 
@@ -147,7 +292,7 @@ def cancel_shipment(rec, answers):
 def free(field):
     def domain(rec):
         if rec.id:
-            return [('id', 'in', rec['available_%s_ids' % field[:-3]].ids)]
+            return [('id', 'in', rec['available_%s_ids' % field[:-3]].ids)] if rec.expected_delivery else mine(rec)
         return mine(rec) + ([('status', '!=', 'maintenance')] if field == 'vehicle_id' else [])
     return domain
 
@@ -166,30 +311,36 @@ def shipment_values(rec):
     if not rec.id:
         return {}
     done = rec._ordered_stops()
-    return dict(route_values(rec), payments=rec.payment_ids, costs=rec.expense_ids, proofs=done.filtered(
+    return dict(route_values(rec), problem=rec._start_problem() if rec.status == 'confirmed' else '', payments=rec.payment_ids, costs=rec.expense_ids, proofs=done.filtered(
         lambda s: s.state != 'pending' or s.fail_reason or s.loader_ids), checks=rec.env['fleetops.inspection'].search([('shipment_id', '=', rec.id)]))
+
+
+def shipment_steps(rec):
+    names = [('Planned', 'fa-pencil'), ('Confirmed', 'fa-check'), ('On the road', 'fa-truck'), ('Delivered', 'fa-flag-checkered')]
+    order = ['draft', 'confirmed', 'in_transit', 'delivered']
+    return (names, order.index(rec.status)) if rec.status in order else None
 
 
 SHIPMENT_STATUS = {'draft': GREY, 'confirmed': BLUE, 'in_transit': AMBER, 'delivered': GREEN, 'cancelled': RED}
 shipments = Section(
     'shipments', 'Shipments', 'fleetops.shipment', ['name', 'customer_id', 'origin_id', 'destination_id', 'boxes', 'vehicle_id', 'driver_id', 'scheduled_start', 'status'],
-    icon='fa-truck', filters=KINDS, menu='Work', domain=own, order='scheduled_start desc, id desc',
+    icon='fa-cube', filters=KINDS, menu='Shipments', cards=shipment_cards, steps=shipment_steps, domain=own, order='scheduled_start desc, id desc', tab_order={'open': 'scheduled_start, id'},
     search=['name', 'customer_id.name', 'vehicle_id.name', 'driver_id.name', 'origin_id.name', 'destination_id.name'],
-    tabs=[('open', 'Open', [('status', 'in', ('draft', 'confirmed', 'in_transit'))]), ('draft', 'Draft', [('status', '=', 'draft')]),
-          ('confirmed', 'Confirmed', [('status', '=', 'confirmed')]), ('road', 'On the road', [('status', '=', 'in_transit')]),
+    tabs=[('open', 'Now and next', [('status', 'in', ('draft', 'confirmed', 'in_transit'))]), ('road', 'On the road', [('status', '=', 'in_transit')]),
           ('delivered', 'Delivered', [('status', '=', 'delivered')]), ('cancelled', 'Cancelled', [('status', '=', 'cancelled')])],
     form=[('Trip', ['customer_id', 'scheduled_start', 'expected_delivery', 'vehicle_id', 'driver_id'], None),
           ('Late charge', ['overrun_waived', 'overrun_waive_reason'], lambda r: r.id and r.status == 'delivered')],
     rows=[STOPS], labels=dict(STOP_LABELS, name='Number', scheduled_start='Start', expected_delivery='Planned delivery'), required=['customer_id', 'expected_delivery'], optional=['vehicle_id', 'driver_id'],
     options={'customer_id': mine, 'vehicle_id': free('vehicle_id'), 'driver_id': free('driver_id')},
-    hints={'vehicle_id': 'Leave this and the driver empty: the best free ones are chosen for you.'},
+    hints={'vehicle_id': 'Leave both empty and the best free ones are chosen for you.'},
     badges={'status': SHIPMENT_STATUS}, locked=shipment_locked, before_save=fill_in, after_save=settle_route,
     extra='fleetops.admin_shipment_extra', values=shipment_values, history=True, empty='No shipments here.',
     delete=lambda r: r.status == 'draft' or (r.status == 'cancelled' and r.can_reopen),
     actions=[
         Act('confirm', 'Confirm', lambda r, a: r.action_confirm(), when=lambda r: r.status == 'draft', style='primary'),
-        Act('start', 'Start the trip', lambda r, a: r.action_in_transit(), when=lambda r: r.status == 'confirmed', style='primary',
+        Act('start', 'Start the trip', lambda r, a: r.action_in_transit(), when=lambda r: r.status == 'confirmed' and not r._start_problem(), style='primary',
             confirm='Start this trip? Vehicle, driver and route can no longer be changed.'),
+        Act('swap', 'Use a free vehicle and driver', swap, when=lambda r: r.status == 'confirmed' and r._start_problem(), style='primary'),
         Act('delivered', 'Mark as delivered', lambda r, a: r.action_delivered(), when=lambda r: r.status == 'in_transit', style='primary',
             confirm='Mark this shipment as delivered? This cannot be undone.'),
         Act('pay', 'Record a payment', record_payment, when=lambda r: r.status != 'cancelled' and r.balance > 0.005, ask=ask_payment),
@@ -220,8 +371,9 @@ def ask_note(rec):
 
 waiting = lambda r: r.state == 'failed_wait'   # noqa: E731
 issues = Section(
-    'issues', 'Delivery problems', 'fleetops.stop', ['shipment_id', 'location_id', 'fail_reason', 'fail_suggestion', 'fail_at', 'state'],
-    one='Delivery problem', icon='fa-exclamation-triangle', menu='Work', create=False,
+    'issues', 'Problems', 'fleetops.stop', ['shipment_id', 'location_id', 'fail_reason', 'fail_suggestion', 'fail_at', 'state'],
+    one='Delivery problem', icon='fa-exclamation-triangle', menu='Shipments', create=False, cards=problem_cards, waiting='waiting',
+    intro='A driver could not deliver. Say what should happen and the driver sees it at once.',
     domain=lambda env: own(env) + [('fail_reason', '!=', False), ('shipment_id', '!=', False)], order='fail_at desc', search=['shipment_id.name', 'location_id.name'],
     tabs=[('waiting', 'Waiting for you', [('state', '=', 'failed_wait')]), ('all', 'All', [])],
     form=[('What happened', ['shipment_id', 'kind', 'location_id', 'fail_reason', 'fail_suggestion', 'fail_note', 'fail_at', 'photo'], None),
@@ -247,8 +399,8 @@ def driver_results(rec):
 
 vehicles = Section(
     'vehicles', 'Vehicles', 'fleetops.vehicle', ['name', 'license_plate', 'vehicle_type', 'driver_id', 'max_weight_capacity', 'odometer_km', 'next_service_date', 'status'],
-    icon='fa-car', menu='Fleet', domain=own, order='name', search=['name', 'license_plate', 'driver_id.name'],
-    form=[('Vehicle', ['name', 'license_plate', 'vehicle_type', 'max_weight_capacity', 'driver_id', 'status'], None),
+    icon='fa-truck', menu='Vehicles', cards=vehicle_cards, look='grid', domain=own, order='name', search=['name', 'license_plate', 'driver_id.name'],
+    form=[('Vehicle', ['photo', 'name', 'license_plate', 'vehicle_type', 'max_weight_capacity', 'driver_id', 'status'], None),
           ('Price', ['daily_rate', 'hourly_rate', 'fuel_efficiency'], None),
           ('Service plan', ['odometer_km', 'last_service_date', 'last_service_km', 'maint_interval_months', 'maint_interval_days', 'maint_interval_km',
                             'maint_km_warning', 'maint_duration_days'], None)],
@@ -260,34 +412,44 @@ vehicles = Section(
 
 drivers = Section(
     'drivers', 'Drivers', 'fleetops.driver', ['name', 'phone', 'license_number', 'can_drive_truck', 'can_drive_van', 'can_drive_bike', 'is_available'],
-    icon='fa-id-card-o', menu='Fleet', domain=own, order='name', search=['name', 'phone', 'license_number'],
-    form=[('Driver', ['name', 'phone', 'email', 'license_number'], None), ('May drive', ['can_drive_truck', 'can_drive_van', 'can_drive_bike'], None),
+    icon='fa-id-card-o', menu='People', cards=driver_cards, look='grid', domain=own, order='name', search=['name', 'phone', 'license_number'],
+    form=[('Driver', ['photo', 'name', 'phone', 'email', 'license_number'], None), ('May drive', ['can_drive_truck', 'can_drive_van', 'can_drive_bike'], None),
           ('Login', ['user_id'], lambda r: r.id)],
     locked=lambda r: {'user_id'}, labels={'is_available': 'Free now', 'user_id': 'Signs in as', 'license_number': 'Licence number'},
     hints={'user_id': 'Empty: invite this person under Team, with the same email address.'},
     extra='fleetops.admin_driver_extra', values=lambda r: {'results': driver_results(r)}, delete=lambda r: not r.shipment_count and not r.user_id, empty='No drivers yet.')
 
 crew = Section(
-    'crew', 'Loading crew', 'fleetops.loader', ['name', 'phone'], one='Crew member', icon='fa-cubes', menu='Fleet', domain=own, order='name',
-    search=['name', 'phone'], form=[('Person', ['name', 'phone'], None)], extra='fleetops.admin_crew_extra', values=lambda r: {'loads': r.env['fleetops.stop'].search(
+    'crew', 'Loading crew', 'fleetops.loader', ['name', 'job', 'place_id', 'shift', 'phone', 'since'], one='Crew member', icon='fa-cubes', menu='People', cards=crew_cards, look='grid',
+    domain=own, order='name', search=['name', 'phone', 'place_id.name'], tabs=[('all', 'Everybody', [])] + [(k, label, [('job', '=', k)]) for k, label in (
+        ('loader', 'Loaders'), ('leader', 'Team leaders'), ('forklift', 'Forklift drivers'), ('keeper', 'Warehouse keepers'))],
+    form=[('Person', ['photo', 'name', 'job', 'phone'], None), ('Work', ['place_id', 'shift', 'since', 'note'], None)],
+    hints={'place_id': 'Drivers see the people of this place first.', 'shift': 'For example: Sunday to Friday, 7 am to 3 pm'}, labels={'job': 'Does what', 'note': 'Good to know'},
+    extra='fleetops.admin_crew_extra', values=lambda r: {'work': crew_work(r).get(r.id, (0, 0)) if r.id else None, 'loads': r.env['fleetops.stop'].search(
         [('loader_ids', 'in', r.ids), ('company_id', '=', r.env.company.id)], order='done_at desc', limit=20) if r.id else []},
-    intro='The people who put the cargo in the vehicles. Drivers tick them at every pickup.', empty='Nobody yet. Add the people who load your vehicles.',
+    intro='The people who load your vehicles. Drivers tick them at every pickup, so you know who loaded what.', empty='Nobody yet. Add the people who load your vehicles.',
     actions=[Act('hide', 'Remove', lambda r, a: r.write({'active': False}) and '/fleet/admin/crew', style='outline-danger',
                  confirm='Remove this person from the list? Old trips keep the name.')])
 
+JOB_STATUS = {'planned': BLUE, 'in_progress': AMBER, 'done': GREEN, 'cancelled': GREY}
+JOB_STEPS = [('Planned', 'fa-calendar'), ('In the workshop', 'fa-wrench'), ('Finished', 'fa-check')]
 maintenance = Section(
-    'maintenance', 'Maintenance', 'fleetops.maintenance', ['name', 'vehicle_id', 'maintenance_type', 'start_date', 'end_date', 'cost', 'status'],
-    one='Maintenance job', icon='fa-wrench', menu='Fleet', domain=own, order='start_date desc, id desc', search=['name', 'vehicle_id.name', 'description'],
-    tabs=[('open', 'Open', [('status', 'in', ('planned', 'in_progress'))]), ('done', 'Done', [('status', '=', 'done')]), ('all', 'All', [])],
-    form=[('Job', ['name', 'vehicle_id', 'maintenance_type', 'description', 'start_date', 'end_date', 'cost', 'currency_id'], None),
+    'maintenance', 'Service and repairs', 'fleetops.maintenance', ['name', 'vehicle_id', 'maintenance_type', 'start_date', 'end_date', 'cost', 'status'],
+    one='Service or repair', icon='fa-wrench', menu='Vehicles', cards=job_cards, above='fleetops.admin_service_board', above_values=service_board, domain=own,
+    intro='Which vehicle needs the workshop, and when. A vehicle in the workshop cannot be booked.',
+    steps=lambda r: (JOB_STEPS, ['planned', 'in_progress', 'done'].index(r.status)) if r.status != 'cancelled' else None, order='start_date desc, id desc', search=['name', 'vehicle_id.name', 'description'],
+    tabs=[('open', 'Now and next', [('status', 'in', ('planned', 'in_progress'))]), ('done', 'Finished', [('status', '=', 'done')]), ('all', 'All', [])],
+    form=[('What has to be done', ['vehicle_id', 'maintenance_type', 'name', 'description'], None), ('When and how much', ['start_date', 'end_date', 'cost'], None),
           ('Parts to replace', ['part_ids'], lambda r: r.id and r.vehicle_id.part_ids)],
     options={'vehicle_id': mine, 'part_ids': lambda r: [('vehicle_id', '=', r.vehicle_id.id)]},
     locked=lambda r: bool(r.id and r.status in ('done', 'cancelled')), history=True,
-    badges={'status': {'planned': BLUE, 'in_progress': AMBER, 'done': GREEN, 'cancelled': GREY}}, empty='No maintenance jobs here.',
-    actions=[Act('start', 'Start the work', lambda r, a: r.action_start(), when=lambda r: r.status == 'planned', style='primary'),
-             Act('done', 'Finished', lambda r, a: r.action_done(), when=lambda r: r.status == 'in_progress', style='primary'),
-             Act('cancel', 'Cancel job', lambda r, a: r.action_cancel(), when=lambda r: r.status in ('planned', 'in_progress'), style='outline-danger',
-                 confirm='Cancel this maintenance job?')])
+    labels={'name': 'In a few words', 'maintenance_type': 'What kind', 'description': 'Details for the workshop', 'start_date': 'Goes to the workshop', 'end_date': 'Is back', 'part_ids': 'New parts'},
+    hints={'name': 'For example: Oil change', 'cost': 'Fill this in when the bill is there. It counts in your reports.'},
+    badges={'status': JOB_STATUS}, empty='No vehicle needs the workshop.',
+    actions=[Act('start', 'It is in the workshop now', lambda r, a: r.action_start(), when=lambda r: r.status == 'planned', style='primary'),
+             Act('done', 'The work is finished', lambda r, a: r.action_done(), when=lambda r: r.status == 'in_progress', style='primary'),
+             Act('cancel', 'Cancel this', lambda r, a: r.action_cancel(), when=lambda r: r.status in ('planned', 'in_progress'), style='outline-danger',
+                 confirm='Cancel this visit to the workshop?')])
 
 
 def override(rec, answers):
@@ -299,7 +461,7 @@ def override(rec, answers):
 blocked = lambda r: r.result == 'blocked' and r.decision == 'pending'   # noqa: E731
 inspections = Section(
     'inspections', 'Vehicle checks', 'fleetops.inspection', ['vehicle_id', 'driver_id', 'shipment_id', 'date', 'odometer_km', 'result', 'decision'],
-    icon='fa-check-square-o', menu='Fleet', create=False, domain=own, order='id desc', search=['vehicle_id.name', 'driver_id.name', 'shipment_id.name'],
+    icon='fa-check-square-o', menu='Vehicles', cards=check_cards, create=False, domain=own, order='id desc', search=['vehicle_id.name', 'driver_id.name', 'shipment_id.name'],
     tabs=[('all', 'All', []), ('blocked', 'Waiting for you', [('result', '=', 'blocked'), ('decision', '=', 'pending')])],
     intro='What drivers found before their trips.',
     form=[('Check', ['vehicle_id', 'driver_id', 'shipment_id', 'date', 'odometer_km', 'issue_summary'], None),
@@ -314,7 +476,7 @@ inspections = Section(
              Act('repair', 'Open a repair job', lambda r, a: r.action_create_repair_job(), when=lambda r: r.result != 'ok')])
 
 documents = Section(
-    'documents', 'Documents', 'fleetops.document', ['name', 'number', 'expiry_date', 'days_left', 'status'], icon='fa-file-text-o', menu='Fleet',
+    'documents', 'Documents', 'fleetops.document', ['name', 'number', 'expiry_date', 'days_left', 'status'], icon='fa-file-text-o', menu='Vehicles',
     domain=own, order='expiry_date, id', search=['name', 'number'], intro='Insurance, permits and licences. You are reminded before they run out.',
     form=[('Document', ['doc_type', 'vehicle_id', 'driver_id', 'number', 'issue_date', 'expiry_date', 'file', 'note'], None)],
     options={'vehicle_id': mine, 'driver_id': mine}, hints={'vehicle_id': 'Choose a vehicle or a driver, not both.'},
@@ -324,7 +486,9 @@ documents = Section(
 # ---------------- money ----------------
 invoices = Section(
     'invoices', 'Invoices', 'fleetops.shipment', ['name', 'customer_id', 'pod_delivered_at', 'final_cost', 'amount_paid', 'balance', 'payment_state'],
-    icon='fa-file-o', menu='Money', create=False, opens='shipments', domain=lambda env: own(env) + [('status', '=', 'delivered')], order='pod_delivered_at desc',
+    icon='fa-money', menu='Money', create=False, opens='shipments',
+    summary=lambda env: [('Still to be paid', total(env, 'fleetops.shipment', [('status', '=', 'delivered')], 'balance'), ''),
+                         ('Delivered this month', total(env, 'fleetops.shipment', [('status', '=', 'delivered'), ('pod_delivered_at', '>=', month_start(env))], 'final_cost'), 'with tax')], domain=lambda env: own(env) + [('status', '=', 'delivered')], order='pod_delivered_at desc',
     search=['name', 'customer_id.name'], intro='Every delivered shipment has an invoice. Open one to print it or to record a payment.',
     tabs=[('unpaid', 'To be paid', [('payment_state', '!=', 'paid')]), ('paid', 'Paid', [('payment_state', '=', 'paid')]), ('all', 'All', [])],
     labels={'name': 'Shipment', 'pod_delivered_at': 'Delivered', 'final_cost': 'Total', 'amount_paid': 'Paid', 'payment_state': 'Payment'},
@@ -338,7 +502,9 @@ def void_payment(rec, answers):
 
 payments = Section(
     'payments', 'Payments', 'fleetops.payment', ['date', 'shipment_id', 'amount', 'method', 'reference', 'state'], icon='fa-money', menu='Money',
-    create=False, domain=own, order='date desc, id desc', search=['shipment_id.name', 'reference'],
+    create=False, domain=own, order='date desc, id desc', search=['shipment_id.name', 'reference'], intro='Money that came in. Record a payment on the page of the shipment.',
+    summary=lambda env: [(label, total(env, 'fleetops.payment', [('state', '!=', 'void'), ('date', '>=', since)], 'amount'), '') for label, since in (
+        ('Received this month', month_start(env)), ('Received this year', month_start(env).replace(month=1)))],
     form=[('Payment', ['shipment_id', 'amount', 'method', 'date', 'reference', 'note', 'recorded_by'], None),
           ('Cancelled', ['void_reason', 'voided_by'], lambda r: r.state == 'void')],
     locked=lambda r: True, badges={'state': {'recorded': GREEN, 'void': RED}}, title=lambda r: 'Payment for %s' % r.shipment_id.name,
@@ -347,15 +513,18 @@ payments = Section(
             ask=lambda r: [text('reason', 'Reason', True)])])
 
 costs = Section(
-    'costs', 'Fuel and costs', 'fleetops.expense', ['date', 'name', 'driver_id', 'shipment_id', 'amount', 'fuel_check', 'state'], one='Cost', icon='fa-tint', menu='Money', domain=own,
+    'costs', 'Costs', 'fleetops.expense', ['date', 'name', 'driver_id', 'shipment_id', 'amount', 'state'], one='Cost', icon='fa-tint', menu='Money', domain=own, waiting='check',
+    intro='Drivers pay for fuel, tolls and parking on the road and send you the receipt. Say yes when the amount is right. Approved costs count in your reports.',
+    summary=lambda env: [(label, total(env, 'fleetops.expense', [('state', '=', state), ('date', '>=', since)], 'amount'), '') for label, state, since in (
+        ('Waiting for your yes', 'submitted', '2000-01-01'), ('Approved this month', 'approved', month_start(env)))],
     order='date desc, id desc', search=['vehicle_id.name', 'driver_id.name', 'shipment_id.name', 'note'],
-    tabs=[('check', 'To check', [('state', '=', 'submitted')]), ('approved', 'Approved', [('state', '=', 'approved')]), ('rejected', 'Rejected', [('state', '=', 'rejected')])],
+    tabs=[('check', 'Waiting for your yes', [('state', '=', 'submitted')]), ('approved', 'Approved', [('state', '=', 'approved')]), ('rejected', 'Rejected', [('state', '=', 'rejected')])],
     filters=[(k, label, [('category', '=', k)]) for k, label in (('fuel', 'Fuel'), ('toll', 'Toll'), ('parking', 'Parking'), ('repair', 'Repairs'), ('fine', 'Fines'), ('food', 'Driver allowance'), ('other', 'Other'))],
-    form=[('Cost', ['vehicle_id', 'driver_id', 'shipment_id', 'category', 'date', 'amount', 'currency_id', 'litres', 'odometer_km', 'receipt', 'note'], None),
-          ('Fuel check', ['fuel_check'], lambda r: r.id and r.category == 'fuel')],
+    form=[('Cost', ['vehicle_id', 'driver_id', 'shipment_id', 'category', 'date', 'amount', 'currency_id', 'litres', 'odometer_km', 'receipt', 'note'], None)],
+    labels={'category': 'What for', 'odometer_km': 'Km on the clock'}, extra='fleetops.admin_cost_extra', values=lambda r: {'cost_checks': r._checks() if r.id else []},
     hints={'litres': 'For fuel. With the odometer you see how far the vehicle went per litre.'},
     options={'vehicle_id': mine, 'driver_id': mine, 'shipment_id': lambda r: mine(r) + [('status', 'in', ('in_transit', 'delivered'))]},
-    locked=lambda r: bool(r.id and r.state != 'submitted') or {'fuel_check'}, badges={'state': {'submitted': AMBER, 'approved': GREEN, 'rejected': RED}},
+    locked=lambda r: bool(r.id and r.state != 'submitted'), badges={'state': {'submitted': AMBER, 'approved': GREEN, 'rejected': RED}},
     count=lambda env: env['fleetops.expense'].search_count(own(env) + [('state', '=', 'submitted')]),
     delete=lambda r: r.state != 'approved', empty='No costs here. Drivers can send fuel and other costs from their phone.',
     actions=[Act('approve', 'Approve', lambda r, a: r.action_approve(), when=lambda r: r.state != 'approved', style='primary'),
@@ -364,7 +533,7 @@ costs = Section(
 
 # ---------------- people ----------------
 customers = Section(
-    'customers', 'Customers', 'fleetops.customer', ['name', 'phone', 'email', 'shipment_count', 'user_id'], icon='fa-users', menu='People', also=('marketing',), domain=own,
+    'customers', 'Customers', 'fleetops.customer', ['name', 'phone', 'email', 'shipment_count', 'user_id'], icon='fa-users', menu='Customers', cards=customer_cards, also=('marketing',), domain=own,
     order='name', search=['name', 'phone', 'email'], form=[('Customer', ['name', 'phone', 'email', 'address', 'user_id'], None)],
     locked=lambda r: {'user_id'}, labels={'user_id': 'Signs in as', 'shipment_count': 'Shipments'}, history=True, extra='fleetops.admin_customer_extra',
     delete=lambda r: not r.shipment_count and not r.user_id, empty='No customers yet.',
@@ -375,13 +544,13 @@ customers = Section(
 INVITE_BADGE = {'state': {'pending': AMBER, 'used': GREEN}}
 customer_invites = Section(
     'customer-invites', 'Customer invitations', 'fleetops.customer.invite', ['name', 'email', 'expires_at', 'state'], one='Invitation', icon='fa-envelope-o',
-    menu='People', also=('marketing',), domain=own, order='create_date desc', search=['name', 'email'], form=[('Invitation', ['name', 'email', 'expires_at'], None)],
+    menu='Customers', also=('marketing',), domain=own, order='create_date desc', search=['name', 'email'], form=[('Invitation', ['name', 'email', 'expires_at'], None)],
     locked=lambda r: bool(r.id), extra='fleetops.admin_link_extra', title=lambda r: 'Invitation for %s' % (r.name or r.email or 'a customer'),
     delete=lambda r: r.state == 'pending', badges=INVITE_BADGE, export=False, empty='No invitations yet.',
     intro='A customer opens the link, chooses a password and can then book online.')
 
 team = Section(
-    'team', 'Team', 'res.users', ['name', 'login', 'fleetops_role', 'active'], one='Team member', icon='fa-user-circle-o', menu='People', role='owner', create=False,
+    'team', 'Team', 'res.users', ['name', 'login', 'fleetops_role', 'active'], one='Team member', icon='fa-user-circle-o', menu='People', cards=team_cards, role='owner', create=False,
     domain=lambda env: [('share', '=', False), ('company_ids', 'in', env.company.id), ('fleetops_role', 'in', ('owner', 'manager', 'marketing', 'driver')),
                         ('id', 'not in', [env.ref('base.user_root').id, env.ref('base.user_admin').id])],
     context={'active_test': False}, order='name', search=['name', 'login'], export=False,
@@ -397,7 +566,7 @@ team_invites = Section(
 
 # ---------------- set up ----------------
 places = Section(
-    'places', 'Places', 'fleetops.location', ['name', 'address', 'contact_phone', 'customer_id', 'has_position'], icon='fa-map-marker', menu='Set up',
+    'places', 'Places', 'fleetops.location', ['name', 'address', 'contact_phone', 'customer_id', 'has_position'], icon='fa-map-marker', menu='Settings',
     domain=lambda env: [('company_id', 'in', (False, env.company.id))], order='name', search=['name', 'address'],
     form=[('Place', ['name', 'address', 'contact_name', 'contact_phone'], None), ('Position', ['lat', 'lng'], None)],
     locked=lambda r: bool(r.id and not r.company_id), extra='fleetops.admin_place_extra',
@@ -407,19 +576,19 @@ places = Section(
                  confirm='Remove this place? Old trips keep it.')])
 
 checklist = Section(
-    'checklist', 'Checklist', 'fleetops.checklist.item', ['name', 'critical', 'sequence'], one='Checklist item', icon='fa-list-ul', menu='Set up', domain=own,
+    'checklist', 'Checklist', 'fleetops.checklist.item', ['name', 'critical', 'sequence'], one='Checklist item', icon='fa-list-ul', menu='Settings', domain=own,
     order='sequence, id', form=[('Item', ['name', 'critical', 'sequence'], None)], labels={'sequence': 'Position'}, delete=lambda r: True, export=False,
     intro='What drivers check before a trip. A problem with a critical item stops the trip until you decide.')
 
 messages = Section(
-    'sms', 'SMS log', 'fleetops.sms', ['create_date', 'phone', 'body', 'shipment_id', 'state', 'error'], icon='fa-commenting-o', menu='Set up', create=False,
+    'sms', 'SMS log', 'fleetops.sms', ['create_date', 'phone', 'body', 'shipment_id', 'state', 'error'], icon='fa-commenting-o', menu='Settings', create=False,
     domain=own, order='id desc', search=['phone', 'body'], form=[('Message', ['phone', 'body', 'shipment_id', 'state', 'error', 'sent_at'], None)],
     locked=lambda r: True, badges={'state': {'queued': AMBER, 'sent': GREEN, 'failed': RED}}, labels={'create_date': 'Created'}, title=lambda r: 'SMS to %s' % r.phone,
     empty='No SMS yet.')
 
 SECTIONS = {s.key: s for s in (
-    requests, shipments, issues, vehicles, drivers, crew, maintenance, inspections, documents, invoices, payments, costs,
-    customers, customer_invites, team, team_invites, places, checklist, messages)}
+    shipments, requests, issues, vehicles, maintenance, inspections, documents, drivers, crew, team, team_invites,
+    customers, customer_invites, invoices, payments, costs, places, checklist, messages)}
 
 
 # ---------------- settings, one page each ----------------

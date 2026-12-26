@@ -133,9 +133,13 @@ class TestSecurity(FleetopsCommon):
     def test_vehicle_cannot_be_double_booked_by_any_route(self):
         self.a.shipment.with_user(self.a.manager).write({'status': 'confirmed'})
         driver = self.env['fleetops.driver'].create({'name': 'Spare', 'license_number': 'S', 'company_id': self.a.company.id})
-        second = self._make_shipment(self.a, days_from_now=11, driver_id=driver.id)
         with self.assertRaises(DENIED):
-            second.with_user(self.a.manager).write({'status': 'confirmed'})
+            self._make_shipment(self.a, days_from_now=11, driver_id=driver.id)
+        second = self._make_shipment(self.a, days_from_now=30, driver_id=driver.id)
+        times = {'scheduled_start': self.a.shipment.scheduled_start, 'expected_delivery': self.a.shipment.expected_delivery}
+        for extra in ({}, {'status': 'confirmed'}):
+            with self.assertRaises(DENIED):
+                second.with_user(self.a.manager).write(dict(times, **extra))
 
     def test_driver_can_hold_two_bookings_at_different_times(self):
         self.a.shipment.with_user(self.a.manager).action_confirm()

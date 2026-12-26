@@ -6,7 +6,7 @@ import { formatCurrency } from "@web/core/currency";
 
 const VEHICLE_TYPES = { truck: "Truck", van: "Van", bike: "Motorcycle" };
 const MAINT_TYPES = { preventive: "Preventive service", repair: "Repair", inspection: "Inspection" };
-const VEHICLE_STATUS = { available: ["Available", "success"], in_transit: ["In transit", "warning"], maintenance: ["In maintenance", "danger"] };
+const VEHICLE_STATUS = { available: ["Available", "success"], in_transit: ["On the road", "warning"], maintenance: ["In maintenance", "danger"] };
 const MAINT_STATUS = { planned: ["Planned", "info"], in_progress: ["In progress", "warning"], done: ["Done", "success"], cancelled: ["Cancelled", "danger"] };
 
 function money(amount, currency) {

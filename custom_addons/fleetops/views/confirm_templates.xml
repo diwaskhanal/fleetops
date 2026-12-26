@@ -34,6 +34,17 @@
         </t>
     </template>
 
+    <!-- one click per role; only in the demo database, see demo/seed_demo.py -->
+    <template id="login_demo" inherit_id="web.login" name="Fleet: demo accounts">
+        <xpath expr="//form[@data-captcha='login']" position="after">
+            <t t-set="demo_people" t-value="request.env['website']._fleetops_demo_accounts()"/>
+            <div t-if="demo_people" class="fo-demo-people">
+                <p>This is a demo. Look around as:</p>
+                <button t-foreach="demo_people" t-as="p" type="button" t-att-data-fo-demo="p['login']" t-att-data-fo-word="p['word']"><strong t-esc="p['label']"/><small t-esc="p['text']"/></button>
+            </div>
+        </xpath>
+    </template>
+
     <template id="login_confirm_link" inherit_id="web.login" name="Fleet: link for a new confirmation email">
         <xpath expr="//div[hasclass('oe_login_buttons')]" position="after">
             <p class="text-center small mt-2 mb-0"><a href="/fleet/confirm">Did not get the confirmation email?</a></p>

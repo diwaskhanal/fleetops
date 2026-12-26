@@ -108,7 +108,7 @@ class TestNumbers(FleetopsCommon):
 
     def test_results(self):
         good = self._delivered()
-        late = self._delivered(day=9)
+        late = self._delivered(day=15)
         late.sudo().write({'pod_delivered_at': late.expected_delivery + timedelta(hours=2)})
         good._rate(5, 'Fast')
         late._rate(2, '')

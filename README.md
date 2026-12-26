@@ -34,8 +34,9 @@ docker compose -p fleetops-demo -f docker-compose.demo.yml run --rm -T web odoo 
 docker compose -p fleetops-demo -f docker-compose.demo.yml up -d
 ```
 
-Accounts: `owner@himal.test`, `manager@himal.test`, `marketing@himal.test`, `driver@himal.test`, `customer@himal.test` (the same with `terai`),
-and `platform@demo.test`. The password is at the top of `demo/seed_demo.py`.
+Open http://localhost:8090/web/login and click a role: Owner, Manager, Marketing, Driver, Customer or Fleet Ops team. No typing.
+The buttons only exist in the database called `demo`. The second company has the same accounts with `terai` instead of `himal`
+(for example `owner@terai.test`); the password is at the top of `demo/seed_demo.py`. All names, faces and receipts are made up.
 Remove the demo and its data with `docker compose -p fleetops-demo -f docker-compose.demo.yml down -v`.
 
 ### Tests
@@ -62,8 +63,9 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
 ## 3. Features
 
 **Admin on the website**
-- `/fleet/admin`: overview, live map, requests, shipments, delivery problems, vehicles, drivers, maintenance, checks, documents,
-  invoices, payments, costs, customers, team, places, reports and settings. Lists have tabs, search and a CSV download.
+- `/fleet/admin`: overview, approvals, live map, shipments (with bookings and problems), vehicles (with service, checks and documents),
+  people (drivers, loading crew, team), customers, money (invoices, payments, costs), reports and settings. Vehicles, drivers and crew have photos.
+- The live map shows where a vehicle goes: click it for its route, stops and arrival time.
 - `/fleet/platform`: companies, subscription invoices, plans and settings of the service.
 - Every page runs with the rights of the person who is signed in, so the access rules of the models decide, not the page.
 
@@ -75,10 +77,11 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
 
 **Scheduling and availability**
 - One overlap check (shipments + maintenance windows + driver licence type) powers the portal, the approval dialog,
-  the shipment form dropdowns, and a final re-check when a shipment is confirmed.
+  the shipment form dropdowns, and a final re-check when a shipment is confirmed or starts.
+- A planned shipment already keeps its vehicle and driver. Busy ones cannot be picked, and the form says which shipment they are on.
 
 **Shipments**
-- Status flow Draft → Confirmed → In Transit → Delivered (Cancelled). Transitions are enforced; delivered shipments are locked.
+- Status flow Planned → Confirmed → On the road → Delivered (Cancelled). Transitions are enforced; delivered shipments are locked.
 - Cancelling needs a reason; only the owner can reopen, and only for "fixable" reasons.
 - Customer search (name, phone, email, reference). Calendar, kanban, and list views.
 

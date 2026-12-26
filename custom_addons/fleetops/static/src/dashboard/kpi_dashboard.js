@@ -8,7 +8,7 @@ import { formatCurrency } from "@web/core/currency";
 const STATUS_LABELS = {
     draft: "Draft",
     confirmed: "Confirmed",
-    in_transit: "In Transit",
+    in_transit: "On the road",
     delivered: "Delivered",
     cancelled: "Cancelled",
 };

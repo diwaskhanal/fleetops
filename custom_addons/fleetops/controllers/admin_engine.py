@@ -41,10 +41,11 @@ class Act:
 class Rows:
     """A table of lines inside a form, for example the stops of a trip."""
 
-    def __init__(self, field, title, columns, add='Add a line', locked=None, help='', ordered=False, replace=False, start=0, shown=None):
+    def __init__(self, field, title, columns, add='Add a line', locked=None, help='', ordered=False, replace=False, start=0, shown=None, more=()):
         self.field, self.title, self.columns, self.add = field, title, columns, add
         self.locked, self.help, self.ordered, self.replace, self.start = locked, help, ordered, replace, start
         self.shown = shown
+        self.more = more   # columns that stay out of sight until somebody asks for them
 
 
 class Section:
@@ -52,7 +53,7 @@ class Section:
         self.key, self.label, self.model, self.columns = key, label, model, columns
         self.one = kw.pop('one', label.rstrip('s'))
         self.icon = kw.pop('icon', 'fa-circle-o')
-        self.menu = kw.pop('menu', '')             # heading in the menu; '' is hidden, 'top' has no heading
+        self.menu = kw.pop('menu', '')             # the entry in the side menu; sections with the same one share a page with tabs
         self.role = kw.pop('role', 'manager')
         self.also = kw.pop('also', ())             # other roles that may use it, each with its own access rules
         self.intro = kw.pop('intro', '')
@@ -62,6 +63,7 @@ class Section:
         self.filters = kw.pop('filters', [])       # a second choice next to the tabs, same form
         self.search = kw.pop('search', ['name'])
         self.order = kw.pop('order', None)
+        self.tab_order = kw.pop('tab_order', {})
         self.context = kw.pop('context', {})
         self.form = kw.pop('form', [])             # [(heading, [fields], shown(rec) or None)]
         self.labels = kw.pop('labels', {})
@@ -88,6 +90,13 @@ class Section:
         self.export = kw.pop('export', True)
         self.single = kw.pop('single', False)      # one page instead of a list, for settings
         self.hidden_options = kw.pop('hidden_options', {})
+        self.cards = kw.pop('cards', None)         # (records) -> what a list shows with pictures, instead of a table
+        self.look = kw.pop('look', 'lines')        # 'lines' under each other, or 'grid' with large pictures
+        self.waiting = kw.pop('waiting', None)     # tab where every line gets its answer buttons
+        self.summary = kw.pop('summary', None)     # (env) -> [(label, value, note)] above the list
+        self.above = kw.pop('above', None)         # template between the heading and the list, first tab only
+        self.above_values = kw.pop('above_values', None)
+        self.steps = kw.pop('steps', None)         # (rec) -> (names with icons, where we are)
         assert not kw, kw
 
 
@@ -104,6 +113,17 @@ def user_zone():
 SAID = {'approve': 'Approved.', 'reject': 'Rejected.', 'reassign': 'The vehicle is out of service.', 'override': 'The trip may go.',
         'wait': 'The driver is told to wait there.', 'retry': 'The driver is told to come back later.',
         'skip': 'The driver is told to skip this stop.', 'return': 'The driver is told to bring the cargo back.'}
+
+
+def picture(rec, kind=None):
+    """What stands for this record: its own photo, a drawing of the vehicle type, or the initials."""
+    rec = rec.sudo().with_context(bin_size=True)
+    if 'photo' in rec._fields and rec.photo:
+        return {'src': '/web/image/%s/%d/photo/512x512?unique=%d' % (rec._name, rec.id, int(rec.write_date.timestamp())), 'photo': True, 'person': rec._name != 'fleetops.vehicle'}
+    if rec._name == 'fleetops.vehicle' or kind:
+        return {'src': '/fleetops/static/src/img/%s.svg' % (kind or rec.vehicle_type or 'truck'), 'photo': False}
+    words = [w for w in re.split(r'[^\w]+', rec.display_name or '') if w]
+    return {'initials': ''.join(w[0] for w in (words[:1] + words[1:][-1:])).upper() or '+', 'tone': (rec._origin.id or 0) % 5}
 
 
 def show(rec, name):
@@ -253,16 +273,29 @@ class Engine:
     def _shell(self):
         user = request.env.user
         menu = []
+        here = request.httprequest.path
         for section in self.sections.values():
             if not section.menu or not self._for_me(section):
                 continue
             if not menu or menu[-1]['title'] != section.menu:
-                menu.append({'title': section.menu, 'items': []})
+                menu.append({'title': section.menu, 'items': [], 'icon': section.icon, 'url': '%s/%s' % (self.area, section.key)})
             menu[-1]['items'].append({'key': section.key, 'label': section.label, 'icon': section.icon,
                                       'url': '%s/%s' % (self.area, section.key),
                                       'count': section.count(request.env) if section.count else 0})
-        return {'waiting': sum(i['count'] for g in menu for i in g['items']), 'area': self.area, 'menu': menu, 'here': request.httprequest.path, 'user_role': user._get_fleetops_role(),
-                'show': show, 'area_name': self._area_name(), 'pages': self._pages()}
+        self._more_items(menu)
+        for group in menu:
+            group['active'] = any(here == i['url'] or here.startswith(i['url'] + '/') for i in group['items'])
+        pages = self._pages()
+        waiting = sum(i['count'] for g in menu for i in g['items'])
+        link = lambda url, label, icon: {'url': url, 'label': label, 'icon': icon, 'active': here == url or (url != self.area and here.startswith(url + '/')),   # noqa: E731
+                                         'waiting': url.endswith('/approvals'), 'count': waiting if url.endswith('/approvals') else 0}
+        groups = [{'url': g['url'], 'label': g['title'], 'icon': g['icon'], 'active': g['active'], 'waiting': False,
+                   'count': g['items'][0]['count'] if len(g['items']) == 1 else 0} for g in menu]
+        end = [link(*p) for p in pages['end']]
+        side = [[link(*p) for p in pages['top']], [g for g in groups if g['label'] != 'Settings'], end[:1] + [g for g in groups if g['label'] == 'Settings'] + end[1:]]
+        beside = next((g['items'] for g in menu if len(g['items']) > 1 and here in [i['url'] for i in g['items']]), [])
+        return {'beside': beside, 'side': side, 'picture': picture, 'waiting': waiting, 'area': self.area, 'menu': menu, 'here': here, 'user_role': user._get_fleetops_role(),
+                'show': show, 'area_name': self._area_name()}
 
     def _area_name(self):
         return request.env.company.name
@@ -270,6 +303,13 @@ class Engine:
     def _pages(self):
         """Menu entries that are not a section."""
         return {'top': [], 'end': []}
+
+    def _more_items(self, menu):
+        """Pages that share a menu entry with sections, but are not a section themselves."""
+
+    def _answers_for(self, section, records):
+        """The same records with their answer buttons, for the tab where something waits."""
+        return []
 
     # ---------------- list ----------------
     def _list(self, section, tab=None, q='', page=1, **kw):
@@ -283,11 +323,12 @@ class Engine:
         kind = next((f for f in section.filters if f[0] == kw.get('kind')), None)
         if kind:
             found += kind[2]
-        tabs, current = [], None
+        tabs, current, found_any = [], None, False
         for key, label, domain in section.tabs:
             tabs.append({'key': key, 'label': label, 'count': Model.search_count(found + domain)})
-            if key == tab or (not tab and not tabs[:-1]):
-                current = (key, domain)
+            if key == tab or (not tab and (not current or (words and not found_any)) and (not words or tabs[-1]['count'])):
+                current = (key, domain)   # a search without a tab opens the first one with a result
+            found_any = any(t['count'] for t in tabs)
         if section.tabs and not current:
             current = (section.tabs[0][0], section.tabs[0][2])
         domain = found + (current[1] if current else [])
@@ -299,14 +340,18 @@ class Engine:
             page = max(1, min(int(page), (total - 1) // PAGE + 1 if total else 1))
         except ValueError:
             page = 1
-        records = Model.search(domain, order=section.order, limit=PAGE, offset=(page - 1) * PAGE)
+        records = Model.search(domain, order=section.tab_order.get(current[0] if current else None, section.order), limit=PAGE, offset=(page - 1) * PAGE)
         target = section.opens or section.key
+        first_tab = not words and page == 1 and (not tabs or current[0] == tabs[0]['key'])
+        extra = section.above_values(env) if section.above and section.above_values and first_tab else {}
         return self._render('fleetops.admin_list', {
             'section': section, 'records': records, 'columns': columns, 'tabs': tabs, 'tab': current and current[0], 'q': words, 'kind': kind[0] if kind else '',
             'label_of': lambda name: self._label(section, Model, name), 'page': page, 'pages_total': (total - 1) // PAGE + 1 if total else 1,
             'total': total, 'base': '%s/%s' % (self.area, section.key), 'open_base': '%s/%s' % (self.area, target),
             'can_create': section.create and section.form and self._may(section, None, 'create'),
-            'name_of': lambda r: self._title(section, r), 'numbers': NUMBERS})
+            'name_of': lambda r: self._title(section, r), 'numbers': NUMBERS, 'first_tab': first_tab,
+            'answers': self._answers_for(section, records) if section.waiting and current and current[0] == section.waiting else [],
+            'cards': section.cards(records) if section.cards else None, 'summary': section.summary(env) if section.summary else [], **extra})
 
     def _csv(self, section, records, columns):
         def safe(text):   # a spreadsheet must not run a customer's name as a formula
@@ -362,13 +407,13 @@ class Engine:
         fixed = locked is True or name in locked
         info = {'name': name, 'type': field.type, 'label': self._label(section, rec, name), 'fixed': fixed,
                 'hint': section.hints.get(name) or field.help or '', 'required': (field.required or name in section.required) and name not in section.optional,
-                'secret': name in section.secret, 'text': '' if name in section.secret else show(rec, name) if field.type != 'binary' else ''}
+                'secret': name in section.secret, 'image': isinstance(field, fields.Image), 'text': '' if name in section.secret else show(rec, name) if field.type != 'binary' else ''}
         if name in section.secret:
             info['saved'] = bool(rec[name])
             info['value'] = ''
         elif field.type == 'binary':
             info['saved'] = bool(rec.id and rec[name])
-            info['url'] = '/web/content/%s/%d/%s' % (rec._name, rec.id, name) if info['saved'] else ''
+            info['url'] = '/web/%s/%s/%d/%s' % ('image' if info['image'] else 'content', rec._name, rec.id, name) if info['saved'] else ''
         else:
             info['value'] = raw(rec, name)
             if posted is not None and not fixed:
@@ -395,7 +440,7 @@ class Engine:
         columns = []
         for name in rows.columns:
             field = Child._fields[name]
-            column = {'name': name, 'label': section.labels.get('%s.%s' % (rows.field, name)) or field.string, 'type': field.type}
+            column = {'name': name, 'label': section.labels.get('%s.%s' % (rows.field, name)) or field.string, 'type': field.type, 'more': name in rows.more}
             if field.type == 'selection':
                 column['options'] = field._description_selection(rec.env)
             elif field.type == 'many2one':
@@ -411,7 +456,7 @@ class Engine:
             if not table and not fixed and rows.start:
                 table = [{'id': '', 'values': dict(v)} for v in self._first_rows(rec, rows)]
         return {'field': rows.field, 'title': rows.title, 'help': rows.help, 'columns': columns, 'lines': table,
-                'fixed': fixed, 'add': rows.add, 'ordered': rows.ordered}
+                'fixed': fixed, 'more': bool(rows.more), 'add': rows.add, 'ordered': rows.ordered}
 
     def _may_child(self, Child, operation):
         try:
@@ -468,7 +513,7 @@ class Engine:
             'section': section, 'rec': rec, 'groups': groups, 'tables': tables, 'error': error, 'can_save': can_save,
             'title': self._title(section, rec), 'base': '%s/%s' % (self.area, section.key), 'address': self._address(section, rec), 'actions': self._actions(section, rec),
             'can_delete': bool(rec.id and section.delete and section.delete(rec) and self._may(section, rec, 'unlink')),
-            'badge': self._badge(section, rec), 'history': self._history(section, rec), 'today': fields.Date.context_today(rec)}
+            'steps': section.steps(rec) if section.steps and rec.id else None, 'badge': self._badge(section, rec), 'history': self._history(section, rec), 'today': fields.Date.context_today(rec)}
         if section.values:
             values.update(section.values(rec) or {})
         values.update(self._form_extra(section))

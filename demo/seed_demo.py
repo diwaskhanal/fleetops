@@ -72,8 +72,8 @@ for number, name in enumerate(('Himal Cargo', 'Terai Movers')):
     env.flush_all()
     env.cr.execute("UPDATE fleetops_shipment SET status = 'in_transit' WHERE id = %s", [moving.id])
     env.invalidate_all()
-    env['fleetops.vehicle.position'].create({'vehicle_id': vehicles[2].id, 'shipment_id': moving.id, 'lat': 27.81, 'lng': 84.85})
-    vehicles[2].write({'last_lat': 27.81, 'last_lng': 84.85, 'last_ping_at': fields.Datetime.now()})
+    env['fleetops.vehicle.position'].create({'vehicle_id': vehicles[2].id, 'shipment_id': moving.id, 'lat': 27.7135, 'lng': 85.3105})
+    vehicles[2].write({'last_lat': 27.7135, 'last_lng': 85.3105, 'last_ping_at': fields.Datetime.now()})
     # finished trips of the last months: planned far ahead, then moved back in time
     routes = (('kathmandu', 'pokhara'), ('birgunj', 'kathmandu'), ('kathmandu', 'butwal'), ('chitwan', 'kathmandu'), ('kathmandu', 'chitwan', 'pokhara'))
     backs = [6, 20] + [d for d in range(24, 175) if (d * 7) % 11 < 5 - d // 60]
@@ -102,3 +102,4 @@ for number, name in enumerate(('Himal Cargo', 'Terai Movers')):
             'scheduled_start': now + timedelta(days=days), 'expected_delivery': now + timedelta(days=days + 1)})
 env.cr.commit()
 print('Demo data is ready.')
+exec(compile(open('/mnt/demo/details.py').read(), 'details.py', 'exec'))

@@ -17,8 +17,20 @@ class FleetopsLoader(models.Model):
 
     name = fields.Char(required=True)
     phone = fields.Char()
+    photo = fields.Image(max_width=512, max_height=512)
+    job = fields.Selection([('loader', 'Loader'), ('leader', 'Team leader'), ('forklift', 'Forklift driver'), ('keeper', 'Warehouse keeper')], default='loader', required=True)
+    place_id = fields.Many2one('fleetops.location', string='Works at', index=True)
+    shift = fields.Char(string='Working hours')
+    since = fields.Date(string='With you since')
+    note = fields.Char()
     active = fields.Boolean(default=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company, index=True)
+
+    @api.constrains('place_id', 'company_id')
+    def _check_place(self):
+        for rec in self:
+            if rec.place_id.company_id and rec.place_id.company_id != rec.company_id:
+                raise ValidationError("Choose one of your own places.")
 
     @api.model
     def _named(self, company, name):
@@ -227,6 +239,30 @@ class FleetopsExpense(models.Model):
             rec.km_per_litre = round(use, 1)
             rec.fuel_odd = bool(normal and use < normal * FUEL_ALARM)
             rec.fuel_check = '%.1f km per litre' % use + (', expected about %.10g' % normal if normal else '') + (' (more fuel than normal)' if rec.fuel_odd else '')
+
+    def _checks(self):
+        """What somebody should look at before saying yes: [(state, sentence)] with state ok, look or none."""
+        self.ensure_one()
+        rows = [('ok', 'There is a photo of the receipt') if self.receipt else ('look', 'No photo of the receipt')]
+        if self.category != 'fuel':
+            if self.shipment_id:
+                rows.append(('ok', 'Belongs to trip %s' % self.shipment_id.sudo().name))
+            return rows
+        price = self.env['fleetops.proof.config']._for_company(self.company_id).fuel_price
+        if self.litres:
+            paid = self.amount / self.litres
+            text = '%s per litre' % self.currency_id.format(paid)
+            if price and abs(paid - price) > price * 0.15:
+                rows.append(('look', '%s, your fuel price is %s' % (text, self.currency_id.format(price))))
+            else:
+                rows.append(('ok', '%s, a normal price' % text) if price else ('none', text))
+        else:
+            rows.append(('look', 'The litres are missing'))
+        if self.fuel_odd:
+            rows.append(('look', 'Used more fuel than normal: %.1f km per litre' % self.km_per_litre))
+        elif self.km_per_litre:
+            rows.append(('ok', 'Normal fuel use: %.1f km per litre' % self.km_per_litre))
+        return rows
 
     def _update_odometer(self):
         """A checked fill-up also keeps the service plan up to date. Large jumps are more likely a typing mistake."""

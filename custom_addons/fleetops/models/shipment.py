@@ -2,6 +2,7 @@ from markupsafe import Markup
 
 from odoo import models, fields, api
 from odoo.exceptions import ValidationError, UserError
+from odoo.tools import format_datetime
 
 MANAGER = 'fleetops.group_fleetops_manager'   # prices and payments are not shown to drivers
 
@@ -91,9 +92,9 @@ class FleetopsShipment(models.Model):
     is_manager = fields.Boolean(compute='_compute_is_manager')
 
     status = fields.Selection([
-        ('draft', 'Draft'),
+        ('draft', 'Planned'),
         ('confirmed', 'Confirmed'),
-        ('in_transit', 'In Transit'),
+        ('in_transit', 'On the road'),
         ('delivered', 'Delivered'),
         ('cancelled', 'Cancelled'),
     ], default='draft', tracking=True, group_expand='_group_expand_status')
@@ -210,22 +211,17 @@ class FleetopsShipment(models.Model):
                 rec.available_driver_ids = Driver
                 rec.availability_notice = 'Set the start and delivery time first. Free vehicles and drivers appear once you do.'
                 continue
-            req = Req.new({'company_id': rec.company_id.id})
+            origin = rec._origin
+            req = Req.with_context(skip_shipment_id=origin.id).new({'company_id': rec.company_id.id})   # its own booking does not count
             vehicles = Vehicle
             for vt in types:
                 vehicles |= req._get_available_vehicles(vt, start, end, rec.company_id)
             vehicles = vehicles.filtered(lambda v: v.status != 'maintenance' and (
                 not rec.weight or not v.max_weight_capacity or v.max_weight_capacity >= rec.weight))
-            origin = rec._origin
-            own_confirmed = bool(origin and origin.status == 'confirmed')
-            if own_confirmed:
-                vehicles |= origin.vehicle_id
             driver_types = [rec.vehicle_id.vehicle_type] if rec.vehicle_id.vehicle_type else types
             drivers = Driver
             for vt in driver_types:
                 drivers |= req._get_available_drivers(vt, start, end, rec.company_id)
-            if own_confirmed:
-                drivers |= origin.driver_id
             rec.available_vehicle_ids = vehicles
             rec.available_driver_ids = drivers
             if not vehicles:
@@ -236,16 +232,16 @@ class FleetopsShipment(models.Model):
                 rec.availability_notice = '%d vehicle(s) and %d driver(s) are free for this window.' % (len(vehicles), len(drivers))
 
     def _assert_assignment_free(self):
-        Req = self.env['fleetops.shipment.request']
         for rec in self:
             if not (rec.vehicle_id and rec.driver_id and rec.scheduled_start and rec.expected_delivery):
                 continue
-            req = Req.new({'company_id': rec.company_id.id})
+            rec._refuse_clash(rec.scheduled_start, rec.expected_delivery)
+            req = self.env['fleetops.shipment.request'].with_context(skip_shipment_id=rec.id).new({'company_id': rec.company_id.id})
             vt = rec.vehicle_id.vehicle_type
             if rec.vehicle_id not in req._get_available_vehicles(vt, rec.scheduled_start, rec.expected_delivery, rec.company_id):
-                raise UserError('%s is not free for this time window. Pick another vehicle or change the schedule.' % rec.vehicle_id.name)
+                raise UserError('%s has a maintenance job at this time. Choose another vehicle or other times.' % rec.vehicle_id.name)
             if rec.driver_id not in req._get_available_drivers(vt, rec.scheduled_start, rec.expected_delivery, rec.company_id):
-                raise UserError('%s is not free (or not licensed for a %s) in this window. Pick another driver.' % (rec.driver_id.name, vt))
+                raise UserError('%s may not drive a %s. Choose another driver.' % (rec.driver_id.name, dict(rec.vehicle_id._fields['vehicle_type'].selection).get(vt, vt).lower()))
 
     @api.constrains('scheduled_start', 'expected_delivery')
     def _check_schedule(self):
@@ -282,8 +278,48 @@ class FleetopsShipment(models.Model):
         if start <= now:
             # A trip that runs late still has the vehicle, even after its planned end.
             still_going = ['|', ('status', '=', 'in_transit')] + still_going
-        return [('status', 'in', ('confirmed', 'in_transit')), ('scheduled_start', '<', end),
-                '|', ('expected_delivery', '=', False)] + still_going
+        # A planned trip (draft) keeps its vehicle and driver too, as soon as it has an end.
+        busy = ['|', ('status', 'in', ('confirmed', 'in_transit')), '&', ('status', '=', 'draft'), ('expected_delivery', '!=', False),
+                ('scheduled_start', '<', end), '|', ('expected_delivery', '=', False)] + still_going
+        skip = self.env.context.get('skip_shipment_id')
+        return busy + [('id', '!=', skip)] if skip else busy
+
+    def _when(self, moment):
+        return format_datetime(self.env, moment, tz=self.env.user.tz or 'UTC', dt_format='d MMM, h:mm a')
+
+    def _refuse_clash(self, start, end):
+        """Stop with a clear sentence when the vehicle or the driver already has another trip in this window."""
+        self.ensure_one()
+        Shipment = self.sudo().with_context(skip_shipment_id=self.id)
+        for field, who, other in (('vehicle_id', self.vehicle_id, 'vehicle'), ('driver_id', self.driver_id, 'driver')):
+            mine = [(field, '=', who.id), ('id', '!=', self.id)]
+            clash = who and Shipment.search(mine + Shipment._busy_domain(start, end), order='scheduled_start', limit=1)
+            if not clash and self.status == 'in_transit':
+                clash = Shipment.search(mine + [('status', '=', 'in_transit')], limit=1)
+            if not clash:
+                continue
+            name = who.sudo().name
+            if clash.status == 'in_transit':
+                raise ValidationError("%s is still on the road with %s. Wait until that trip is delivered, or choose another %s." % (name, clash.name, other))
+            until = ' to %s' % self._when(clash.expected_delivery) if clash.expected_delivery else ''
+            raise ValidationError("%s is already booked for %s, from %s%s. Choose another %s or other times." % (
+                name, clash.name, self._when(clash.scheduled_start), until, other))
+
+    def _window_from_now(self):
+        """The hours this trip needs when it leaves now. One that leaves early is also back early."""
+        self.ensure_one()
+        now = fields.Datetime.now()
+        start, end = self.scheduled_start or now, self.expected_delivery or fields.Datetime.add(now, hours=1)
+        return (now, now + (end - start)) if start > now else (start, end)
+
+    def _start_problem(self):
+        """Why this confirmed trip cannot leave right now, or an empty text."""
+        self.ensure_one()
+        try:
+            self._refuse_clash(*self._window_from_now())
+        except ValidationError as problem:
+            return problem.args[0]
+        return "%s is in the workshop. Choose another vehicle." % self.vehicle_id.sudo().name if self.vehicle_id.sudo().status == 'maintenance' else ''
 
     def _lock_for_booking(self):
         """Make simultaneous bookings of one vehicle or driver wait for each other. The second
@@ -295,20 +331,18 @@ class FleetopsShipment(models.Model):
 
     @api.constrains('vehicle_id', 'driver_id', 'status', 'scheduled_start', 'expected_delivery')
     def _check_double_booking(self):
-        active = self.filtered(lambda r: r.status in ('confirmed', 'in_transit'))
+        # A reopened shipment may be edited first; it is checked again as soon as it is changed or confirmed.
+        active = self.filtered(lambda r: r.status in ('confirmed', 'in_transit') or (
+            r.status == 'draft' and r.expected_delivery and not self.env.context.get('fleetops_reopen')))
         if not active:
             return
         active._lock_for_booking()
         for rec in active.sudo():
             start = rec.scheduled_start or fields.Datetime.now()
             end = rec.expected_delivery or fields.Datetime.add(start, years=10)
-            for field, who in (('vehicle_id', rec.vehicle_id), ('driver_id', rec.driver_id)):
-                mine = [(field, '=', who.id), ('id', '!=', rec.id)]
-                clash = self.sudo().search(mine + self._busy_domain(start, end), limit=1)
-                if not clash and rec.status == 'in_transit':
-                    clash = self.sudo().search(mine + [('status', '=', 'in_transit')], limit=1)
-                if clash:
-                    raise ValidationError("%s is already booked for %s in this time window." % (who.name, clash.name))
+            if rec.status == 'in_transit':
+                start, end = rec._window_from_now()
+            rec._refuse_clash(start, max(end, fields.Datetime.add(start, minutes=1)))
 
     @api.constrains('stop_ids')
     def _check_stops(self):
@@ -494,7 +528,7 @@ class FleetopsShipment(models.Model):
         }
 
     def action_reopen(self):
-        self.write({'status': 'draft'})
+        self.with_context(fleetops_reopen=True).write({'status': 'draft'})
         for rec in self:
             rec.message_post(body="Shipment is back in Draft.")
 

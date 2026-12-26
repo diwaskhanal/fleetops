@@ -21,7 +21,7 @@
         <t t-set="fo_path" t-value="request.httprequest.path"/>
         <div class="fo-nav">
             <div class="container d-flex gap-1 align-items-center">
-                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path not in ('/fleet/driver/history', '/fleet/driver/costs', '/fleet/help') else ''}">Dashboard</a>
+                <a href="/fleet/driver" t-attf-class="fo-nav-link #{'active' if fo_path not in ('/fleet/driver/history', '/fleet/driver/costs', '/fleet/help') else ''}">Overview</a>
                 <a href="/fleet/driver/history" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/history' else ''}">History</a>
                 <a href="/fleet/driver/costs" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/driver/costs' else ''}">Costs</a>
                 <a href="/fleet/help" t-attf-class="fo-nav-link #{'active' if fo_path == '/fleet/help' else ''}">Help</a>
@@ -29,7 +29,7 @@
         </div>
     </template>
 
-    <template id="driver_home" name="Driver - Dashboard">
+    <template id="driver_home" name="My trips">
         <t t-call="website.layout">
             <t t-call="fleetops.driver_nav"/>
             <div class="fo-wrap"><div class="container fo-page">
@@ -55,19 +55,13 @@
 
                 <div class="fo-section-title">My trips</div>
                 <div class="fo-empty" t-if="not trips">No trips assigned to you right now.</div>
-                <div class="fo-grid">
-                    <a t-foreach="trips" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
-                        <div class="fo-row">
-                            <span class="fo-ref"><t t-esc="trip.name"/></span>
-                            <span t-if="trip.status == 'confirmed'" class="fo-badge fo-badge-submitted">Ready to start</span>
-                            <span t-if="trip.status == 'in_transit'" class="fo-badge fo-badge-approved">On the road</span>
-                        </div>
-                        <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                        <div class="fo-meta">
-                            <span><t t-esc="trip.vehicle_id.name"/> (<t t-esc="trip.vehicle_id.license_plate"/>)</span>
-                            <span t-if="trip.scheduled_start"><t t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
-                        </div>
-                    </a>
+                <div class="fo-trips">
+                    <t t-foreach="trips" t-as="trip"><t t-call="fleetops.portal_trip">
+                        <t t-set="tr" t-value="trip"/><t t-set="link" t-value="'/fleet/driver/trip/%s' % trip.id"/><t t-set="kind" t-value="trip.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/><t t-set="price" t-value="''"/>
+                        <t t-set="badge" t-value="('On the road', 'submitted') if trip.status == 'in_transit' else ('Ready to start', 'confirmed')"/>
+                        <t t-set="facts" t-value="[trip.name, trip.vehicle_id.name, trip.vehicle_id.license_plate]"/>
+                        <t t-set="when"><t t-if="trip.scheduled_start" t-esc="trip.scheduled_start" t-options="{'widget': 'datetime', 'format': 'd MMM, h:mm a'}"/></t>
+                    </t></t>
                 </div>
 
                 <div class="fo-section-title">My results</div>
@@ -80,54 +74,49 @@
                 </div>
 
                 <t t-if="reminders">
-                    <div class="fo-section-title">Vehicle maintenance coming up</div>
+                    <div class="fo-section-title">Service or repair coming up</div>
                     <div class="fo-card">
                         <div t-foreach="reminders" t-as="m" class="fo-row py-1">
                             <span><strong><t t-esc="m.vehicle_id.name"/></strong>: <t t-esc="m.name"/></span>
-                            <span class="text-muted small"><t t-esc="m.start_date"/></span>
+                            <span class="text-muted small"><t t-esc="m.start_date" t-options="{'widget': 'date', 'format': 'd MMM yyyy'}"/></span>
                         </div>
                     </div>
                 </t>
 
                 <t t-if="recent">
                     <div class="fo-section-title">Recently completed</div>
-                    <div class="fo-grid">
-                        <a t-foreach="recent" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
-                            <div class="fo-row"><span class="fo-ref"><t t-esc="trip.name"/></span><span class="fo-badge fo-badge-approved">Delivered</span></div>
-                            <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                            <div class="fo-meta"><span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span></div>
-                        </a>
+                    <div class="fo-trips">
+                        <t t-foreach="recent" t-as="trip"><t t-call="fleetops.portal_trip">
+                        <t t-set="tr" t-value="trip"/><t t-set="link" t-value="'/fleet/driver/trip/%s' % trip.id"/><t t-set="kind" t-value="trip.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/><t t-set="price" t-value="''"/>
+                        <t t-set="badge" t-value="('Delivered', 'approved')"/>
+                        <t t-set="facts" t-value="[trip.name, trip.customer_id.name]"/>
+                        <t t-set="when"><t t-if="trip.pod_delivered_at" t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM, h:mm a'}"/></t>
+                    </t></t>
                     </div>
                 </t>
             </div></div>
         </t>
     </template>
-    <template id="driver_history" name="Driver - History">
+    <template id="driver_history" name="History">
         <t t-call="website.layout">
             <t t-call="fleetops.driver_nav"/>
             <div class="fo-wrap"><div class="container fo-page">
                 <div class="fo-head"><div><h1>History</h1><p class="fo-sub">Your completed and cancelled trips.</p></div></div>
                 <div class="fo-empty" t-if="not trips">No completed trips yet.</div>
-                <div class="fo-grid">
-                    <a t-foreach="trips" t-as="trip" t-attf-href="/fleet/driver/trip/#{trip.id}" class="fo-card">
-                        <div class="fo-row">
-                            <span class="fo-ref"><t t-esc="trip.name"/></span>
-                            <span t-if="trip.status == 'delivered'" class="fo-badge fo-badge-approved">Delivered</span>
-                            <span t-if="trip.status == 'cancelled'" class="fo-badge fo-badge-rejected">Cancelled</span>
-                        </div>
-                        <div class="fo-route"><t t-set="tr" t-value="trip"/><t t-call="fleetops.portal_route"/></div>
-                        <div class="fo-meta">
-                            <span><t t-esc="trip.customer_id.name or ''"/></span>
-                            <span t-if="trip.pod_delivered_at"><t t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM yyyy, h:mm a'}"/></span>
-                        </div>
-                    </a>
+                <div class="fo-trips">
+                    <t t-foreach="trips" t-as="trip"><t t-call="fleetops.portal_trip">
+                        <t t-set="tr" t-value="trip"/><t t-set="link" t-value="'/fleet/driver/trip/%s' % trip.id"/><t t-set="kind" t-value="trip.vehicle_id.vehicle_type"/><t t-set="state" t-value="''"/><t t-set="price" t-value="''"/>
+                        <t t-set="badge" t-value="('Cancelled', 'cancelled') if trip.status == 'cancelled' else ('Delivered', 'approved')"/>
+                        <t t-set="facts" t-value="[trip.name, trip.customer_id.name]"/>
+                        <t t-set="when"><t t-if="trip.pod_delivered_at" t-esc="trip.pod_delivered_at" t-options="{'widget': 'datetime', 'format': 'd MMM, h:mm a'}"/></t>
+                    </t></t>
                 </div>
             </div></div>
         </t>
     </template>
 
 
-    <template id="driver_trip" name="Driver - Trip">
+    <template id="driver_trip" name="Trip">
         <t t-call="website.layout">
             <t t-call="fleetops.driver_nav"/>
             <div class="fo-wrap"><div class="container fo-page fo-narrow">
@@ -308,7 +297,7 @@
                             <div class="fo-stop-note" t-if="s.note"><t t-esc="s.note"/></div>
                         </li>
                     </ol>
-                    <div t-if="not stops"><t t-esc="trip.origin_id.name"/> → <t t-esc="trip.destination_id.name"/></div>
+                    <div t-if="not stops"><t t-esc="trip.origin_id.name"/> to <t t-esc="trip.destination_id.name"/></div>
                 </div>
             </div></div>
 

@@ -200,16 +200,16 @@ class FleetopsShipmentRequest(models.Model):
     def _next_available_hint(self, vehicle_type, company, kind):
         Shipment = self.env['fleetops.shipment'].sudo()
         domain = [
-            ('status', 'in', ('confirmed', 'in_transit')),
+            ('status', 'in', ('draft', 'confirmed', 'in_transit')),
             ('company_id', '=', company.id),
-            ('expected_delivery', '!=', False),
+            ('expected_delivery', '>', fields.Datetime.now()),
         ]
         if kind == 'vehicle':
             domain.append(('vehicle_id.vehicle_type', '=', vehicle_type))
         else:
             domain.append(('driver_id.can_drive_%s' % vehicle_type, '=', True))
         ships = Shipment.search(domain, order='expected_delivery asc', limit=1)
-        return ships.expected_delivery if ships else False
+        return Shipment.with_user(self.env.user)._when(ships.expected_delivery) if ships else False
 
     def action_approve(self):
         self.ensure_one()

@@ -233,7 +233,7 @@ export class SlippyMap {
         }
     }
 
-    /** @param {{lat, lng, text?, title?, cls?, onClick?}[]} markers */
+    /** @param {{lat, lng, text?, title?, label?, cls?, onClick?}[]} markers */
     setMarkers(markers) {
         this.markerLayer.replaceChildren();
         this.markers = markers.map((m) => {
@@ -247,6 +247,11 @@ export class SlippyMap {
             const text = document.createElement("span");
             text.textContent = m.text || "";
             node.append(text);
+            if (m.label) {
+                const label = document.createElement("em");
+                label.textContent = m.label;
+                node.append(label);
+            }
             this.markerLayer.append(node);
             // something with a key drives to its new place instead of jumping there
             const before = m.key && this.shown.get(m.key);

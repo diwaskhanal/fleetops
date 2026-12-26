@@ -70,7 +70,7 @@ class TestPages(HttpCase, FleetopsCommon):
         self._login(self.a, 'customer')
         data = self._booking()
         page = self.url_open('/fleet/my/requests/quote', data=data)
-        self.assertIn('Review your request', page.text)
+        self.assertIn('Review your booking', page.text)
         self.assertNotIn('<script>alert(1)', page.text)
         self.url_open('/fleet/my/requests/confirm', data=data)
         req = self.env['fleetops.shipment.request'].search([('customer_id', '=', self.a.customer.id)])
@@ -101,7 +101,7 @@ class TestPages(HttpCase, FleetopsCommon):
         stops = json.loads(self._booking()['stops_json'])
         stops[1]['location_id'] = secret.id
         page = self.url_open('/fleet/my/requests/quote', data=self._booking(stops_json=json.dumps(stops)))
-        self.assertNotIn('Review your request', page.text)
+        self.assertNotIn('Review your booking', page.text)
         self.assertNotIn('Beta depot', page.text)
 
     def test_add_a_place(self):

@@ -230,6 +230,9 @@ document.addEventListener("change", (ev) => {
         ev.target.form.requestSubmit();
         return;
     }
+    if (ev.target.closest?.("[data-foa-upload]")) {
+        showPhoto(ev.target);
+    }
     if (document.querySelector("[data-fo-only]")) {
         showOnly(document);
     }
@@ -299,39 +302,89 @@ function seen(v) {
     return v.minutes < 60 ? `seen ${v.minutes} min ago` : v.minutes < 2880 ? `seen ${Math.floor(v.minutes / 60)} h ago` : `seen ${Math.floor(v.minutes / 1440)} days ago`;
 }
 
+function node(tag, cls, text) {
+    const el = document.createElement(tag);
+    el.className = cls || "";
+    el.textContent = text || "";
+    return el;
+}
+
+/** The road behind the vehicle and the road that is left. */
+function splitRoad(v) {
+    if (v.line.length < 2) {
+        return [v.line, v.line];
+    }
+    const stretch = Math.cos((v.lat * Math.PI) / 180);
+    let best = 0, near = Infinity;
+    v.line.forEach(([lat, lng], i) => {
+        const far = (lat - v.lat) ** 2 + ((lng - v.lng) * stretch) ** 2;
+        if (far < near) {
+            [near, best] = [far, i];
+        }
+    });
+    const here = [v.lat, v.lng];
+    return [[...v.line.slice(0, best + 1), here], [here, ...v.line.slice(best + 1)]];
+}
+
 function liveMap(el) {
     const list = document.querySelector("[data-foa-live-list]");
     let map, vehicles = [], chosen = null;
-    const select = (v) => {
-        chosen = v.id;
-        map.setView(v.lat, v.lng, Math.max(map.zoom, 12));
+    const select = (id) => {
+        chosen = chosen === id ? null : id;
         draw();
+        const v = vehicles.find((x) => x.id === chosen);
+        map.fit(v ? [[v.lat, v.lng], ...v.stops.map((s) => [s.lat, s.lng]), ...v.line] : vehicles.map((x) => [x.lat, x.lng]));
+        list?.querySelector(".foa-chosen")?.scrollIntoView({ block: "nearest" });
     };
     const draw = () => {
         const v = vehicles.find((x) => x.id === chosen);
-        map.setLines(v ? [{ points: v.line }] : []);
-        map.setMarkers(vehicles.map((x) => ({ key: x.id, glide: 6000, lat: x.lat, lng: x.lng, title: `${x.name}, ${seen(x)}`, cls: x.minutes <= 10 ? "fo-pin-vehicle" : "fo-pin-old", onClick: () => select(x) })));
+        const [past, ahead] = v ? splitRoad(v) : [[], []];
+        map.setLines(v ? [{ points: past, cls: "fo-line-past" }, { points: ahead }] : []);
+        const pins = vehicles.map((x) => ({
+            key: x.id, glide: 6000, lat: x.lat, lng: x.lng, title: `${x.name}, ${seen(x)}`, onClick: () => select(x.id), label: x.id === chosen ? x.name : "",
+            cls: (x.minutes <= 10 ? "fo-pin-vehicle" : "fo-pin-old") + (v && x !== v ? " fo-pin-quiet" : ""),
+        }));
+        const stops = v ? v.stops.map((s, i) => ({
+            lat: s.lat, lng: s.lng, text: String(s.n), title: s.name, label: s.name,
+            cls: `fo-pin-${s.kind}${s.state === "done" ? " fo-pin-done" : ""}${i === v.stops.length - 1 ? " fo-pin-goal" : ""}`,
+        })) : [];
+        map.setMarkers([...stops, ...pins]);
         list?.replaceChildren(...vehicles.map((x) => {
-            const button = document.createElement("button");
+            const card = node("div", "foa-live-one" + (x.id === chosen ? " foa-chosen" : ""));
+            const button = node("button");
             button.type = "button";
-            const name = document.createElement("strong");
-            name.textContent = x.name;
-            const info = document.createElement("small");
-            info.textContent = [seen(x), x.driver, x.next_stop && `next: ${x.next_stop}`, x.late && "late"].filter(Boolean).join(" · ");
-            button.append(name, info);
-            button.addEventListener("click", () => select(x));
-            if (x.id === chosen && x.trip_id) {
-                const link = document.createElement("a");
-                link.href = `/fleet/admin/shipments/${x.trip_id}`;
-                link.textContent = `Open ${x.trip}`;
-                button.append(link);
+            button.setAttribute("aria-expanded", x.id === chosen);
+            const pic = node("span", "foa-pic foa-pic-small" + (x.photo ? " foa-photo" : ""));
+            const img = document.createElement("img");
+            img.alt = "";
+            img.src = x.photo || `/fleetops/static/src/img/${x.kind}.svg`;
+            pic.append(img);
+            const words = node("span", "foa-card-text");
+            words.append(node("strong", "", x.name), node("small", "", x.to ? `Going to ${x.to}` : "No trip now"));
+            button.append(pic, words);
+            if (x.late) {
+                button.append(node("span", "foa-badge foa-red", "Late"));
             }
-            return button;
+            button.addEventListener("click", () => select(x.id));
+            card.append(button);
+            if (x.id === chosen) {
+                const facts = node("dl", "foa-live-facts");
+                for (const [name, value] of [["From", x.from], ["Next stop", x.next_stop], ["Going to", x.to], ["Arrives about", x.arrives], ["Driver", x.driver], ["For", x.customer], ["Position", seen(x)]]) {
+                    if (value) {
+                        facts.append(node("dt", "", name), node("dd", "", value));
+                    }
+                }
+                card.append(facts);
+                if (x.trip_id) {
+                    const link = node("a", "btn btn-outline-secondary btn-sm", "Open the shipment");
+                    link.href = `/fleet/admin/shipments/${x.trip_id}`;
+                    card.append(link);
+                }
+            }
+            return card;
         }));
         if (list && !vehicles.length) {
-            const p = document.createElement("p");
-            p.textContent = "No vehicle has sent its position yet.";
-            list.append(p);
+            list.append(node("p", "", "No vehicle has sent its position yet."));
         }
     };
     const load = async (first) => {
@@ -351,14 +404,75 @@ function liveMap(el) {
     setInterval(() => !document.hidden && load(false).catch(() => {}), 6000);
 }
 
+/** On the shipment form: vehicles and drivers that are busy at the chosen times cannot be picked. */
+function watchFree(form) {
+    const field = (name) => form.elements[name];
+    const names = ["vehicle_id", "driver_id"];
+    if (!names.every((n) => field(n)) || !field("scheduled_start") || !field("expected_delivery")) {
+        return;
+    }
+    const words = new Map();
+    let turn = 0;
+    const look = async () => {
+        const mine = ++turn;
+        const query = new URLSearchParams({ start: field("scheduled_start").value, end: field("expected_delivery").value, trip: form.dataset.foaFree });
+        const response = await fetch(`/fleet/admin/shipments/free?${query}`, { credentials: "same-origin" });
+        const answer = response.ok ? await response.json() : { known: false };
+        if (mine !== turn) {
+            return;
+        }
+        for (const name of names) {
+            const select = field(name);
+            let taken = "";
+            for (const option of select.options) {
+                if (!option.value) {
+                    continue;
+                }
+                if (!words.has(option)) {
+                    words.set(option, option.textContent);
+                }
+                const why = answer.known && answer.busy[name][option.value];
+                option.textContent = words.get(option) + (why ? ` (${why})` : "");
+                option.disabled = Boolean(why) && !option.selected;
+                if (why && option.selected) {
+                    taken = `${words.get(option)} is ${why} at this time. Choose another one.`;
+                }
+            }
+            let note = select.parentElement.querySelector(".foa-taken");
+            if (!note) {
+                note = node("div", "foa-taken");
+                note.setAttribute("role", "alert");
+                select.after(note);
+            }
+            note.textContent = taken;
+            select.setCustomValidity(taken);
+        }
+    };
+    for (const name of [...names, "scheduled_start", "expected_delivery"]) {
+        field(name).addEventListener("change", () => look().catch(() => {}));
+    }
+    look().catch(() => {});
+}
+
+/** A chosen photo is shown at once, before it is saved. */
+function showPhoto(input) {
+    const [file] = input.files;
+    const pic = input.closest("[data-foa-upload]").querySelector(".foa-pic");
+    if (file) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = URL.createObjectURL(file);
+        const person = /foa-(tone|person)/.test(pic.className);
+        pic.className = "foa-pic foa-pic-big foa-photo" + (person ? " foa-person" : "");
+        pic.replaceChildren(img);
+    }
+}
+
 function init() {
     document.querySelectorAll(".foa-toast").forEach(leaveSoon);
-    const here = document.querySelector(".foa-menu .foa-link.active");
-    if (here && here.offsetTop + 60 > here.closest(".foa-menu").clientHeight) {
-        here.closest(".foa-menu").scrollTop = here.offsetTop - 200;
-    }
     document.querySelectorAll("[data-foa-pick]").forEach(pickPlace);
     document.querySelectorAll("[data-foa-live]").forEach(liveMap);
+    document.querySelectorAll("form[data-foa-free]").forEach(watchFree);
     showOnly(document);
 }
 if (document.readyState === "loading") {

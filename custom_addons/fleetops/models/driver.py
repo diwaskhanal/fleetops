@@ -5,6 +5,7 @@ class FleetopsDriver(models.Model):
     _description = 'Driver'
 
     name = fields.Char(required=True)
+    photo = fields.Image(max_width=512, max_height=512)
     license_number = fields.Char(required=True)
     phone = fields.Char()
     email = fields.Char()

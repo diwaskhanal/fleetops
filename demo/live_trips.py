@@ -35,7 +35,6 @@ FLEET = {'Himal Cargo': [
     ('Ashok Leyland Dost', 'LU 3 KHA 6127', 'truck', 2500, 11, 6500, 'Sunita Tharu', ('Nepalgunj', 'Butwal', 'Pokhara')),
 ]}
 SHOPS = ('Everest Home Store', 'Lumbini Foods', 'Gandaki Books', 'Sagarmatha Electronics', 'Koshi Textiles')
-CREW = ('Hari', 'Maya', 'Gopal')
 PEOPLE = ('Rita Karki', 'Mohan Thapa', 'Sarita Bista', 'Keshav Joshi', 'Nirmala KC', 'Arjun Lama')
 GOODS = {'truck': (40, 160, 18), 'van': (8, 40, 12), 'bike': (1, 4, 6)}   # boxes from, to, kg per box
 
@@ -81,6 +80,8 @@ class Truck:
             'daily_rate': day, 'hourly_rate': day / 10, 'odometer_km': random.randint(20000, 90000), 'company_id': company.id})
         self.driver = env['fleetops.driver'].search([('name', '=', driver), ('company_id', '=', company.id)], limit=1) or env['fleetops.driver'].create({
             'name': driver, 'license_number': 'DL-' + plate[-4:], 'company_id': company.id})
+        if not self.vehicle.driver_id:
+            self.vehicle.driver_id = self.driver
         self.wait_until = time.time() + random.randint(0, 20)
         self.trip, self.trips = None, 0
         running = env['fleetops.shipment'].search([('vehicle_id', '=', self.vehicle.id), ('status', '=', 'in_transit')], limit=1)
@@ -96,6 +97,9 @@ class Truck:
         self.speed = SPEED[trip.delivery_type or 'city'] * FASTER[trip.delivery_type or 'city'] / 3600   # km per second
         lat, lng = self.vehicle.last_lat, self.vehicle.last_lng
         self.at = 0 if start else min(range(len(self.line)), key=lambda i: (self.line[i][0] - lat) ** 2 + (self.line[i][1] - lng) ** 2)
+        todo = [mark for mark, stop in zip(self.marks, self.stops) if mark and stop.state != 'done']
+        if todo:
+            self.at = min(self.at, todo[0] - 1)     # after a restart it still has to arrive at the next stop
         self.part, self.last = 0.0, time.time()
 
     def new_trip(self):
@@ -118,9 +122,9 @@ class Truck:
         trip.action_confirm()
         trip.write({'status': 'in_transit'})
         first = trip._ordered_stops()[0]
-        crew = env['fleetops.loader']
-        for name in random.sample(CREW, 2):
-            crew |= crew._named(self.company, name)
+        own = [('company_id', '=', self.company.id)]
+        crew = env['fleetops.loader'].search(own + [('place_id', '=', first.location_id.id)]) or env['fleetops.loader'].search(own)
+        crew = crew.browse(random.sample(crew.ids, min(2, len(crew))))
         first.write({'state': 'done', 'arrived_at': now, 'done_at': now, 'boxes_counted': first.boxes, 'loader_ids': [(6, 0, crew.ids)]})
         self.follow(trip, start=True)
 

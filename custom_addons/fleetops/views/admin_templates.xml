@@ -15,7 +15,7 @@
                     <button type="button" class="fos-me" data-bs-toggle="dropdown" aria-expanded="false" t-attf-aria-label="Account of #{request.env.user.name}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.5c.7-4.2 4-6.6 8.2-6.6s7.500 2.400 8.200 6.600z"/></svg></button>
                     <div class="dropdown-menu dropdown-menu-end js_usermenu">
                         <div class="fos-me-who"><strong t-esc="request.env.user.name"/><small t-esc="request.env.user.login"/></div>
-                        <a t-foreach="pages['end']" t-as="p" t-att-href="p[0]" class="dropdown-item"><i t-attf-class="fa fa-fw #{p[2]}" aria-hidden="true"/> <t t-esc="p[1]"/></a>
+                        <a t-foreach="[(i['url'], i['label'], i['icon']) for i in side[2] if i['label'] in ('Settings', 'Help')]" t-as="p" t-att-href="p[0]" class="dropdown-item"><i t-attf-class="fa fa-fw #{p[2]}" aria-hidden="true"/> <t t-esc="p[1]"/></a>
                         <a href="/my/security" class="dropdown-item"><i class="fa fa-fw fa-lock" aria-hidden="true"/> Password and security</a>
                         <a href="/" class="dropdown-item"><i class="fa fa-fw fa-globe" aria-hidden="true"/> Website</a>
                         <div class="dropdown-divider"/>
@@ -26,17 +26,16 @@
             <div t-attf-class="foa-shell #{'foa-small' if small_menu else ''}">
                 <aside class="foa-side">
                     <nav id="foa_menu" class="foa-menu" aria-label="Admin">
-                        <a t-foreach="pages['top']" t-as="p" t-att-href="p[0]" t-att-title="p[1]" t-attf-class="foa-link #{'active' if here == p[0] else ''}"><i t-attf-class="fa fa-fw #{p[2]}" aria-hidden="true"/><span t-esc="p[1]"/></a>
-                        <t t-foreach="menu" t-as="g">
-                            <div class="foa-menu-title"><span t-esc="g['title']"/></div>
-                            <a t-foreach="g['items']" t-as="i" t-att-href="i['url']" t-att-title="i['label']" t-attf-class="foa-link #{'active' if here == i['url'] or here.startswith(i['url'] + '/') else ''}">
+                        <t t-foreach="side" t-as="part">
+                            <a t-foreach="part" t-as="i" t-att-href="i['url']" t-att-title="i['label']" t-attf-class="foa-link #{'active' if i['active'] else ''} #{'foa-new-part' if i_first and not part_first else ''}">
                                 <i t-attf-class="fa fa-fw #{i['icon']}" aria-hidden="true"/><span t-esc="i['label']"/>
-                                <b t-if="i['count']" class="foa-count" t-att-data-foa-count="i['key']" t-esc="i['count']"/>
+                                <b t-if="i['waiting'] or i['count']" class="foa-count" t-att-hidden="None if i['count'] else 'hidden'" t-att-data-foa-waiting="'1' if i['waiting'] else None" t-esc="i['count']"/>
                             </a>
                         </t>
                     </nav>
                 </aside>
                 <main class="foa-main">
+                    <nav t-if="beside" class="foa-beside" aria-label="This part"><a t-foreach="beside" t-as="i" t-att-href="i['url']" t-att-aria-current="'page' if i['url'] == here else None"><t t-esc="i['label']"/> <b t-if="i['count']" class="foa-count" t-att-data-foa-count="i['key']" t-esc="i['count']"/></a></nav>
                     <t t-out="0"/>
                 </main>
             </div>
@@ -44,6 +43,11 @@
                 <div t-if="note" t-attf-class="foa-toast foa-toast-#{note[0]}" role="status"><span t-esc="note[1]"/><button type="button" data-foa-toast-close="1" aria-label="Close">×</button></div>
             </div>
         </t>
+    </template>
+
+    <!-- a photo, a drawing or the initials -->
+    <template id="admin_picture" name="Fleet Admin: Picture">
+        <span t-attf-class="foa-pic #{size or ''} #{'foa-photo' if pic.get('photo') else ''} #{'foa-person' if pic.get('person') else ''} #{'foa-tone-%s' % pic['tone'] if pic.get('initials') else ''}" aria-hidden="true"><img t-if="pic.get('src')" t-att-src="pic['src']" alt="" loading="lazy"/><t t-else="" t-esc="pic['initials']"/></span>
     </template>
 
     <!-- ================= lists ================= -->
@@ -58,8 +62,10 @@
                     <a t-if="can_create" t-attf-href="#{base}/new" class="btn btn-primary">New <t t-esc="section.one.lower()"/></a>
                 </div>
             </div>
+            <div class="foa-sums" t-if="summary"><div t-foreach="summary" t-as="n"><span t-esc="n[0]"/><b t-esc="n[1]"/><small t-if="n[2]" t-esc="n[2]"/></div></div>
+            <t t-if="section.above and first_tab" t-call="{{ section.above }}"/>
             <div class="foa-tools">
-                <div class="foa-tabs" t-if="tabs">
+                <div class="foa-tabs" t-if="len(tabs) &gt; 1">
                     <a t-foreach="tabs" t-as="tb" t-attf-href="#{base}?#{keep_query(tab=tb['key'], q=q, kind=kind)}" t-attf-class="foa-tab #{'active' if tb['key'] == tab else ''}" t-att-aria-current="'page' if tb['key'] == tab else None"><t t-esc="tb['label']"/> <small t-esc="tb['count']"/></a>
                 </div>
                 <form method="get" t-att-action="base" class="foa-search" role="search">
@@ -68,7 +74,20 @@
                     <input type="search" name="q" t-att-value="q" class="form-control" placeholder="Search" aria-label="Search"/>
                 </form>
             </div>
-            <div t-if="not records" class="fo-empty"><t t-if="q">Nothing found for “<t t-esc="q"/>”.</t><t t-else="" t-esc="section.empty"/></div>
+            <div t-if="not records" class="foa-none"><i t-attf-class="fa #{section.icon}" aria-hidden="true"/><p><t t-if="q">Nothing found for “<t t-esc="q"/>”.</t><t t-else="" t-esc="section.empty"/></p></div>
+            <div t-elif="answers" data-foa-decisions="1">
+                <t t-foreach="answers" t-as="d" t-call="fleetops.admin_decision"/>
+                <div class="foa-done" hidden="hidden"><i class="fa fa-check" aria-hidden="true"/><strong>All done</strong><span>Nothing else on this list.</span></div>
+            </div>
+            <div t-elif="cards is not None" t-attf-class="foa-cards foa-look-#{section.look}">
+                <a t-foreach="cards" t-as="c" t-attf-href="#{open_base}/#{c['rec'].id}" class="foa-card">
+                    <t t-call="fleetops.admin_picture"><t t-set="pic" t-value="c['pic']"/><t t-set="size" t-value="''"/></t>
+                    <span class="foa-card-text"><strong t-esc="c['title']"/><small t-esc="c['sub']"/></span>
+                    <span class="foa-card-side" t-if="c.get('side') or c.get('small')"><span t-esc="c.get('side')"/><small t-if="c.get('small')" t-esc="c['small']"/></span>
+                    <span t-if="c.get('badge')" t-attf-class="foa-badge foa-#{c['badge']['style']}" t-esc="c['badge']['text']"/>
+                    <span class="foa-card-facts" t-if="c.get('facts')"><span t-foreach="c['facts']" t-as="f"><i t-attf-class="fa fa-fw #{f[0]}" aria-hidden="true"/><t t-esc="f[1]"/></span></span>
+                </a>
+            </div>
             <div t-else="" class="foa-panel">
                 <table class="foa-table">
                     <thead><tr><th t-foreach="columns" t-as="c" scope="col" t-att-class="'num' if records._fields[c].type in numbers else ''" t-esc="label_of(c)"/></tr></thead>
@@ -99,12 +118,12 @@
     <!-- ================= one field ================= -->
     <template id="admin_field" name="Fleet Admin: Field">
         <t t-set="fid" t-value="'f_' + f['name']"/>
-        <div t-attf-class="foa-field #{'foa-wide' if f['type'] in ('text', 'many2many') else ''}">
+        <div t-attf-class="foa-field #{'foa-wide' if f['type'] in ('text', 'many2many') or f.get('image') else ''}">
             <t t-if="f['fixed']">
                 <div class="foa-label" t-esc="f['label']"/>
                 <div class="foa-value">
                     <t t-if="f['type'] == 'binary'">
-                        <a t-if="f['saved']" t-att-href="f['url']" target="_blank">Open the file</a><t t-else="">–</t>
+                        <a t-if="f['saved']" t-att-href="f['url']" target="_blank">See the file</a><t t-else="">–</t>
                     </t>
                     <t t-elif="f['secret']" t-esc="'Saved' if f['saved'] else 'Not set'"/>
                     <t t-else="" t-esc="f['text'] or '–'"/>
@@ -124,8 +143,13 @@
                 </div>
                 <textarea t-elif="f['type'] == 'text'" t-att-id="fid" t-att-name="f['name']" class="form-control" rows="3" t-att-required="'required' if f['required'] else None" t-esc="f['value'] or ''"/>
                 <t t-elif="f['type'] == 'binary'">
-                    <input type="file" t-att-id="fid" t-att-name="f['name']" class="form-control" accept="image/jpeg,image/png,application/pdf"/>
-                    <a t-if="f['saved']" t-att-href="f['url']" target="_blank" class="small">Open the current file</a>
+                    <div t-if="f['image']" class="foa-upload" data-foa-upload="1">
+                        <t t-call="fleetops.admin_picture"><t t-set="pic" t-value="picture(rec)"/><t t-set="size" t-value="'foa-pic-big'"/></t>
+                        <span class="btn btn-outline-secondary btn-sm" t-esc="'Change the photo' if f['saved'] else 'Add a photo'"/>
+                        <input type="file" t-att-id="fid" t-att-name="f['name']" accept="image/jpeg,image/png"/>
+                    </div>
+                    <t t-else=""><input type="file" t-att-id="fid" t-att-name="f['name']" class="form-control" accept="image/jpeg,image/png,application/pdf"/>
+                    <a t-if="f['saved']" t-att-href="f['url']" target="_blank" class="small">See the current file</a></t>
                 </t>
                 <input t-elif="f['secret']" type="password" t-att-id="fid" t-att-name="f['name']" class="form-control" autocomplete="new-password" t-att-placeholder="'Saved. Type here to replace it.' if f['saved'] else ''"/>
                 <input t-else="" t-att-id="fid" t-att-name="f['name']" class="form-control" t-att-value="f['value']" t-att-required="'required' if f['required'] and f['type'] not in ('integer', 'float', 'monetary') else None"
@@ -140,7 +164,7 @@
     <template id="admin_row" name="Fleet Admin: Line">
         <tr t-att-data-foa-row="'1'">
             <td t-if="t['ordered']" class="foa-pos" data-label="Stop"><span data-foa-pos="1" t-esc="pos"/></td>
-            <td t-foreach="t['columns']" t-as="c" t-att-data-label="c['label']" t-attf-class="foa-col-#{c['name']}">
+            <td t-foreach="t['columns']" t-as="c" t-att-data-label="c['label']" t-attf-class="foa-col-#{c['name']} #{'foa-extra' if c['more'] else ''}">
                 <t t-set="v" t-value="line['values'].get(c['name'], '')"/>
                 <t t-set="n" t-value="'rows.%s.%s.%s' % (t['field'], number, c['name'])"/>
                 <input t-if="c_first" type="hidden" t-attf-name="rows.#{t['field']}.#{number}.id" t-att-value="line['id']"/>
@@ -168,12 +192,12 @@
             <p class="foa-hint" t-if="t['help'] and not t['fixed']" t-esc="t['help']"/>
             <input t-if="not t['fixed']" type="hidden" t-attf-name="rows.#{t['field']}" value="1"/>
             <table class="foa-table foa-lines" t-att-data-foa-rows="t['field']" t-att-data-next="len(t['lines']) + 1">
-                <thead><tr><th t-if="t['ordered']" scope="col">#</th><th t-foreach="t['columns']" t-as="c" scope="col" t-esc="c['label']"/><th t-if="not t['fixed']"><span class="visually-hidden">Move or remove</span></th></tr></thead>
+                <thead><tr><th t-if="t['ordered']" scope="col">#</th><th t-foreach="t['columns']" t-as="c" scope="col" t-att-class="'foa-extra' if c['more'] else None" t-esc="c['label']"/><th t-if="not t['fixed']"><span class="visually-hidden">Move or remove</span></th></tr></thead>
                 <tbody>
                     <t t-if="t['fixed']">
                         <tr t-foreach="t['lines']" t-as="line">
                             <td t-if="t['ordered']" data-label="Stop" t-esc="line_index + 1"/>
-                            <td t-foreach="t['columns']" t-as="c" t-att-data-label="c['label']" t-esc="line['texts'].get(c['name']) or '–'"/>
+                            <td t-foreach="t['columns']" t-as="c" t-att-data-label="c['label']" t-att-class="'foa-extra' if c['more'] else None" t-esc="line['texts'].get(c['name']) or '–'"/>
                         </tr>
                     </t>
                     <t t-else="" t-foreach="t['lines']" t-as="line"><t t-set="number" t-value="line_index + 1"/><t t-set="pos" t-value="line_index + 1"/><t t-call="fleetops.admin_row"/></t>
@@ -183,6 +207,7 @@
                 <template><t t-set="line" t-value="{'id': '', 'values': {}}"/><t t-set="number" t-value="'9999'"/><t t-set="pos" t-value="''"/><t t-call="fleetops.admin_row"/></template>
                 <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-foa-add="1">+ <t t-esc="t['add']"/></button>
             </t>
+            <label t-if="t['more']" class="foa-check foa-more-switch"><input type="checkbox"/> <span>Show distances and notes</span></label>
         </section>
     </template>
 
@@ -246,7 +271,8 @@
     <template id="admin_decision" name="Fleet Admin: Decision">
         <t t-set="address" t-value="d['address']"/>
         <article t-attf-class="foa-decide #{'foa-urgent' if d.get('urgent') else ''}" data-foa-decide="1">
-            <span class="foa-decide-icon"><i t-attf-class="fa #{d['icon']}" aria-hidden="true"/></span>
+            <a t-if="d.get('thumb')" t-att-href="d['file']" target="_blank" class="foa-pic foa-photo" title="See the receipt"><img t-att-src="d['thumb']" alt="Receipt" loading="lazy"/></a>
+            <t t-else="" t-call="fleetops.admin_picture"><t t-set="pic" t-value="d['pic']"/><t t-set="size" t-value="''"/></t>
             <div class="foa-decide-text">
                 <small><t t-esc="d['kind']"/><t t-if="d['who']"> · <t t-esc="d['who']"/></t></small>
                 <a t-att-href="d['address']" class="foa-decide-title" t-esc="d['title']"/>
@@ -254,7 +280,7 @@
                 <p t-if="d.get('note')">“<t t-esc="d['note']"/>”</p>
                 <p t-if="d.get('picked')" class="foa-decide-pick"><i class="fa fa-magic" aria-hidden="true"/> <t t-esc="' with '.join(d['picked'])"/></p>
                 <p t-if="d.get('says')" class="foa-decide-pick" t-esc="d['says']"/>
-                <p t-if="d.get('warn')" class="text-danger" t-esc="d['warn']"/>
+                <t t-if="d.get('checks')" t-call="fleetops.admin_checks"><t t-set="checks" t-value="d['checks']"/></t>
                 <a t-if="d.get('file')" t-att-href="d['file']" target="_blank" class="small">See the receipt</a>
             </div>
             <b t-if="d.get('amount')" class="foa-decide-amount" t-esc="d['amount']"/>
@@ -279,6 +305,34 @@
             </div>
             <t t-foreach="([d['first']] if d['first'] else []) + d['others']" t-as="act" t-call="fleetops.admin_action_ask"/>
         </article>
+    </template>
+
+    <template id="admin_checks" name="Fleet Admin: What was checked">
+        <ul class="foa-checks"><li t-foreach="checks" t-as="k" t-attf-class="foa-check-#{k[0]}"><i t-att-class="'fa ' + {'ok': 'fa-check', 'look': 'fa-exclamation', 'none': 'fa-info'}[k[0]]" aria-hidden="true"/><span t-esc="k[1]"/></li></ul>
+    </template>
+
+    <template id="admin_cost_extra" name="Fleet Admin: Cost">
+        <section class="foa-panel foa-pad" t-if="rec.id">
+            <h2>Is this cost right?</h2>
+            <p>Compare the receipt with the amount, then choose Approve or Reject at the top.</p>
+            <t t-call="fleetops.admin_checks"><t t-set="checks" t-value="cost_checks"/></t>
+            <a t-if="rec.receipt and not (rec.receipt_filename or '').lower().endswith('.pdf')" t-attf-href="/web/image/fleetops.expense/#{rec.id}/receipt" target="_blank" class="foa-receipt"><img t-attf-src="/web/image/fleetops.expense/#{rec.id}/receipt/600x800" alt="Receipt"/></a>
+        </section>
+    </template>
+
+    <template id="admin_service_board" name="Fleet Admin: Next Services">
+        <section class="foa-panel foa-pad" t-if="board">
+            <h2>Next service of every vehicle</h2>
+            <div class="foa-services">
+                <a t-foreach="board" t-as="b" class="foa-service" t-attf-href="/fleet/admin/#{'maintenance/%d' % b['job'].id if b['job'] else 'vehicles/%d' % b['vehicle'].id}">
+                    <t t-call="fleetops.admin_picture"><t t-set="pic" t-value="b['pic']"/><t t-set="size" t-value="'foa-pic-small'"/></t>
+                    <span class="foa-card-text"><strong t-esc="b['vehicle'].name"/>
+                        <t t-if="b['plan']"><span class="foa-trip-bar"><i t-attf-class="foa-fill-#{b['style']}" t-attf-style="width:#{b['used']}%"/></span><small t-esc="b['text']"/></t>
+                        <small t-else="">No service plan yet</small></span>
+                    <span t-if="b['job']" t-attf-class="foa-badge foa-#{'amber' if b['job'].status == 'in_progress' else 'blue'}" t-esc="'In the workshop' if b['job'].status == 'in_progress' else 'Planned'"/>
+                </a>
+            </div>
+        </section>
     </template>
 
     <template id="admin_approvals" name="Fleet Admin: Approvals">
@@ -315,20 +369,17 @@
         <t t-call="fleetops.admin_layout">
             <a t-if="not section.single" t-att-href="base" class="foa-back">← <t t-esc="section.label"/></a>
             <div class="foa-head">
-                <div><h1><t t-esc="'Settings' if section.single else title"/> <span t-if="badge" t-attf-class="foa-badge foa-#{badge['style']}" t-esc="badge['text']"/></h1></div>
+                <div class="foa-who"><t t-if="rec.id and section.model in ('fleetops.vehicle', 'fleetops.driver', 'fleetops.loader', 'fleetops.customer', 'res.users')" t-call="fleetops.admin_picture"><t t-set="pic" t-value="picture(rec)"/><t t-set="size" t-value="'foa-pic-small'"/></t><h1><t t-esc="title"/> <span t-if="badge" t-attf-class="foa-badge foa-#{badge['style']}" t-esc="badge['text']"/></h1></div>
                 <div class="foa-buttons" t-if="actions or can_delete"><t t-call="fleetops.admin_actions"/></div>
             </div>
-            <ol class="foa-steps" t-if="section.key == 'shipments' and rec.id and rec.status in ('draft', 'confirmed', 'in_transit', 'delivered')">
-                <t t-set="now_at" t-value="['draft', 'confirmed', 'in_transit', 'delivered'].index(rec.status)"/>
-                <li t-foreach="['Planned', 'Confirmed', 'On the road', 'Delivered']" t-as="st" t-attf-class="#{'done' if st_index &lt; now_at or now_at == 3 else 'now' if st_index == now_at else ''}" t-att-aria-current="'step' if st_index == now_at else None"><i t-attf-class="fa #{['fa-pencil', 'fa-check', 'fa-truck', 'fa-flag-checkered'][st_index]}" aria-hidden="true"/><span t-esc="st"/></li>
+            <ol class="foa-steps" t-if="steps">
+                <li t-foreach="steps[0]" t-as="st" t-attf-class="#{'done' if st_index &lt; steps[1] or steps[1] == len(steps[0]) - 1 else 'now' if st_index == steps[1] else ''}" t-att-aria-current="'step' if st_index == steps[1] else None"><i t-attf-class="fa #{st[1]}" aria-hidden="true"/><span t-esc="st[0]"/></li>
             </ol>
-            <div class="foa-tabs mb-3" t-if="section.single">
-                <a t-foreach="setting_pages" t-as="s" t-attf-href="/fleet/admin/settings/#{s[0]}" t-attf-class="foa-tab #{'active' if section.key == 'settings/' + s[0] else ''}" t-esc="s[1]"/>
-            </div>
             <p class="fo-sub mb-3" t-if="section.single and section.intro" t-esc="section.intro"/>
+            <div class="alert alert-warning" role="status" t-if="problem"><strong>This trip cannot start yet.</strong> <t t-esc="problem"/></div>
             <div class="alert alert-danger" role="alert" t-if="error" t-esc="error"/>
             <div t-attf-class="#{'foa-split' if rec.id and not section.single and (section.extra or history is not None) else ''}"><div>
-            <form method="post" t-att-action="address if rec.id else base + '/new'" enctype="multipart/form-data" class="foa-form">
+            <form method="post" t-att-action="address if rec.id else base + '/new'" enctype="multipart/form-data" class="foa-form" t-att-data-foa-free="(rec.id or 'new') if section.key == 'shipments' and can_save else None">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                 <section class="foa-panel foa-pad" t-foreach="groups" t-as="g">
                     <h2 t-esc="g['heading']"/>
@@ -425,7 +476,7 @@
             <p class="mb-2" t-if="fuel">Fuel, last 12 months: <t t-esc="'{:,.0f}'.format(fuel['litres'])"/> litres<t t-if="fuel['use']">, <t t-esc="fuel['use']"/> km per litre<t t-if="fuel['normal']"> (expected about <t t-esc="'%.10g' % fuel['normal']"/>)</t></t>. <span t-if="fuel['odd']" class="foa-badge foa-red">More than normal</span></p>
             <p class="mb-2" t-if="rec.next_service_date or rec.next_service_km">Next service: <t t-esc="show(rec, 'next_service_date') or 'no date'"/><t t-if="rec.next_service_km"> or at <t t-esc="show(rec, 'next_service_km')"/> km</t>.</p>
             <div class="foa-buttons">
-                <a class="btn btn-outline-secondary" t-attf-href="/fleet/admin/maintenance/new?vehicle_id=#{rec.id}">Plan maintenance</a>
+                <a class="btn btn-outline-secondary" t-attf-href="/fleet/admin/maintenance/new?vehicle_id=#{rec.id}">Plan a service</a>
                 <a class="btn btn-outline-secondary" t-attf-href="/fleet/admin/documents/new?vehicle_id=#{rec.id}">Add a document</a>
                 <a class="btn btn-outline-secondary" t-attf-href="/fleet/admin/costs/new?vehicle_id=#{rec.id}">Add a cost</a>
                 <a class="btn btn-outline-secondary" t-attf-href="/fleet/admin/shipments?#{keep_query(q=rec.name)}">Its shipments</a>
@@ -456,6 +507,7 @@
 
     <template id="admin_crew_extra" name="Fleet Admin: Loading Crew">
         <section class="foa-panel foa-pad" t-if="rec.id">
+            <div class="foa-numbers mb-3" t-if="work"><div><span>Loads this month</span><b t-esc="work[0]"/></div><div><span>Boxes this month</span><b t-esc="'{:,}'.format(work[1])"/></div></div>
             <h2>Last loads</h2>
             <p t-if="not loads" class="text-muted mb-0">Nothing loaded yet.</p>
             <a class="fo-row fo-line foa-row" t-foreach="loads" t-as="s" t-attf-href="/fleet/admin/shipments/#{s.shipment_id.id}"><span><t t-esc="s.shipment_id.name"/>, <t t-esc="s.location_id.name"/><small class="d-block text-muted" t-esc="show(s, 'done_at')"/></span><b><t t-esc="s.boxes_counted or s.boxes"/> box(es)</b></a>
@@ -552,7 +604,7 @@
             <t t-set="title">Overview</t>
             <div class="foa-head"><div><h1 t-esc="hello"/><p class="fo-sub"><t t-if="waiting"><a href="/fleet/admin/approvals"><t t-esc="waiting"/> waiting for your answer</a></t><t t-else="">Nothing is waiting for you.</t></p></div>
                 <div class="foa-buttons"><a href="/fleet/admin/shipments/new" class="btn btn-primary"><i class="fa fa-plus" aria-hidden="true"/> New shipment</a>
-                <div class="dropdown"><button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false">Add <i class="fa fa-angle-down" aria-hidden="true"/></button><div class="dropdown-menu dropdown-menu-end foa-more"><a href="/fleet/admin/costs/new" class="dropdown-item">Cost</a><a href="/fleet/admin/maintenance/new" class="dropdown-item">Maintenance job</a><a href="/fleet/admin/customers/new" class="dropdown-item">Customer</a></div></div></div></div>
+                <div class="dropdown"><button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false">Add <i class="fa fa-angle-down" aria-hidden="true"/></button><div class="dropdown-menu dropdown-menu-end foa-more"><a href="/fleet/admin/costs/new" class="dropdown-item">Cost</a><a href="/fleet/admin/maintenance/new" class="dropdown-item">Service or repair</a><a href="/fleet/admin/customers/new" class="dropdown-item">Customer</a></div></div></div></div>
             <a t-if="data['subscription']" href="/fleet/billing" t-attf-class="alert alert-#{data['subscription']['level']} d-block text-decoration-none" t-esc="data['subscription']['text']"/>
             <section class="foa-panel foa-pad" t-if="data['steps']">
                 <h2>First steps</h2>
@@ -579,7 +631,7 @@
                     <p t-if="not on_road" class="text-muted mb-0">No trips at the moment.</p>
                     <a class="foa-trip" t-foreach="on_road" t-as="s" t-attf-href="/fleet/admin/shipments/#{s.id}">
                         <t t-set="all_stops" t-value="len(s.stop_ids) or 1"/><t t-set="done_stops" t-value="len(s.stop_ids.filtered(lambda x: x.state in ('done', 'skipped', 'returned')))"/>
-                        <span class="foa-trip-top"><strong t-esc="s.vehicle_id.name"/><span t-attf-class="foa-badge foa-#{'red' if s.eta_delayed else 'green'}" t-esc="'Late' if s.eta_delayed else 'On time'"/></span>
+                        <span class="foa-trip-top"><t t-call="fleetops.admin_picture"><t t-set="pic" t-value="picture(s.vehicle_id)"/><t t-set="size" t-value="'foa-pic-small'"/></t><strong t-esc="s.vehicle_id.name"/><span t-attf-class="foa-badge foa-#{'red' if s.eta_delayed else 'green'}" t-esc="'Late' if s.eta_delayed else 'On time'"/></span>
                         <span class="foa-trip-bar"><i t-attf-style="width:#{round(done_stops * 100 / all_stops)}%"/></span>
                         <small><t t-esc="s.driver_id.name"/> · next: <t t-esc="s.eta_next_name or s.destination_id.name"/> · <t t-esc="done_stops"/> of <t t-esc="all_stops"/> stops</small>
                     </a>

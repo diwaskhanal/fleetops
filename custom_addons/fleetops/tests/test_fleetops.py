@@ -119,10 +119,12 @@ class TestFleetops(TransactionCase):
     def test_double_booking_is_refused(self):
         first = self._shipment(days_from_now=20, days=2)
         first.action_confirm()
-        second = self._shipment(days_from_now=21, days=2)
-        self.assertNotIn(self.vehicle, second.available_vehicle_ids)
-        with self.assertRaises(UserError):
-            second.action_confirm()
+        with self.assertRaises(ValidationError):
+            self._shipment(days_from_now=21, days=2)
+        second = self._shipment(days_from_now=30, days=2)
+        self.assertIn(self.vehicle, second.available_vehicle_ids)
+        self.assertNotIn(self.vehicle, second.new({'scheduled_start': first.scheduled_start, 'expected_delivery': first.expected_delivery,
+                                                   'company_id': first.company_id.id, 'weight': 10}).available_vehicle_ids)
 
     # ---------------- payments, ETA, SMS, history ----------------
     def test_payments_update_the_balance(self):

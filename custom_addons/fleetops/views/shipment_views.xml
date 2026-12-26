@@ -210,7 +210,7 @@
                        filter_domain="['|', '|', ('customer_id.name', 'ilike', self), ('customer_id.phone', 'ilike', self), ('customer_id.email', 'ilike', self)]"/>
                 <field name="vehicle_id"/>
                 <field name="driver_id"/>
-                <filter string="In Transit" name="in_transit" domain="[('status','=','in_transit')]"/>
+                <filter string="On the road" name="in_transit" domain="[('status','=','in_transit')]"/>
                 <filter string="Delivered" name="delivered" domain="[('status','=','delivered')]"/>
                 <filter string="Vehicle" name="group_vehicle" context="{'group_by':'vehicle_id'}"/>
                 <filter string="Driver" name="group_driver" context="{'group_by':'driver_id'}"/>

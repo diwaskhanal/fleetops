@@ -1,6 +1,6 @@
 {
     'name': 'Fleet & Logistics Operations',
-    'version': '19.0.2.4.0',
+    'version': '19.0.2.5.0',
     'summary': 'Fleet and delivery management as a service, for many companies',
     'category': 'Operations/Fleet',
     'author': 'FleetOps',

@@ -1,4 +1,5 @@
 import base64
+import json
 from datetime import timedelta
 
 from odoo import api, fields, models
@@ -29,6 +30,12 @@ class FleetopsMessage(models.Model):
 class Website(models.Model):
     _inherit = 'website'
 
+    def _fleetops_demo_accounts(self):
+        """Made-up accounts for one-click sign-in. Only the database called "demo" ever shows them."""
+        if self.env.cr.dbname != 'demo':
+            return []
+        return json.loads(self.env['ir.config_parameter'].sudo().get_param('fleetops.demo_accounts') or '[]')
+
     def _fleetops_signup_open(self):
         return self.env['ir.config_parameter'].sudo().get_param('fleetops.company_signup', 'on') != 'off'
 
@@ -42,6 +49,12 @@ class Website(models.Model):
             # Odoo's own effect hides the menu first and brings it back later. Ours simply stays, see fleetops_header_stays.
             param.set_param('fleetops.header_ready', '1')
             self._fleetops_switch_off('website.header_visibility_standard')
+        if not param.get_param('fleetops.menu_words'):
+            # Odoo keeps a copy of the menu for every website. A name the owner chose stays.
+            param.set_param('fleetops.menu_words', '1')
+            for url, old, new in (('/fleet/my', 'Dashboard', 'My deliveries'), ('/fleet/driver', 'Driver Dashboard', 'My trips'),
+                                  ('/fleet/admin', 'Admin', 'Fleet pages'), ('/fleet/platform', 'Platform', 'Platform pages')):
+                self.env['website.menu'].sudo().search([('url', '=', url), ('name', '=', old)]).write({'name': new})
         if param.get_param('fleetops.site_ready'):
             return
         param.set_param('fleetops.site_ready', '1')

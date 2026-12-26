@@ -31,7 +31,7 @@ def mark_paid(rec, answers):
 
 companies = Section(
     'companies', 'Companies', 'fleetops.subscription', ['company_id', 'plan_id', 'monthly_price', 'date_end', 'vehicle_count', 'shipment_count', 'auto_pay', 'state'],
-    one='Company', icon='fa-building-o', menu='Service', role='platform', create=False, domain=everything, order='id desc', search=['company_id.name', 'plan_id.name'],
+    one='Company', icon='fa-building-o', menu='Companies', role='platform', create=False, domain=everything, order='id desc', search=['company_id.name', 'plan_id.name'],
     tabs=[('all', 'All', []), ('trial', 'Free trial', [('state', '=', 'trial')]), ('active', 'Active', [('state', '=', 'active')]),
           ('due', 'Payment due or paused', [('state', 'in', ('past_due', 'suspended'))]), ('ended', 'Ended', [('state', '=', 'cancelled')])],
     form=[('Subscription', ['plan_id', 'next_plan_id', 'date_start', 'date_end', 'cancel_at_end', 'auto_pay'], None),
@@ -46,7 +46,7 @@ companies = Section(
 
 invoices = Section(
     'invoices', 'Invoices', 'fleetops.subscription.invoice', ['name', 'company_id', 'plan_id', 'date', 'due_date', 'amount', 'state'], icon='fa-file-text-o',
-    menu='Service', role='platform', create=False, domain=everything, order='id desc', search=['name', 'company_id.name'],
+    menu='Invoices', role='platform', create=False, domain=everything, order='id desc', search=['name', 'company_id.name'],
     tabs=[('open', 'To pay', [('state', '=', 'open')]), ('paid', 'Paid', [('state', '=', 'paid')]), ('all', 'All', [])],
     form=[('Invoice', ['company_id', 'plan_id', 'kind', 'amount', 'date', 'due_date', 'period_start', 'period_end', 'paid_date', 'payment_note'], None)],
     locked=lambda r: True, badges={'state': {'open': AMBER, 'paid': GREEN, 'void': GREY}}, empty='No invoices here.',
@@ -55,7 +55,7 @@ invoices = Section(
 
 plans = Section(
     'plans', 'Plans', 'fleetops.plan', ['name', 'monthly_price', 'trial_days', 'max_vehicles', 'max_drivers', 'max_shipments', 'subscription_count', 'public'],
-    icon='fa-tags', menu='Service', role='platform', domain=everything, context={'active_test': False}, order='sequence, monthly_price',
+    icon='fa-tags', menu='Plans', role='platform', domain=everything, context={'active_test': False}, order='sequence, monthly_price',
     form=[('Plan', ['name', 'tagline', 'currency_id', 'monthly_price', 'trial_days', 'sequence'], None),
           ('Limits (0 means no limit)', ['max_vehicles', 'max_drivers', 'max_shipments'], None),
           ('Included', ['has_online_payments', 'has_tracking', 'has_sms', 'has_route_planning'], None),
@@ -69,7 +69,7 @@ def answered(rec, answers):
 
 
 messages = Section(
-    'messages', 'Messages', 'fleetops.message', ['name', 'topic', 'company_name', 'email', 'create_date', 'state'], icon='fa-envelope-o', menu='Service', role='platform',
+    'messages', 'Messages', 'fleetops.message', ['name', 'topic', 'company_name', 'email', 'create_date', 'state'], icon='fa-envelope-o', menu='Messages', role='platform',
     create=False, domain=everything, order='id desc', search=['name', 'email', 'company_name', 'body'],
     tabs=[('new', 'New', [('state', '=', 'new')]), ('done', 'Answered', [('state', '=', 'done')]), ('all', 'All', [])],
     form=[('Message', ['name', 'email', 'company_name', 'topic', 'create_date', 'body'], None)], locked=lambda r: True, labels={'create_date': 'Received'},
