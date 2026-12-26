@@ -130,7 +130,7 @@ class FleetopsShipment(models.Model):
         for rec in self:
             parts = []
             if rec.booked_days:
-                parts.append('%d day(s)' % rec.booked_days)
+                parts.append('%d day%s' % (rec.booked_days, '' if rec.booked_days == 1 else 's'))
             if rec.extra_hours:
                 parts.append('%.1f h' % rec.extra_hours)
             rec.duration_label = ' '.join(parts) or 'Set the schedule'
@@ -196,7 +196,7 @@ class FleetopsShipment(models.Model):
             over = max(0.0, late - (cfg.overrun_grace_minutes or 0) / 60.0)
             rec.write({'overrun_hours': round(over, 2)})
             if over > 0:
-                rec.message_post(body='Delivered %.1f hour(s) after the expected time. A late charge of %s was added; '
+                rec.message_post(body='Delivered %.1f hours after the expected time. A late charge of %s was added; '
                                       'a manager can waive it on this shipment.' % (over, '{:,.2f}'.format(rec.overrun_charge)))
 
     @api.depends('scheduled_start', 'expected_delivery', 'vehicle_id', 'company_id', 'weight', 'status')
@@ -229,7 +229,7 @@ class FleetopsShipment(models.Model):
             elif not drivers:
                 rec.availability_notice = 'No licensed driver is free for this window. Try different times or another vehicle type.'
             else:
-                rec.availability_notice = '%d vehicle(s) and %d driver(s) are free for this window.' % (len(vehicles), len(drivers))
+                rec.availability_notice = 'Free at this time: vehicles %d, drivers %d.' % (len(vehicles), len(drivers))
 
     def _assert_assignment_free(self):
         for rec in self:

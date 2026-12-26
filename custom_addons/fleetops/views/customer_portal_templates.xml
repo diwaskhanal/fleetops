@@ -139,7 +139,7 @@
                                 </option>
                             </t>
                         </select>
-                        <div id="cap_hint" class="form-text text-info mt-1" style="min-height:1.4em;"></div>
+                        <div id="cap_hint" class="form-text mt-1" style="min-height:1.4em;"></div>
                         <div id="avail_msg" class="form-text fw-semibold mt-1"></div>
                     </div>
 
@@ -188,7 +188,7 @@
                         <p class="text-muted small mb-0 mt-1">This is an estimate. Final price is confirmed when a manager approves your booking.</p>
                     </div>
 
-                    <div class="small fw-bold mb-3" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra can be added to the price. Delays on our side are never charged.</div>
+                    <div class="small fw-bold mb-3" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="'%g' % overrun_pct"/>% extra can be added to the price. Delays on our side are never charged.</div>
                     <button type="submit" class="btn btn-primary w-100 py-2 fs-5">Continue</button>
                 </form>
 
@@ -229,7 +229,7 @@
                 <div class="fo-card fo-price mb-3">
                     <div class="text-muted">Estimated total</div>
                     <div class="fo-price-value"><t t-esc="currency.format(estimate)"/></div>
-                    <div class="text-muted small">Booked for <t t-esc="booked_days"/> day(s) and <t t-esc="'%.10g' % round(float(extra_hours or 0), 2)"/> hour(s). The final price is confirmed when a manager approves your booking.</div>
+                    <div class="text-muted small">Booked for <t t-esc="booked_days"/> <t t-esc="'day' if booked_days == 1 else 'days'"/> and <t t-esc="'%.10g' % round(float(extra_hours or 0), 2)"/> hours. The final price is confirmed when a manager approves your booking.</div>
                     <div class="text-muted small" t-if="tax_percent"><t t-esc="tax_name"/> of <t t-esc="'%.10g' % tax_percent"/>% is added on the invoice.</div>
                     <div class="text-muted small" t-if="route_source"><t t-esc="'Distance by road.' if route_source == 'road' else 'Distance estimated from the map.'"/></div>
                     <div class="mt-2 fw-bold" style="color:#a3262b;">Please note: if your delivery runs past the booked time because of delays on your side or at the stops, up to <t t-esc="overrun_pct"/>% extra (at most <t t-esc="currency.format(estimate * overrun_pct / 100)"/>) can be added. Delays on our side are never charged.</div>

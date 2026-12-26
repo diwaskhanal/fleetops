@@ -8,7 +8,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from odoo.tools import format_date
 
-from .admin_engine import Engine, can, has_role, hello, parse, picture, show
+from .admin_engine import Engine, can, has_role, many, hello, parse, picture, show
 from .admin_sections import SECTIONS, SETTINGS
 from .help import MARKETING, OFFICE, OWNER
 from ..models.role import SWITCHES
@@ -394,7 +394,7 @@ class FleetopsAdmin(Engine, http.Controller):
             'intro': 'What was delivered, where to, and for whom.',
             'tiles': [('Delivered', every['trips'], '%s km' % number(every['km'])), ('On time', percent(every['on_time']), 'up to 30 minutes late counts'),
                       ('Boxes', number(every['boxes']), ''), ('Problems at a stop', every['problems'], ''),
-                      ('Customer rating', stars(every), '%d rating(s)' % every['ratings'])],
+                      ('Customer rating', stars(every), many(every['ratings'], 'rating'))],
             'parts': [{'title': 'City or long distance', 'columns': ['Type'] + columns, 'rows': rows('types')},
                       {'title': 'Busiest routes', 'columns': ['Route'] + columns, 'rows': rows('routes')},
                       {'title': 'Customers', 'columns': ['Customer'] + columns, 'rows': rows('customers')}] + ([
@@ -406,7 +406,7 @@ class FleetopsAdmin(Engine, http.Controller):
         every, rows = request.env['fleetops.insight'].sudo()._summary(trips), self._ratings(trips)
         return {
             'intro': 'What customers said after their delivery.',
-            'tiles': [('Average', stars(every), '%d rating(s)' % every['ratings']), ('Five stars', sum(1 for t in trips if t.rating == 5), ''),
+            'tiles': [('Average', stars(every), many(every['ratings'], 'rating')), ('Five stars', sum(1 for t in trips if t.rating == 5), ''),
                       ('Two stars or less', sum(1 for t in trips if 0 < t.rating <= 2), 'worth a call')],
             'parts': [{'title': 'Newest first', 'columns': ['Date', 'Customer', 'Route', 'Stars', 'Words'], 'empty': 'No ratings in this period.',
                        'rows': [{'cells': [r['date'], r['customer'], r['route'], '★' * r['stars'], r['note'] or '–']} for r in rows]}]}
@@ -425,7 +425,7 @@ class FleetopsAdmin(Engine, http.Controller):
         litres, amount = sum(r['litres'] for r in rows), sum(r['amount'] for r in rows)
         return {
             'intro': 'Approved fuel bills. Km per litre needs at least two bills with litres and odometer.',
-            'tiles': [('Fuel costs', money(amount), ''), ('Litres', number(litres), ''), ('To look at', sum(1 for r in rows if r['odd']), 'vehicle(s) using more than normal')],
+            'tiles': [('Fuel costs', money(amount), ''), ('Litres', number(litres), ''), ('To look at', sum(1 for r in rows if r['odd']), 'using more than normal')],
             'parts': [{'title': 'Per vehicle', 'columns': ['Vehicle', 'Bills', 'Litres', 'Cost', 'Cost per km', 'Km per litre', 'Expected', 'Result'], 'rows': [
                 {'url': '/fleet/admin/vehicles/%d' % r['id'], 'badge': 'red' if r['odd'] else 'green' if r['use'] else 'grey',
                  'cells': [r['label'], r['fills'], number(r['litres']), money(r['amount']), money(r['per_km']) if r['per_km'] else '–', r['use'] or '–',

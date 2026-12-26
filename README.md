@@ -1,9 +1,45 @@
-# Fleet Ops — Fleet & Logistics Management (Odoo 19)
+# Fleet Ops
 
-A fleet and logistics service that many transport companies can share, built as one custom Odoo module (`fleetops`).
-Companies sign up, try it free, and pay for a monthly plan.
-Customers book shipments online, managers approve and schedule them, drivers run trips from their phone,
-and customers follow progress and download invoices.
+A website for transport companies, built with Odoo 19. Customers book online, the office plans the trip, drivers deliver with their phone,
+and the invoice is ready at the end. Many companies can use the same installation without seeing each other.
+
+[![A short film: a booking, the approval, the live map and the driver's phone](docs/demo.gif)](docs/demo.mp4)
+
+[Watch the whole film (1 minute)](docs/demo.mp4). All people, companies and numbers in it are made up.
+
+## Try it
+
+You need [Docker](https://www.docker.com/products/docker-desktop/). Then:
+
+```bash
+bash demo/start.sh
+```
+
+The first start takes a few minutes. Open http://localhost:8090/web/login and click a role. There is nothing to fill in.
+
+| Click | You see |
+|---|---|
+| Owner | Everything: money, team, roles, prices, subscription |
+| Manager | The daily work: bookings, trips, vehicles, drivers |
+| Marketing | Customers, ratings and announcements, but no money |
+| Engineer | An example of a role that the owner made: vehicles, service, live map and tasks |
+| Driver | Own trips, made for a phone |
+| Customer | Booking, following a delivery, invoices |
+| Fleet Ops team | The people who run the service: companies and plans |
+
+No Docker? On GitHub choose **Code → Codespaces → Create codespace**. It starts the same demo in the browser. Use a machine with 8 GB of memory.
+It runs in your own GitHub account and counts towards its free hours.
+
+## What it looks like
+
+| | |
+|---|---|
+| ![Overview of the owner](docs/pictures/overview.jpg) **Overview.** What waits for an answer, and how business is going. | ![Booking form](docs/pictures/booking.jpg) **Booking.** Times first. A vehicle that is already booked cannot be chosen. |
+| ![Live map](docs/pictures/live-map.jpg) **Live map.** Search by vehicle, plate or driver. | ![A role with switches](docs/pictures/roles.jpg) **Own roles.** The owner switches on what a role can see and do. |
+| ![Approvals](docs/pictures/approvals.jpg) **Approvals.** The best free vehicle and driver are already chosen. | ![Start page of the engineer](docs/pictures/engineer.jpg) **The same website as an engineer.** Only what is switched on. |
+| ![Task board](docs/pictures/task-board.jpg) **Task board.** Plans of the company. | ![Reports](docs/pictures/reports.jpg) **Reports.** Income, costs and what is left. |
+
+<p><img src="docs/pictures/driver-phone.jpg" width="260" alt="The driver's page with the next stop and one large button"/> <img src="docs/pictures/customer-phone.jpg" width="260" alt="The customer follows the delivery"/></p>
 
 ## 1. Running it
 
@@ -23,21 +59,12 @@ docker compose run --rm -T web odoo shell -d fleet_ops --no-http
 
 Why `run` and not `exec`: `exec` skips the container's startup script and cannot reach the database.
 
-### Demo with made-up data (http://localhost:8090)
+### The demo
 
-It uses its own database and never touches the normal one.
-
-```bash
-docker compose -p fleetops-demo -f docker-compose.demo.yml up -d db
-docker compose -p fleetops-demo -f docker-compose.demo.yml run --rm web odoo -d demo -i fleetops,payment_demo --stop-after-init
-docker compose -p fleetops-demo -f docker-compose.demo.yml run --rm -T web odoo shell -d demo --no-http < demo/seed_demo.py
-docker compose -p fleetops-demo -f docker-compose.demo.yml up -d
-```
-
-Open http://localhost:8090/web/login and click a role: Owner, Manager, Marketing, Driver, Customer or Fleet Ops team. No typing.
-The buttons only exist in the database called `demo`. The second company has the same accounts with `terai` instead of `himal`
-(for example `owner@terai.test`); the password is at the top of `demo/seed_demo.py`. All names, faces and receipts are made up.
-Remove the demo and its data with `docker compose -p fleetops-demo -f docker-compose.demo.yml down -v`.
+`demo/start.sh` uses its own database and never touches the normal one. The one-click buttons only exist in the database called `demo`.
+A second company has the same accounts with `terai` instead of `himal` (for example `owner@terai.test`); the password is at the top of
+`demo/seed_demo.py`. All names, faces and receipts are made up. Never put the demo on a public server: everybody can sign in as owner.
+Remove it with all its data: `docker compose -p fleetops-demo -f docker-compose.demo.yml down -v`.
 
 ### Tests
 
@@ -53,6 +80,7 @@ docker compose run --rm web odoo -d fleetops_test -i fleetops --test-tags /fleet
 | Owner | Website `/fleet/admin` | Everything a manager does, plus subscription, online payments, prices, Google distances, team invites, reopening cancelled shipments, deleting cancelled ones |
 | Manager | Website `/fleet/admin` | Approve requests, create/assign shipments, handle delivery problems and inspections, maintenance, settings |
 | Marketing | Website `/fleet/admin` | Customers, invitations, reviews, reports without money, announcements to customers |
+| Own role | Website `/fleet/admin` | What the owner switched on for it, for example "Engineer" |
 | Driver | Phone page `/fleet/driver` | Pre-trip inspection, stop-by-stop delivery with proof, report problems |
 | Customer | Website portal `/fleet/my` | Book shipments, track them, download invoices |
 
@@ -68,9 +96,14 @@ Everybody works on the website. The same screens still exist inside Odoo (`/odoo
   people (drivers, loading crew, team), customers, money (invoices, payments, costs), reports and settings. Vehicles, drivers and crew have photos.
 - The live map shows where a vehicle goes: search by vehicle, plate or driver, and click one for its route, stops and arrival time.
 - Shipments, bookings, service and announcements can be shown as a list or as a board with columns. Cards move by dragging, or with the menu on the card.
-- Task board (owners only): plans of the company, from "To do" to "Done", with "On hold" and "Blocked".
+- Task board (owners, and own roles that may use it): plans of the company, from "To do" to "Done", with "On hold" and "Blocked".
 - `/fleet/platform`: companies, subscription invoices, plans and settings of the service.
 - Every page runs with the rights of the person who is signed in, so the access rules of the models decide, not the page.
+
+**Own roles**
+- `/fleet/admin/roles` (owners only): make a role and switch on what it can see and do, in 15 switches. Everything is off at first.
+- Every switch is an access group with its own lines in the access table. What is off is closed everywhere, not only hidden in the menu. A change counts at once.
+- The team, roles, prices, payment accounts and the subscription always stay with owners. "See shipments" includes customer names, prices and payments.
 
 **Search and bell**
 - The search box in the top bar finds pages and records. Everybody finds only what they can open.
@@ -186,12 +219,13 @@ Only the latest position is stored.
 
 ## 8. How it was verified
 
-131 automated tests: separation of companies, roles, prices and tax, route order, payments (recorded once, right amount, refunds),
+202 automated tests: booking rules, own roles (every switch alone, on every page), separation of companies, roles, prices and tax, route order, payments (recorded once, right amount, refunds),
 subscription from trial to pause and back, reminders, erasing personal data, automatic payments, email confirmation, Google distances (with made-up answers), and the real web pages for each type of user.
 The upgrade from version 1 was tested on a small made-up database. The main pages were also checked by hand in a browser.
 
 ## 9. Known limits
 
+- The Codespaces set-up was not tried on GitHub yet.
 - Plan prices are examples.
 - Online and automatic payments were tested with Odoo's demo provider only, never with a real card.
 - Google distances were tested with made-up answers, never with a real key.
@@ -210,3 +244,7 @@ The upgrade from version 1 was tested on a small made-up database. The main page
 4. Show a failed pickup: manager decides in Delivery problems; linked drop-off closes as "Nothing to deliver".
 5. Customer: live progress timeline (and map if tracking is on) → download the invoice.
 6. Manager: overview, maintenance reminders, Settings.
+
+## Licence
+
+LGPL-3, as written in the module's manifest. Maps: © OpenStreetMap contributors.

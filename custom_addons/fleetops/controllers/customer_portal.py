@@ -8,7 +8,7 @@ from odoo import fields, http
 from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
-from .admin_engine import user_zone
+from .admin_engine import many, user_zone
 from .common import allow_attempt
 
 
@@ -541,8 +541,8 @@ class FleetopsCustomerPortal(http.Controller):
 
 def _make_capacity_hint(count, min_cap, max_cap, label):
     if not count:
-        return 'No %ss are currently available.' % label.lower()
+        return 'No %s is free right now.' % label.lower()
     if min_cap == max_cap or min_cap == 0:
-        return '%d %s(s) in our fleet, each carrying up to %.0f kg.' % (count, label, max_cap)
-    return '%d %s(s) in our fleet, carrying between %.0f and %.0f kg each. Up to %.0f kg is guaranteed with any of them.' % (
-        count, label, min_cap, max_cap, min_cap)
+        return 'We have %s. Each carries up to %s kg.' % (many(count, label.lower()), '{:,.0f}'.format(max_cap))
+    return 'We have %s. The largest carries %s kg. Up to %s kg fits in any of them.' % (
+        many(count, label.lower()), '{:,.0f}'.format(max_cap), '{:,.0f}'.format(min_cap))

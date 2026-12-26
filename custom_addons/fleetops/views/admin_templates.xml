@@ -399,7 +399,7 @@
                 <div class="foa-buttons"><a href="/fleet/admin/news/new?audience=customers" class="btn btn-primary">Write to customers</a><a href="/fleet/admin/customer-invites/new" class="btn btn-outline-secondary">Invite a customer</a></div></div>
             <div class="foa-tiles">
                 <a href="/fleet/admin/customers" class="foa-tile"><span>Customers</span><b t-esc="customers"/><small><t t-esc="online"/> book online</small></a>
-                <a href="/fleet/admin/reviews" class="foa-tile"><span>Rating</span><b t-esc="stars(every)"/><small><t t-esc="every['ratings']"/> rating(s)</small></a>
+                <a href="/fleet/admin/reviews" class="foa-tile"><span>Rating</span><b t-esc="stars(every)"/><small><t t-esc="every['ratings']"/> <t t-esc="'rating' if every['ratings'] == 1 else 'ratings'"/></small></a>
                 <a href="/fleet/admin/reports?view=deliveries" class="foa-tile"><span>Deliveries</span><b t-esc="every['trips']"/><small><t t-esc="percent(every['on_time'])"/> on time</small></a>
                 <a href="/fleet/admin/keep" class="foa-tile"><span>Quiet customers</span><b t-esc="len(quiet)"/><small>no order for 60 days</small></a>
             </div>
@@ -697,7 +697,7 @@
                 <a href="/fleet/admin/reports" class="foa-tile foa-tile-main"><span>Income this month</span><b t-esc="money(data['income_month'])"/><small><t t-esc="money(before)"/> last month</small></a>
                 <a href="/fleet/admin/shipments?tab=road" class="foa-tile"><span>On the road</span><b t-esc="data['in_transit']"/><small>right now</small></a>
                 <a href="/fleet/admin/shipments?tab=delivered" class="foa-tile"><span>Delivered</span><b t-esc="data['delivered_month']"/><small>this month</small></a>
-                <a href="/fleet/admin/invoices" class="foa-tile"><span>Still to be paid</span><b t-esc="money(data['owed'])"/><small><t t-esc="data['owed_count']"/> invoice(s)</small></a>
+                <a href="/fleet/admin/invoices" class="foa-tile"><span>Still to be paid</span><b t-esc="money(data['owed'])"/><small><t t-esc="data['owed_count']"/> <t t-esc="'invoice' if data['owed_count'] == 1 else 'invoices'"/></small></a>
             </div>
             <section t-if="decisions" class="foa-block" data-foa-decisions="1">
                 <div class="foa-block-head"><h2>Waiting for you</h2><a href="/fleet/admin/approvals">See all</a></div>

@@ -126,7 +126,7 @@ class FleetopsMaintenance(models.Model):
         self.ensure_one()
         vehicle = self.vehicle_id
         if days_left < 0:
-            when = 'was due on %s (%d day(s) overdue)' % (self.start_date, -days_left)
+            when = 'was due on %s (%d days ago)' % (self.start_date, -days_left)
         elif days_left == 0:
             when = 'is due TODAY (%s)' % self.start_date
         elif days_left == 1:

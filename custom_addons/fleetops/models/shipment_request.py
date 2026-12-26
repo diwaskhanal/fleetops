@@ -128,7 +128,7 @@ class FleetopsShipmentRequest(models.Model):
                 rec.availability_notice = "Not bookable for this window right now."
                 rec.is_available_ok = False
             else:
-                rec.availability_notice = f"{len(vehicles)} {label.lower()}(s) available for this window."
+                rec.availability_notice = f"Free at this time, {label.lower()}: {len(vehicles)}."
                 rec.is_available_ok = True
 
     @api.constrains('stop_ids')

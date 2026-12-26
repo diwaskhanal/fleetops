@@ -64,7 +64,7 @@ class FleetopsDashboard(models.AbstractModel):
             return False
         left = (sub.date_end - today).days
         if sub.state == 'trial':
-            return {'level': 'info', 'text': 'Free trial: %d day(s) left.' % max(0, left)}
+            return {'level': 'info', 'text': 'Days left of the free trial: %d.' % max(0, left)}
         if sub.state == 'past_due':
             return {'level': 'warning', 'text': 'Your subscription payment is due.'}
         if sub.state in ('suspended', 'cancelled'):

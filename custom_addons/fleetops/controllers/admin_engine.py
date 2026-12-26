@@ -158,6 +158,11 @@ def picture(rec, kind=None):
     return {'initials': ''.join(w[0] for w in (words[:1] + words[1:][-1:])).upper() or '+', 'tone': (rec._origin.id or 0) % 5}
 
 
+def many(count, word):
+    """1 trip, 2 trips"""
+    return '%d %s%s' % (count, word, '' if count == 1 else 's')
+
+
 def show(rec, name):
     """A value as text, the same everywhere."""
     field, value = rec._fields[name], rec[name]

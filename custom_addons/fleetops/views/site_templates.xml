@@ -146,7 +146,7 @@
                             <p>Put in the stops and get the distance, a sensible order and the price, based on your own rates.</p>
                             <a href="/services#planning" class="fos-link">More about planning</a>
                         </div>
-                        <img src="/fleetops/static/src/img/map.jpg" width="942" height="340" class="fos-shot" loading="lazy" alt="A route with four stops on the map, with its price and distance"/>
+                        <img src="/fleetops/static/src/img/map.jpg" width="942" height="340" class="fos-shot" loading="lazy" alt="A route with four stops on the map"/>
                     </div>
                 </section>
 
